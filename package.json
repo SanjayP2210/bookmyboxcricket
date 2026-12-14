@@ -1,0 +1,30 @@
+{
+  "name": "bookyourbox",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Multi-tenant box cricket ground management and booking SaaS",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "dev": "npm run build -w @bookyourbox/shared && concurrently -k -n shared,api,web -c blue,green,magenta \"npm:dev:shared\" \"npm:dev:api\" \"npm:dev:web\"",
+    "dev:shared": "npm run dev -w @bookyourbox/shared",
+    "dev:api": "npm run dev -w @bookyourbox/api",
+    "dev:web": "npm run dev -w @bookyourbox/web",
+    "build": "npm run build --workspaces --if-present",
+    "typecheck": "npm run build -w @bookyourbox/shared && npm run typecheck --workspaces --if-present",
+    "test": "npm run build -w @bookyourbox/shared && npm run test --workspaces --if-present",
+    "start": "npm run start -w @bookyourbox/api"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "concurrently": "^10.1.0",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}
