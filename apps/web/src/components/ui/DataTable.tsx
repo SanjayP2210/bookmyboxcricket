@@ -1,3 +1,4 @@
+import { ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-react';
 import { useRef, type ReactNode } from 'react';
 import { cn } from '@/lib/cn';
 import { useHorizontalOverflow } from '@/lib/hooks/use-horizontal-overflow';
@@ -9,6 +10,20 @@ export interface DataTableColumn<TRow> {
   header: string;
   align?: 'left' | 'right';
   render: (row: TRow) => ReactNode;
+  /** Sortable by `key`. The first click sorts in `defaultDirection` (ascending unless set). */
+  sortable?: boolean;
+  defaultDirection?: SortDirection;
+  /** Keep the column pinned to the right edge while the table scrolls sideways (e.g. row actions). */
+  pinned?: boolean;
+}
+
+const PINNED_CLASSES = 'sticky right-0 z-10 shadow-[-8px_0_8px_-8px_rgb(15_23_42/0.15)]';
+
+export type SortDirection = 'asc' | 'desc';
+
+export interface DataTableSort {
+  key: string;
+  direction: SortDirection;
 }
 
 interface DataTableProps<TRow> {
@@ -21,6 +36,8 @@ interface DataTableProps<TRow> {
   error?: Error | null;
   onRetry?: () => void;
   emptyState: ReactNode;
+  sort?: DataTableSort;
+  onSortChange?: (sort: DataTableSort) => void;
 }
 
 /** Table with built-in loading, error and empty states, and a visible cue when columns overflow. */
@@ -33,6 +50,8 @@ export function DataTable<TRow>({
   error = null,
   onRetry,
   emptyState,
+  sort,
+  onSortChange,
 }: DataTableProps<TRow>) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const overflow = useHorizontalOverflow(scrollRef);
@@ -58,30 +77,61 @@ export function DataTable<TRow>({
             <caption className="sr-only">{label}</caption>
             <thead className="bg-slate-50">
               <tr>
-                {columns.map((column) => (
-                  <th
-                    key={column.key}
-                    scope="col"
-                    className={cn(
-                      'px-4 py-3 text-xs font-semibold tracking-wide whitespace-nowrap text-slate-500 uppercase',
-                      column.align === 'right' ? 'text-right' : 'text-left',
-                    )}
-                  >
-                    {column.header}
-                  </th>
-                ))}
+                {columns.map((column) => {
+                  const active = sort?.key === column.key;
+                  const canSort = Boolean(column.sortable && onSortChange);
+                  const SortIcon = active ? (sort?.direction === 'asc' ? ArrowUp : ArrowDown) : ArrowUpDown;
+                  return (
+                    <th
+                      key={column.key}
+                      scope="col"
+                      aria-sort={active ? (sort?.direction === 'asc' ? 'ascending' : 'descending') : undefined}
+                      className={cn(
+                        'px-4 py-3 text-xs font-semibold tracking-wide whitespace-nowrap text-slate-500 uppercase',
+                        column.align === 'right' ? 'text-right' : 'text-left',
+                        column.pinned && `${PINNED_CLASSES} bg-slate-50`,
+                      )}
+                    >
+                      {canSort ? (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onSortChange?.({
+                              key: column.key,
+                              direction: active
+                                ? sort?.direction === 'asc'
+                                  ? 'desc'
+                                  : 'asc'
+                                : (column.defaultDirection ?? 'asc'),
+                            })
+                          }
+                          className={cn(
+                            'inline-flex items-center gap-1 rounded uppercase hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-emerald-600',
+                            active && 'text-slate-900',
+                          )}
+                        >
+                          {column.header}
+                          <SortIcon className={cn('size-3.5', !active && 'text-slate-300')} aria-hidden="true" />
+                        </button>
+                      ) : (
+                        column.header
+                      )}
+                    </th>
+                  );
+                })}
               </tr>
             </thead>
             {body === null && (
               <tbody className="divide-y divide-slate-100">
                 {rows.map((row) => (
-                  <tr key={getRowId(row)} className="hover:bg-slate-50">
+                  <tr key={getRowId(row)} className="group hover:bg-slate-50">
                     {columns.map((column) => (
                       <td
                         key={column.key}
                         className={cn(
                           'px-4 py-3 whitespace-nowrap text-slate-700',
                           column.align === 'right' && 'text-right tabular-nums',
+                          column.pinned && `${PINNED_CLASSES} bg-white group-hover:bg-slate-50`,
                         )}
                       >
                         {column.render(row)}

@@ -1,0 +1,14 @@
+import { Router } from 'express';
+import { requireAuth, requirePermission } from '../../middleware/authenticate.js';
+import { noStore } from '../../middleware/no-store.js';
+import { requireDatabase } from '../../middleware/require-database.js';
+import { usersRouter } from '../users/users.routes.js';
+import { getDashboard } from './platform.controller.js';
+
+/** Platform administration. Every route requires a signed-in user; each route checks its own permission. */
+export const platformRouter: Router = Router();
+
+platformRouter.use(requireDatabase, noStore, requireAuth);
+
+platformRouter.get('/dashboard', requirePermission('platform.dashboard.read'), getDashboard);
+platformRouter.use('/users', usersRouter);

@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { createRef, type ComponentProps } from 'react';
 import { MemoryRouter } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
+import { BUSINESS_NAVIGATION } from './navigation';
 import { Sidebar } from './Sidebar';
 
 type SidebarProps = ComponentProps<typeof Sidebar>;
@@ -14,7 +15,7 @@ function renderSidebar(props: Partial<SidebarProps> = {}) {
       <button ref={returnFocusRef} type="button">
         Open navigation
       </button>
-      <Sidebar variant="drawer" open onClose={onClose} returnFocusRef={returnFocusRef} {...props} {...overrides} />
+      <Sidebar navigation={BUSINESS_NAVIGATION} variant="drawer" open onClose={onClose} returnFocusRef={returnFocusRef} {...props} {...overrides} />
     </MemoryRouter>
   );
   const result = render(view({}));

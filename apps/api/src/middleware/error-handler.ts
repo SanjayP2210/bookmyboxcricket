@@ -1,5 +1,5 @@
 import type { ErrorRequestHandler } from 'express';
-import type { ApiErrorResponse } from '@bookyourbox/shared';
+import type { ApiErrorResponse } from '@bookmyboxcricket/shared';
 import mongoose from 'mongoose';
 import { ZodError } from 'zod';
 import { AppError } from '../utils/app-error.js';
@@ -72,5 +72,8 @@ export const errorHandler: ErrorRequestHandler = (error: unknown, req, res, _nex
     },
   };
 
+  if (appError.retryAfterSeconds !== undefined) {
+    res.setHeader('Retry-After', String(appError.retryAfterSeconds));
+  }
   res.status(appError.statusCode).json(body);
 };

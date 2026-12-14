@@ -1,0 +1,59 @@
+import { describe, expect, it } from 'vitest';
+import { getPlatformPermissions, hasPermission, loginSchema, newPasswordSchema, PERMISSIONS } from './auth.js';
+import { createUserSchema, listUsersQuerySchema, updateUserSchema } from './users.js';
+
+describe('permissions', () => {
+  it('grants Super Admins every platform permission and nobody else any', () => {
+    expect(getPlatformPermissions('PLATFORM_SUPER_ADMIN')).toEqual([...PERMISSIONS]);
+    expect(getPlatformPermissions(null)).toEqual([]);
+    expect(hasPermission([], 'platform.dashboard.read')).toBe(false);
+  });
+});
+
+describe('auth schemas', () => {
+  it('normalises the email and defaults rememberMe', () => {
+    expect(loginSchema.parse({ email: '  Admin@Example.COM ', password: 'x' })).toEqual({
+      email: 'admin@example.com',
+      password: 'x',
+      rememberMe: false,
+    });
+  });
+
+  it('enforces the new-password length policy', () => {
+    expect(newPasswordSchema.safeParse('a'.repeat(11)).success).toBe(false);
+    expect(newPasswordSchema.safeParse('a'.repeat(12)).success).toBe(true);
+    expect(newPasswordSchema.safeParse('a'.repeat(129)).success).toBe(false);
+  });
+});
+
+describe('user schemas', () => {
+  const valid = { fullName: 'Priya Sharma', email: 'Priya@Example.com', platformRole: 'PLATFORM_SUPER_ADMIN' };
+
+  it('applies defaults and normalises values', () => {
+    expect(createUserSchema.parse({ ...valid, phone: '  ' })).toEqual({
+      fullName: 'Priya Sharma',
+      email: 'priya@example.com',
+      phone: null,
+      platformRole: 'PLATFORM_SUPER_ADMIN',
+      status: 'active',
+    });
+  });
+
+  it('rejects tenant IDs, business roles and unknown fields', () => {
+    expect(createUserSchema.safeParse({ ...valid, tenantId: 'abc' }).success).toBe(false);
+    expect(createUserSchema.safeParse({ ...valid, platformRole: 'BUSINESS_OWNER' }).success).toBe(false);
+    expect(updateUserSchema.safeParse({ status: 'disabled' }).success).toBe(false);
+    expect(updateUserSchema.safeParse({}).success).toBe(false);
+  });
+
+  it('parses list queries from strings with bounds', () => {
+    expect(listUsersQuerySchema.parse({ page: '2', search: '' })).toMatchObject({
+      page: 2,
+      pageSize: 20,
+      search: undefined,
+      sortBy: 'createdAt',
+      sortOrder: 'desc',
+    });
+    expect(listUsersQuerySchema.safeParse({ pageSize: '101' }).success).toBe(false);
+  });
+});

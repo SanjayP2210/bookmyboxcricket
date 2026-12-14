@@ -1,4 +1,11 @@
-import { API_V1_PREFIX, type ApiResponse, type ApiErrorDetail, type ErrorCode } from '@bookyourbox/shared';
+import {
+  API_V1_PREFIX,
+  CSRF_HEADER,
+  type ApiErrorDetail,
+  type ApiResponse,
+  type ErrorCode,
+  type PaginationMeta,
+} from '@bookmyboxcricket/shared';
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || API_V1_PREFIX;
 
@@ -18,6 +25,16 @@ export class ApiClientError extends Error {
   }
 }
 
+/**
+ * The session's CSRF token, held in memory only (never in storage). The session itself lives in an HttpOnly cookie
+ * the browser sends automatically; the token proves a state-changing request comes from this app.
+ */
+let csrfToken: string | null = null;
+
+export function setCsrfToken(token: string | null): void {
+  csrfToken = token;
+}
+
 type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 
 interface RequestOptions {
@@ -26,8 +43,7 @@ interface RequestOptions {
   signal?: AbortSignal;
 }
 
-/** Calls the API and unwraps the standard response envelope. Throws ApiClientError on any failure. */
-export async function apiRequest<TData>(path: string, options: RequestOptions = {}): Promise<TData> {
+async function request<TData>(path: string, options: RequestOptions): Promise<{ data: TData; meta?: PaginationMeta }> {
   const { method = 'GET', body, signal } = options;
   let response: Response;
 
@@ -35,9 +51,11 @@ export async function apiRequest<TData>(path: string, options: RequestOptions = 
     response = await fetch(`${API_BASE_URL}${path}`, {
       method,
       signal: signal ?? null,
+      credentials: 'same-origin',
       headers: {
         Accept: 'application/json',
         ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+        ...(method !== 'GET' && csrfToken ? { [CSRF_HEADER]: csrfToken } : {}),
       },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
     });
@@ -57,5 +75,38 @@ export async function apiRequest<TData>(path: string, options: RequestOptions = 
     throw new ApiClientError(response.status, code, message, details);
   }
 
-  return payload.data;
+  return payload.meta ? { data: payload.data, meta: payload.meta } : { data: payload.data };
+}
+
+/** Calls the API and unwraps the standard response envelope. Throws ApiClientError on any failure. */
+export async function apiRequest<TData>(path: string, options: RequestOptions = {}): Promise<TData> {
+  return (await request<TData>(path, options)).data;
+}
+
+export interface Page<TItem> {
+  items: TItem[];
+  meta: PaginationMeta;
+}
+
+/** For paginated list endpoints: returns the items with their pagination meta. */
+export async function apiRequestPage<TItem>(path: string, options: RequestOptions = {}): Promise<Page<TItem>> {
+  const { data, meta } = await request<TItem[]>(path, options);
+  if (!meta) throw new ApiClientError(200, 'INVALID_RESPONSE', 'The server returned an unexpected response.');
+  return { items: data, meta };
+}
+
+/** A query string from defined, non-empty values. */
+export function toQueryString(params: Record<string, string | number | undefined>): string {
+  const search = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value !== undefined && value !== '') search.set(key, String(value));
+  }
+  const query = search.toString();
+  return query ? `?${query}` : '';
+}
+
+/** A user-facing message for any error. */
+export function getErrorMessage(error: unknown, fallback = 'Something went wrong. Please try again.'): string {
+  if (error instanceof ApiClientError) return error.message;
+  return fallback;
 }

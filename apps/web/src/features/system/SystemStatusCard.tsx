@@ -50,7 +50,7 @@ export function SystemStatusCard({ className }: { className?: string }) {
   }
 
   return (
-    <Card title="System status" description="Live connection to the BookYourBox API" className={className}>
+    <Card title="System status" description="Live connection to the BookMyBoxCricket API" className={className}>
       {content}
     </Card>
   );

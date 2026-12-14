@@ -1,4 +1,4 @@
-import { API_V1_PREFIX } from '@bookyourbox/shared';
+import { API_V1_PREFIX } from '@bookmyboxcricket/shared';
 import { createApp } from './create-app.js';
 import { connectDatabase, disconnectDatabase } from './config/database.js';
 import { env } from './config/env.js';

@@ -1,13 +1,22 @@
-import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Outlet } from 'react-router';
 import { PageLoader } from '@/components/ui/Spinner';
 import { useBodyScrollLock } from '@/lib/hooks/use-body-scroll-lock';
 import { DESKTOP_MEDIA_QUERY, useMediaQuery } from '@/lib/hooks/use-media-query';
+import { SignOutButton } from '@/features/auth/SignOutButton';
 import { Header } from './Header';
-import { PreviewNotice } from './PreviewNotice';
+import type { Navigation } from './navigation';
 import { Sidebar } from './Sidebar';
 
-export function AppLayout() {
+interface AppLayoutProps {
+  navigation: Navigation;
+  /** A banner under the header, e.g. the preview notice. */
+  notice?: ReactNode;
+  /** The signed-in user's profile page in this area, if it has one. */
+  profilePath?: string;
+}
+
+export function AppLayout({ navigation, notice, profilePath }: AppLayoutProps) {
   const isDesktop = useMediaQuery(DESKTOP_MEDIA_QUERY);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
@@ -26,6 +35,8 @@ export function AppLayout() {
   return (
     <div className="min-h-dvh">
       <Sidebar
+        navigation={navigation}
+        footer={<SignOutButton variant="sidebar" />}
         variant={isDesktop ? 'static' : 'drawer'}
         open={isModalOpen}
         onClose={closeDrawer}
@@ -33,8 +44,13 @@ export function AppLayout() {
       />
       {/* While the drawer is open, the page behind it is inert (not focusable or clickable). */}
       <div className="lg:pl-64" inert={isModalOpen}>
-        <Header onMenuClick={openDrawer} menuButtonRef={menuButtonRef} menuExpanded={isModalOpen} />
-        <PreviewNotice />
+        <Header
+          onMenuClick={openDrawer}
+          menuButtonRef={menuButtonRef}
+          menuExpanded={isModalOpen}
+          {...(profilePath ? { profilePath } : {})}
+        />
+        {notice}
         <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
           <Suspense fallback={<PageLoader />}>
             <Outlet />

@@ -1,12 +1,15 @@
 import { Box, X } from 'lucide-react';
-import { useEffect, useRef, type RefObject } from 'react';
+import { useEffect, useRef, type ReactNode, type RefObject } from 'react';
 import { NavLink } from 'react-router';
 import { cn } from '@/lib/cn';
-import { NAV_SECTIONS, SETTINGS_NAV_ITEM, type NavItem } from './navigation';
+import type { Navigation, NavItem } from './navigation';
 
 export const SIDEBAR_ID = 'app-sidebar';
 
 interface SidebarProps {
+  navigation: Navigation;
+  /** Extra footer content below the footer links, e.g. a sign-out button. */
+  footer?: ReactNode;
   /** `static`: permanent desktop sidebar. `drawer`: modal off-canvas panel below the `lg` breakpoint. */
   variant: 'static' | 'drawer';
   open: boolean;
@@ -20,7 +23,7 @@ function SidebarLink({ item, onNavigate }: { item: NavItem; onNavigate: () => vo
   return (
     <NavLink
       to={item.path}
-      end={item.path === '/'}
+      end={item.end ?? false}
       onClick={onNavigate}
       className={({ isActive }) =>
         cn(
@@ -36,7 +39,7 @@ function SidebarLink({ item, onNavigate }: { item: NavItem; onNavigate: () => vo
   );
 }
 
-export function Sidebar({ variant, open, onClose, returnFocusRef }: SidebarProps) {
+export function Sidebar({ navigation, footer, variant, open, onClose, returnFocusRef }: SidebarProps) {
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const isDrawer = variant === 'drawer';
   const isModalOpen = isDrawer && open;
@@ -89,7 +92,12 @@ export function Sidebar({ variant, open, onClose, returnFocusRef }: SidebarProps
             <div className="flex size-8 items-center justify-center rounded-lg bg-emerald-600 text-white">
               <Box className="size-4.5" aria-hidden="true" />
             </div>
-            <span className="text-base font-semibold tracking-tight text-white">BookYourBox</span>
+            <div className="leading-tight">
+              <span className="block text-base font-semibold tracking-tight text-white">BookMyBoxCricket</span>
+              {navigation.areaLabel && (
+                <span className="block text-xs font-medium text-emerald-300">{navigation.areaLabel}</span>
+              )}
+            </div>
           </div>
           {isDrawer && (
             <button
@@ -106,7 +114,7 @@ export function Sidebar({ variant, open, onClose, returnFocusRef }: SidebarProps
 
         <nav aria-label="Main navigation" className="flex min-h-0 flex-1 flex-col">
           <div className="flex-1 space-y-6 overflow-y-auto px-3 py-4">
-            {NAV_SECTIONS.map((section) => (
+            {navigation.sections.map((section) => (
               <div key={section.title}>
                 <p className="px-3 pb-2 text-xs font-semibold tracking-wider text-slate-500 uppercase">
                   {section.title}
@@ -120,8 +128,11 @@ export function Sidebar({ variant, open, onClose, returnFocusRef }: SidebarProps
             ))}
           </div>
 
-          <div className="border-t border-white/10 p-3">
-            <SidebarLink item={SETTINGS_NAV_ITEM} onNavigate={onClose} />
+          <div className="space-y-1 border-t border-white/10 p-3">
+            {navigation.footerItems.map((item) => (
+              <SidebarLink key={item.path} item={item} onNavigate={onClose} />
+            ))}
+            {footer}
           </div>
         </nav>
       </aside>

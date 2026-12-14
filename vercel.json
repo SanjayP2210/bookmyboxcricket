@@ -5,13 +5,13 @@
       "root": "apps/api",
       "framework": "express",
       "installCommand": "cd ../.. && npm ci",
-      "buildCommand": "cd ../.. && npm run build -w @bookyourbox/shared && npm run typecheck -w @bookyourbox/api"
+      "buildCommand": "cd ../.. && npm run build -w @bookmyboxcricket/shared && npm run typecheck -w @bookmyboxcricket/api"
     },
     "web": {
       "root": "apps/web",
       "framework": "vite",
       "installCommand": "cd ../.. && npm ci",
-      "buildCommand": "cd ../.. && npm run build -w @bookyourbox/shared && npm run build -w @bookyourbox/web",
+      "buildCommand": "cd ../.. && npm run build -w @bookmyboxcricket/shared && npm run build -w @bookmyboxcricket/web",
       "outputDirectory": "dist",
       "rewrites": [{ "source": "/((?!assets/).*)", "destination": "/index.html" }],
       "headers": [

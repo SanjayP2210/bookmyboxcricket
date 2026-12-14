@@ -36,10 +36,11 @@ const envSchema = z
     ),
     /** Explicit opt-in to run in production without a database (UI preview deployments only). */
     ALLOW_MISSING_DATABASE: booleanFlag,
-    JWT_SECRET: optionalString.refine(
-      (value) => value === undefined || value.length >= 32,
-      'JWT_SECRET must be at least 32 characters',
-    ),
+    /**
+     * `true` when the API runs behind exactly one trusted reverse proxy that sets X-Forwarded-For (Vercel). The
+     * client IP feeds login rate limiting, so never enable it when clients can reach the API directly.
+     */
+    TRUST_PROXY: booleanFlag,
     /**
      * Comma-separated extra browser origins allowed to call the API cross-origin. The admin app is served from
      * the same origin as the API (Vercel routes `/api/*` to this service), so production needs none by default.
@@ -73,9 +74,6 @@ const envSchema = z
         message: 'MONGODB_URI is required in production (or set ALLOW_MISSING_DATABASE=true for a UI preview)',
       });
     }
-    if (!env.JWT_SECRET) {
-      ctx.addIssue({ code: 'custom', path: ['JWT_SECRET'], message: 'JWT_SECRET is required in production' });
-    }
   })
   .transform(({ CORS_ORIGINS, ...env }) => ({
     ...env,
@@ -90,12 +88,15 @@ type EnvSource = Record<string, string | undefined>;
 /**
  * Vercel does not guarantee NODE_ENV at runtime, and setting it as a project variable would also make the
  * build install skip devDependencies. Treat any Vercel deployment as production unless NODE_ENV says otherwise.
+ * Vercel's edge is the single proxy in front of the function, so its X-Forwarded-For is trusted by default.
  */
 function withPlatformDefaults(source: EnvSource): EnvSource {
-  if (source.NODE_ENV === undefined && source.VERCEL === '1') {
-    return { ...source, NODE_ENV: 'production' };
-  }
-  return source;
+  if (source.VERCEL !== '1') return source;
+  return {
+    ...source,
+    NODE_ENV: source.NODE_ENV ?? 'production',
+    TRUST_PROXY: source.TRUST_PROXY ?? 'true',
+  };
 }
 
 /** Validates environment variables. Throws a readable error listing every problem. */

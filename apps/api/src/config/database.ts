@@ -1,10 +1,12 @@
 import mongoose from 'mongoose';
-import type { DatabaseStatus } from '@bookyourbox/shared';
+import type { DatabaseStatus } from '@bookmyboxcricket/shared';
 import { env } from './env.js';
 
 mongoose.set('strictQuery', true);
 
 let listenersAttached = false;
+/** Set while we disconnect on purpose (shutdown, CLI scripts), so that is not reported as a lost connection. */
+let disconnecting = false;
 let connection: Promise<void> | undefined;
 
 function attachListeners(): void {
@@ -14,7 +16,7 @@ function attachListeners(): void {
     console.error('[db] Connection error', error);
   });
   mongoose.connection.on('disconnected', () => {
-    console.warn('[db] Disconnected');
+    if (!disconnecting) console.warn('[db] Disconnected');
   });
 }
 
@@ -40,18 +42,21 @@ export function connectDatabase(uri: string): Promise<void> {
 
 export async function disconnectDatabase(): Promise<void> {
   connection = undefined;
-  await mongoose.disconnect();
+  disconnecting = true;
+  try {
+    await mongoose.disconnect();
+  } finally {
+    disconnecting = false;
+  }
 }
 
 export function getDatabaseStatus(): DatabaseStatus {
-  if (!env.MONGODB_URI) return 'not_configured';
-
   switch (mongoose.connection.readyState) {
     case mongoose.ConnectionStates.connected:
       return 'connected';
     case mongoose.ConnectionStates.connecting:
       return 'connecting';
     default:
-      return 'disconnected';
+      return env.MONGODB_URI ? 'disconnected' : 'not_configured';
   }
 }

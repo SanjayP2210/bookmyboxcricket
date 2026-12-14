@@ -1,13 +1,13 @@
-# BookYourBox
+# BookMyBoxCricket
 
 Multi-tenant box cricket ground management and booking SaaS. This repository contains the business admin web app, the REST API and shared packages.
 
-> Status: foundation only. The UI shell, routing, API foundation and health check are in place. Booking, payment and authentication logic are not implemented yet.
+> Status: sign-in, the platform Super Admin dashboard and platform user management are live. The business admin screens (bookings, customers, payments, reports) are a preview with no data yet.
 
 ## Tech stack
 
 - **Web** (`apps/web`): React 19, TypeScript, Vite, Tailwind CSS v4, React Router, TanStack Query, React Hook Form + Zod, Lucide, Recharts
-- **API** (`apps/api`): Node.js, Express 5, TypeScript (ESM), MongoDB Atlas + Mongoose, Zod, JWT (planned)
+- **API** (`apps/api`): Node.js, Express 5, TypeScript (ESM), MongoDB Atlas + Mongoose, Zod, Argon2id password hashing, server-side sessions in HttpOnly cookies
 - **Shared** (`packages/shared`): API response types, money (integer paise) utilities, sport config
 - **Tooling**: npm workspaces, Vitest, concurrently
 
@@ -15,7 +15,7 @@ Multi-tenant box cricket ground management and booking SaaS. This repository con
 
 - Node.js **22.12+** (22.22+ or 24 LTS recommended)
 - npm 10+
-- A MongoDB Atlas cluster (optional for local UI work; required for data features)
+- A MongoDB Atlas cluster (required to sign in; without one the sign-in pages report that sign-in is unavailable)
 
 ## Setup
 
@@ -35,6 +35,20 @@ npm run dev
 
 In development the web app proxies `/api` to the API, so no CORS setup is needed locally.
 
+### Create the first Platform Super Admin
+
+There is no public sign-up and no default account. Create the first Super Admin once, from a terminal, against the database in `MONGODB_URI`:
+
+```bash
+npm run bootstrap:super-admin
+```
+
+The command shows the target database (host and name only), asks you to confirm, then prompts for the full name, email and password (at least 12 characters; typed without echo, entered twice). It creates the database indexes first. It refuses to run if a Super Admin already exists, so it cannot create a second one by accident, and it is not reachable over HTTP.
+
+To run it without prompts (e.g. a terminal that cannot hide input), set `BOOTSTRAP_ADMIN_NAME`, `BOOTSTRAP_ADMIN_EMAIL` and `BOOTSTRAP_ADMIN_PASSWORD` for that one command, then clear them from your shell history and environment.
+
+Then sign in at http://localhost:5173/login. You land on the platform dashboard (`/platform`), where **User Management → Create user** adds more people. New users get no password from you: the app shows a one-time link (valid for 60 minutes, single use) for you to send them privately, and they set their own password with it. Use **Generate reset link** on a user's page when someone is locked out.
+
 ## Environment variables
 
 A single `.env` at the repository root serves both apps. See `.env.example`.
@@ -44,7 +58,8 @@ A single `.env` at the repository root serves both apps. See `.env.example`.
 | `NODE_ENV` | api | no | Defaults to `development`. Set it in the hosting environment, **not** in `.env` (Vite would apply it to the web build) |
 | `PORT` | api | no | Default `4000`; the web dev proxy targets it |
 | `MONGODB_URI` | api | production | Atlas connection string. Without it the API runs in dev with `database: not_configured` |
-| `JWT_SECRET` | api | production | ≥ 32 random characters |
+| `TRUST_PROXY` | api | no | `true` only behind exactly one trusted proxy that sets `X-Forwarded-For` (the client IP drives login rate limits). Defaults to `true` on Vercel, `false` elsewhere |
+| `BOOTSTRAP_ADMIN_NAME`, `BOOTSTRAP_ADMIN_EMAIL`, `BOOTSTRAP_ADMIN_PASSWORD` | api (CLI) | no | Only for a non-interactive `npm run bootstrap:super-admin`. Never put them in `.env` or the hosting environment |
 | `ALLOW_MISSING_DATABASE` | api | no | `true` lets production run without `MONGODB_URI` (UI preview only) |
 | `CORS_ORIGINS` | api | no | Extra cross-origin callers, comma-separated, no trailing slash. Default: `http://localhost:5173` in dev, none in production |
 | `VITE_API_BASE_URL` | web | no | Default `/api/v1` (same origin). Leave unset on Vercel. Exposed to the browser: no secrets |
@@ -58,6 +73,8 @@ A single `.env` at the repository root serves both apps. See `.env.example`.
 | `npm test` | Run Vitest suites |
 | `npm run build` | Production build: shared → api (`apps/api/dist`) → web (`apps/web/dist`) |
 | `npm start` | Start the built API |
+| `npm run bootstrap:super-admin` | One-time: create the first Platform Super Admin (see above) |
+| `npm run db:indexes` | Create the API's MongoDB indexes. Production does not build them automatically |
 
 ## Project structure
 
@@ -65,21 +82,27 @@ A single `.env` at the repository root serves both apps. See `.env.example`.
 apps/
   api/src/
     config/        env validation (zod), MongoDB connection
-    middleware/    error handler, 404 handler
-    modules/       one folder per domain (health/ so far)
+    middleware/    error handler, 404, requireAuth / requirePermission (+ CSRF), requireDatabase
+    modules/       one folder per domain: auth, users, sessions, password-tokens,
+                   audit-logs, rate-limits, platform (dashboard), health
     routes/        v1 router mounting module routers
-    utils/         AppError, sendSuccess
+    scripts/       CLI: bootstrap-super-admin, sync-indexes
+    utils/         AppError, sendSuccess, password hashing, tokens
     create-app.ts  Express app factory
     index.ts       Vercel serverless entrypoint (default-exports the app)
     server.ts      bootstrap + graceful shutdown
   web/src/
     app/           App, router
     components/    ui/ primitives, layout/ (sidebar, header), charts/
-    features/      dashboard, bookings, schedule, customers, facilities,
+    features/      auth (sign-in pages, session hooks, route guard),
+                   platform (dashboard, users, profile, placeholders),
+                   dashboard, bookings, schedule, customers, facilities,
                    payments, reports, settings, system (API health), errors
     lib/           api client, query client, utils
 packages/
-  shared/src/      api.ts (response envelope), money.ts (paise), sports.ts
+  shared/src/      api.ts (response envelope), auth.ts (roles, permissions, auth schemas),
+                   users.ts (user schemas + DTOs), platform.ts (dashboard, audit),
+                   money.ts (paise), sports.ts
 ```
 
 ## Deployment
@@ -92,5 +115,27 @@ The web app and the API deploy as two services of one Vercel project, on one dom
 - Success: `{ "success": true, "data": ..., "meta"?: {...} }`
 - Error: `{ "success": false, "error": { "code": "NOT_FOUND", "message": "...", "details"?: [...] } }`
 - Money values are **integer paise**.
+
+## Authentication and access
+
+- **Sessions.** Signing in creates a server-side session in MongoDB. The browser gets a random token in an `HttpOnly`, `SameSite=Strict` cookie (`Secure` and `__Host-` prefixed in production); only its SHA-256 hash is stored. Without "Remember me" the cookie ends with the browser session and the server forgets it after 12 hours; with it, after 30 days. Nothing auth-related is kept in `localStorage`.
+- **CSRF.** Every state-changing request from a signed-in browser must send the session's token in `X-CSRF-Token`. The app keeps it in memory and gets it from `/auth/me` or the login response.
+- **Passwords.** Argon2id (19 MiB, 2 iterations). Hashes are never selected by default and never returned. Admins never see or set passwords: they issue one-time links whose token sits in the URL fragment, so it never reaches server logs.
+- **Rate limits** (stored in MongoDB, so they hold across serverless instances): sign-in 5 attempts per email and 30 per IP per 15 minutes; also on forgot/reset/change password.
+- **Disabling** a user ends all their sessions and voids their links immediately. Nothing is deleted; reactivation restores access.
+- **Roles.** `PLATFORM_SUPER_ADMIN` is the only platform role so far. Permissions come from the role on the server (`packages/shared/src/auth.ts`). Business roles (`BUSINESS_OWNER`, `BUSINESS_ADMIN`, `FACILITY_MANAGER`, `STAFF`) are reserved for per-business memberships, which arrive with the Businesses module and never grant platform access.
+- **Audit log.** Sign-ins, sign-outs, password events and every user change are recorded with the actor, target, IP and user agent.
+
+| Endpoint | Access |
+|---|---|
+| `POST /auth/login`, `POST /auth/forgot-password`, `POST /auth/reset-password` | public (rate-limited) |
+| `GET /auth/me`, `POST /auth/logout`, `POST /auth/change-password` | signed in |
+| `GET /platform/dashboard` | `platform.dashboard.read` |
+| `GET /platform/users`, `GET /platform/users/:id` | `platform.users.read` |
+| `POST /platform/users`, `PATCH /platform/users/:id`, `PATCH /platform/users/:id/status`, `POST /platform/users/:id/password-link` | `platform.users.manage` |
+
+`GET /platform/users` takes `page`, `pageSize` (≤ 100), `search` (name or email), `role`, `status`, `sortBy` (`fullName`, `email`, `createdAt`, `lastLoginAt`) and `sortOrder`.
+
+**Forgot password:** no email provider is configured yet. `/forgot-password` records the request in the activity feed and tells the user to ask their administrator, who issues a reset link. Adding email delivery needs a provider choice.
 
 See [`CLAUDE.md`](./CLAUDE.md) for architecture rules and conventions.

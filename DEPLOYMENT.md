@@ -1,4 +1,4 @@
-# Deploying BookYourBox to Vercel
+# Deploying BookMyBoxCricket to Vercel
 
 One Vercel project deploys both apps as [services](https://vercel.com/docs/services). The root [`vercel.json`](./vercel.json) is the only Vercel configuration in the repository.
 
@@ -16,7 +16,7 @@ One Vercel project deploys both apps as [services](https://vercel.com/docs/servi
 
 ## Project settings
 
-The Vercel project `bookyourbox` (GitHub `SanjayP2210/bookyourbox`, production branch `main`) is the target. Check these settings in the dashboard before the first deployment:
+The Vercel project `bookmyboxcricket` (GitHub `SanjayP2210/bookmyboxcricket`, production branch `main`) is the target. The project was renamed from BookYourBox to BookMyBoxCricket; the GitHub repository, Vercel project and production domain now use the new name. Check these settings in the dashboard before the first deployment:
 
 - **Root Directory:** `.` (the repository root, where `vercel.json` is).
 - **Framework Preset:** **Services**. Each service sets its own framework in `vercel.json`. A project-wide preset such as Vite builds the repo root as one app and fails with `No Output Directory named "dist" found`.
@@ -31,17 +31,34 @@ Set these for Production, and for Preview if preview deployments should work:
 
 | Name | Value |
 |---|---|
-| `JWT_SECRET` | 64+ random hex characters. Generate locally with `node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"`. Never reuse the dev value. |
-| `ALLOW_MISSING_DATABASE` | `true`, only until MongoDB Atlas is connected. Remove it when `MONGODB_URI` is set. |
-| `MONGODB_URI` | Leave unset until Atlas is ready (Phase 3). |
+| `MONGODB_URI` | The Atlas connection string. Required for sign-in and every data feature. |
+| `ALLOW_MISSING_DATABASE` | Only for a UI preview with no database: `true`. Sign-in is then unavailable (the API answers `503 SERVICE_UNAVAILABLE`). Remove it once `MONGODB_URI` is set. |
 
 Do **not** set these:
 
 - `NODE_ENV`: the API treats any Vercel deployment as production, and setting it would make the build install skip dev dependencies.
 - `VITE_API_BASE_URL`: the web build fails on any value other than `/api/v1`.
 - `CORS_ORIGINS`: not needed (see below).
+- `TRUST_PROXY`: already `true` on Vercel, whose edge is the single proxy in front of the function.
+- `BOOTSTRAP_ADMIN_*`: the bootstrap command runs from your machine, never on Vercel.
+- `JWT_SECRET`: not used. Sign-in uses server-side sessions, which need no signing secret. The API ignores it, so delete it if an earlier setup added it.
 
 The API refuses to start with a missing or invalid production variable. The function log lists every problem.
+
+## Database setup (once per database)
+
+Production builds no MongoDB indexes automatically, and there is no default account. After creating the Atlas database (and allowing Vercel to reach it in Atlas **Network Access**), run these once from a trusted machine with a checkout of this repository. Point `MONGODB_URI` at the production database for these commands only:
+
+```powershell
+$env:MONGODB_URI = "mongodb+srv://<user>:<password>@<cluster>/<db>"   # PowerShell
+npm run db:indexes                # unique email, session/link expiry (TTL) and listing indexes
+npm run bootstrap:super-admin     # the first Platform Super Admin
+Remove-Item Env:MONGODB_URI
+```
+
+The bootstrap command prints the target host and database and asks for confirmation before prompting for the name, email and password. It refuses if a Super Admin already exists. Everyone else is then created from **User Management** in the app. Run `npm run db:indexes` again whenever a release adds indexes; it only creates missing ones.
+
+If every Super Admin is ever locked out (for example, all disabled), recovery is a manual database operation: there is deliberately no HTTP route that can create or restore a Super Admin.
 
 ## CORS: adding trusted origins later
 
@@ -61,14 +78,18 @@ The API refuses to start if any entry is not a valid origin. Credentialed reques
 
 ## Verify after deploying
 
-The verified public production URL is **https://bookyourbox-lilac.vercel.app** (`<project-host>` below). The other production domain, `bookyourbox-sanjayp2210s-projects.vercel.app`, and the per-deployment URLs are protected by Vercel Authentication: they answer `302` and need a Vercel login.
+The verified public production URL is **https://bookmyboxcricket.vercel.app/** (`<project-host>` below). The other production domain, `bookmyboxcricket-sanjayp2210s-projects.vercel.app`, and the per-deployment URLs are protected by Vercel Authentication: they answer `302` and need a Vercel login.
 
 - `https://<project-host>/api/v1/health` returns `{"success":true,"data":{"status":"degraded","environment":"production","database":"not_configured",...}}` until a database is connected.
 - `https://<project-host>/api/v1/unknown` returns the JSON `NOT_FOUND` envelope (status 404), not the SPA.
-- Open every web route directly (not only through in-app navigation): `/`, `/bookings`, `/schedule`, `/customers`, `/facilities`, `/payments`, `/reports`, `/settings`, plus an unknown path for the 404 page.
+- `https://<project-host>/api/v1/auth/me` returns `401 UNAUTHORIZED` when signed out (or `503 SERVICE_UNAVAILABLE` while no database is configured).
+- Open `/platform` directly while signed out: it redirects to `/login`. Sign in as the Super Admin: you land on `/platform`, and the session cookie (DevTools → Application → Cookies) is `__Host-byb_session`, `HttpOnly`, `Secure`, `SameSite=Strict`. A first successful sign-in also confirms the Argon2 native module loaded in the function; a `500` on sign-in means it did not (check the function log).
+- Open every web route directly (not only through in-app navigation): `/login`, `/forgot-password`, `/platform`, `/platform/users`, `/`, `/bookings`, `/schedule`, `/customers`, `/facilities`, `/payments`, `/reports`, `/settings`, plus an unknown path for the 404 page.
 - Browser DevTools: the `health` request goes to `/api/v1/health` on the same host with status 200 and no CORS error, and the console is clean. The header badge reads "API online · Database not configured".
 
 ## Known limitations of the preview deployment
 
-- No database, authentication or data features yet. A banner on every page says so.
-- Vercel Deployment Protection (Vercel Authentication) requires a Vercel login for preview URLs, per-deployment URLs and `bookyourbox-sanjayp2210s-projects.vercel.app`. Only `https://bookyourbox-lilac.vercel.app` is public.
+- Without `MONGODB_URI` nobody can sign in, so every page past `/login` is unreachable.
+- The business admin screens (`/`, bookings, customers, ...) are a preview with no data. A banner on those pages says so.
+- No email delivery: password setup and reset links are issued by an administrator.
+- Vercel Deployment Protection (Vercel Authentication) requires a Vercel login for preview URLs, per-deployment URLs and `bookmyboxcricket-sanjayp2210s-projects.vercel.app`. Only `https://bookmyboxcricket.vercel.app/` is public.

@@ -1,11 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { parseEnv } from './env.js';
 
-const JWT_SECRET = 'x'.repeat(32);
 const production = {
   NODE_ENV: 'production',
-  MONGODB_URI: 'mongodb+srv://cluster.example.net/bookyourbox',
-  JWT_SECRET,
+  MONGODB_URI: 'mongodb+srv://cluster.example.net/bookmyboxcricket',
   CORS_ORIGINS: 'https://admin.example.com',
 };
 
@@ -35,8 +33,8 @@ describe('parseEnv', () => {
     expect(() => parseEnv({ CORS_ORIGINS: 'admin.example.com' })).toThrow(/not a valid origin/);
   });
 
-  it('requires JWT_SECRET in production', () => {
-    expect(() => parseEnv({ ...production, JWT_SECRET: '' })).toThrow(/JWT_SECRET is required/);
+  it('ignores a JWT_SECRET left over in the hosting environment', () => {
+    expect(parseEnv({ ...production, JWT_SECRET: 'short' })).not.toHaveProperty('JWT_SECRET');
   });
 
   it('allows no cross-origin callers in production unless CORS_ORIGINS is set', () => {
@@ -50,9 +48,16 @@ describe('parseEnv', () => {
     expect(parseEnv({ ...withoutDb, ALLOW_MISSING_DATABASE: 'true' }).ALLOW_MISSING_DATABASE).toBe(true);
   });
 
+  it('trusts the proxy only when asked to, or on Vercel by default', () => {
+    expect(parseEnv({}).TRUST_PROXY).toBe(false);
+    expect(parseEnv({ TRUST_PROXY: 'true' }).TRUST_PROXY).toBe(true);
+    expect(parseEnv({ ...production, VERCEL: '1' }).TRUST_PROXY).toBe(true);
+    expect(parseEnv({ ...production, VERCEL: '1', TRUST_PROXY: 'false' }).TRUST_PROXY).toBe(false);
+  });
+
   it('treats a Vercel deployment as production when NODE_ENV is unset', () => {
     const { NODE_ENV: _omitted, ...rest } = production;
     expect(parseEnv({ ...rest, VERCEL: '1' }).NODE_ENV).toBe('production');
-    expect(() => parseEnv({ VERCEL: '1' })).toThrow(/JWT_SECRET is required/);
+    expect(() => parseEnv({ VERCEL: '1' })).toThrow(/MONGODB_URI is required/);
   });
 });

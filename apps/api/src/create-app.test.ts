@@ -1,7 +1,7 @@
 import { once } from 'node:events';
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import type { ApiErrorResponse, ApiSuccessResponse, HealthStatus } from '@bookyourbox/shared';
+import type { ApiErrorResponse, ApiSuccessResponse, HealthStatus } from '@bookmyboxcricket/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from './create-app.js';
 

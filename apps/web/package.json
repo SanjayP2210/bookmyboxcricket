@@ -1,5 +1,5 @@
 {
-  "name": "@bookyourbox/web",
+  "name": "@bookmyboxcricket/web",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -14,7 +14,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.node.json --noEmit"
   },
   "dependencies": {
-    "@bookyourbox/shared": "*",
+    "@bookmyboxcricket/shared": "*",
     "@hookform/resolvers": "^7.0.16",
     "@tanstack/react-query": "^5.108.7",
     "lucide-react": "^1.91.0",

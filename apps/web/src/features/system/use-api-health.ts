@@ -1,4 +1,4 @@
-import type { HealthStatus } from '@bookyourbox/shared';
+import type { HealthStatus } from '@bookmyboxcricket/shared';
 import { useQuery } from '@tanstack/react-query';
 import { apiRequest } from '@/lib/api-client';
 

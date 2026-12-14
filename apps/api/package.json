@@ -1,5 +1,5 @@
 {
-  "name": "@bookyourbox/api",
+  "name": "@bookmyboxcricket/api",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -12,10 +12,14 @@
     "build": "tsc -p tsconfig.build.json",
     "start": "node dist/server.js",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "bootstrap:super-admin": "tsx src/scripts/bootstrap-super-admin.ts",
+    "db:indexes": "tsx src/scripts/sync-indexes.ts"
   },
   "dependencies": {
-    "@bookyourbox/shared": "*",
+    "@bookmyboxcricket/shared": "*",
+    "argon2": "^0.45.3",
+    "cookie": "^2.0.2",
     "cors": "^2.8.6",
     "express": "^5.3.0",
     "helmet": "^9.0.0",
@@ -25,6 +29,12 @@
   "devDependencies": {
     "@types/cors": "^2.8.19",
     "@types/express": "^5.0.6",
+    "mongodb-memory-server": "^12.0.0",
     "tsx": "^4.23.16"
+  },
+  "config": {
+    "mongodbMemoryServer": {
+      "version": "7.0.16"
+    }
   }
 }

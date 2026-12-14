@@ -1,5 +1,5 @@
 {
-  "name": "bookyourbox",
+  "name": "bookmyboxcricket",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -12,14 +12,16 @@
     "node": ">=22.12.0"
   },
   "scripts": {
-    "dev": "npm run build -w @bookyourbox/shared && concurrently -k -n shared,api,web -c blue,green,magenta \"npm:dev:shared\" \"npm:dev:api\" \"npm:dev:web\"",
-    "dev:shared": "npm run dev -w @bookyourbox/shared",
-    "dev:api": "npm run dev -w @bookyourbox/api",
-    "dev:web": "npm run dev -w @bookyourbox/web",
+    "dev": "npm run build -w @bookmyboxcricket/shared && concurrently -k -n shared,api,web -c blue,green,magenta \"npm:dev:shared\" \"npm:dev:api\" \"npm:dev:web\"",
+    "dev:shared": "npm run dev -w @bookmyboxcricket/shared",
+    "dev:api": "npm run dev -w @bookmyboxcricket/api",
+    "dev:web": "npm run dev -w @bookmyboxcricket/web",
     "build": "npm run build --workspaces --if-present",
-    "typecheck": "npm run build -w @bookyourbox/shared && npm run typecheck --workspaces --if-present",
-    "test": "npm run build -w @bookyourbox/shared && npm run test --workspaces --if-present",
-    "start": "npm run start -w @bookyourbox/api"
+    "typecheck": "npm run build -w @bookmyboxcricket/shared && npm run typecheck --workspaces --if-present",
+    "test": "npm run build -w @bookmyboxcricket/shared && npm run test --workspaces --if-present",
+    "start": "npm run start -w @bookmyboxcricket/api",
+    "bootstrap:super-admin": "npm run build -w @bookmyboxcricket/shared && npm run bootstrap:super-admin -w @bookmyboxcricket/api",
+    "db:indexes": "npm run build -w @bookmyboxcricket/shared && npm run db:indexes -w @bookmyboxcricket/api"
   },
   "devDependencies": {
     "@types/node": "^22.20.8",

@@ -1,4 +1,4 @@
-import type { HealthStatus } from '@bookyourbox/shared';
+import type { HealthStatus } from '@bookmyboxcricket/shared';
 import { describe, expect, it } from 'vitest';
 import { getApiStatusView } from './api-status';
 

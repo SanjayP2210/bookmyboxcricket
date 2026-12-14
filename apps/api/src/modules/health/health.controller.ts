@@ -1,5 +1,5 @@
 import type { RequestHandler } from 'express';
-import type { HealthStatus } from '@bookyourbox/shared';
+import type { HealthStatus } from '@bookmyboxcricket/shared';
 import { getDatabaseStatus } from '../../config/database.js';
 import { env } from '../../config/env.js';
 import { sendSuccess } from '../../utils/api-response.js';

@@ -1,5 +1,5 @@
 import type { Response } from 'express';
-import type { ApiSuccessResponse, PaginationMeta } from '@bookyourbox/shared';
+import type { ApiSuccessResponse, PaginationMeta } from '@bookmyboxcricket/shared';
 
 interface SendSuccessOptions {
   statusCode?: number;

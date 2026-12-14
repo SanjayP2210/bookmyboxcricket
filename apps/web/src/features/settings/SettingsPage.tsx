@@ -21,7 +21,7 @@ const SECTIONS: SettingsSection[] = [
 export function SettingsPage() {
   return (
     <>
-      <PageHeader title="Settings" description="Configure how your business operates on BookYourBox." />
+      <PageHeader title="Settings" description="Configure how your business operates on BookMyBoxCricket." />
       <div className="divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
         {SECTIONS.map(({ title, description, icon: Icon }) => (
           <div key={title} className="flex items-center gap-4 px-5 py-4">

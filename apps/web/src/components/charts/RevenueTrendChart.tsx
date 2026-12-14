@@ -1,4 +1,4 @@
-import { formatPaise, type Paise } from '@bookyourbox/shared';
+import { formatPaise, type Paise } from '@bookmyboxcricket/shared';
 import { ChartColumn } from 'lucide-react';
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { EmptyState } from '@/components/ui/EmptyState';

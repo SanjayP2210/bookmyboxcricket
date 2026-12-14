@@ -1,5 +1,5 @@
 {
-  "name": "@bookyourbox/shared",
+  "name": "@bookmyboxcricket/shared",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -20,5 +20,8 @@
     "dev": "tsc -p tsconfig.build.json --watch --preserveWatchOutput",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
   }
 }

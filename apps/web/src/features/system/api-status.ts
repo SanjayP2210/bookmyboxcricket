@@ -1,4 +1,4 @@
-import type { DatabaseStatus, HealthStatus } from '@bookyourbox/shared';
+import type { DatabaseStatus, HealthStatus } from '@bookmyboxcricket/shared';
 import type { BadgeTone } from '@/components/ui/Badge';
 
 export interface ApiStatusView {
