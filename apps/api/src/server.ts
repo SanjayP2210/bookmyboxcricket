@@ -1,5 +1,5 @@
 import { API_V1_PREFIX } from '@bookyourbox/shared';
-import { createApp } from './app.js';
+import { createApp } from './create-app.js';
 import { connectDatabase, disconnectDatabase } from './config/database.js';
 import { env } from './config/env.js';
 
@@ -10,7 +10,7 @@ async function bootstrap(): Promise<void> {
     await connectDatabase(env.MONGODB_URI);
     console.info('[db] Connected to MongoDB');
   } else {
-    console.warn('[db] MONGODB_URI is not set: running without a database (development only).');
+    console.warn('[db] MONGODB_URI is not set: running without a database.');
   }
 
   const server = createApp().listen(env.PORT, (error?: Error) => {

@@ -7,11 +7,16 @@ import { errorHandler } from './middleware/error-handler.js';
 import { notFoundHandler } from './middleware/not-found.js';
 import { apiV1Router } from './routes/index.js';
 
-export function createApp(): Express {
+export interface CreateAppOptions {
+  /** Origins allowed to call the API cross-origin. Same-origin requests never need to be listed. */
+  corsOrigins?: string[];
+}
+
+export function createApp({ corsOrigins = env.CORS_ORIGINS }: CreateAppOptions = {}): Express {
   const app = express();
 
   app.use(helmet());
-  app.use(cors({ origin: env.CORS_ORIGINS, credentials: true }));
+  app.use(cors({ origin: corsOrigins, credentials: true }));
   app.use(express.json({ limit: '100kb' }));
 
   app.use(API_V1_PREFIX, apiV1Router);

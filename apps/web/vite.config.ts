@@ -7,9 +7,26 @@ import { defineConfig, loadEnv } from 'vite';
 // The repository root holds the single shared `.env` file.
 const envDir = fileURLToPath(new URL('../..', import.meta.url));
 
-export default defineConfig(({ mode }) => {
+const SAME_ORIGIN_API_BASE_URL = '/api/v1';
+
+/**
+ * On Vercel the web app and the API are services of one project on one domain: the root `vercel.json` routes
+ * `/api/*` to the API. The SPA must call it same-origin, so fail the build on a leftover cross-origin URL.
+ */
+function assertHostedApiBaseUrl(value: string | undefined): void {
+  if (value === undefined || value === '' || value === SAME_ORIGIN_API_BASE_URL) return;
+  throw new Error(
+    `VITE_API_BASE_URL "${value}" is not supported on Vercel. Unset it (the app calls ${SAME_ORIGIN_API_BASE_URL} on its own domain).`,
+  );
+}
+
+export default defineConfig(({ command, mode }) => {
   const env = loadEnv(mode, envDir, '');
   const apiPort = env.PORT || '4000';
+
+  if (command === 'build' && process.env.VERCEL === '1') {
+    assertHostedApiBaseUrl(env.VITE_API_BASE_URL);
+  }
 
   return {
     envDir,

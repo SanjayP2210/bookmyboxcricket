@@ -4,6 +4,7 @@ import { PageLoader } from '@/components/ui/Spinner';
 import { useBodyScrollLock } from '@/lib/hooks/use-body-scroll-lock';
 import { DESKTOP_MEDIA_QUERY, useMediaQuery } from '@/lib/hooks/use-media-query';
 import { Header } from './Header';
+import { PreviewNotice } from './PreviewNotice';
 import { Sidebar } from './Sidebar';
 
 export function AppLayout() {
@@ -33,6 +34,7 @@ export function AppLayout() {
       {/* While the drawer is open, the page behind it is inert (not focusable or clickable). */}
       <div className="lg:pl-64" inert={isModalOpen}>
         <Header onMenuClick={openDrawer} menuButtonRef={menuButtonRef} menuExpanded={isModalOpen} />
+        <PreviewNotice />
         <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
           <Suspense fallback={<PageLoader />}>
             <Outlet />

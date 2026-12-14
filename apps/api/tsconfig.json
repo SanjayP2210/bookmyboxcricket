@@ -6,7 +6,10 @@
     "rootDir": "src",
     "outDir": "dist",
     "sourceMap": true,
-    "types": ["node"]
+    "types": ["node"],
+    // Explicit so `types` still resolves when another config extends this one from elsewhere
+    // (Vercel's Express builder type-checks via a temporary tsconfig in the OS temp directory).
+    "typeRoots": ["./node_modules/@types", "../../node_modules/@types"]
   },
   "include": ["src"]
 }

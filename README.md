@@ -45,8 +45,9 @@ A single `.env` at the repository root serves both apps. See `.env.example`.
 | `PORT` | api | no | Default `4000`; the web dev proxy targets it |
 | `MONGODB_URI` | api | production | Atlas connection string. Without it the API runs in dev with `database: not_configured` |
 | `JWT_SECRET` | api | production | ≥ 32 random characters |
-| `CORS_ORIGINS` | api | no | Comma-separated allowed origins |
-| `VITE_API_BASE_URL` | web | no | Default `/api/v1`. Exposed to the browser: no secrets |
+| `ALLOW_MISSING_DATABASE` | api | no | `true` lets production run without `MONGODB_URI` (UI preview only) |
+| `CORS_ORIGINS` | api | no | Extra cross-origin callers, comma-separated, no trailing slash. Default: `http://localhost:5173` in dev, none in production |
+| `VITE_API_BASE_URL` | web | no | Default `/api/v1` (same origin). Leave unset on Vercel. Exposed to the browser: no secrets |
 
 ## Scripts (run from the repo root)
 
@@ -68,7 +69,8 @@ apps/
     modules/       one folder per domain (health/ so far)
     routes/        v1 router mounting module routers
     utils/         AppError, sendSuccess
-    app.ts         Express app factory
+    create-app.ts  Express app factory
+    index.ts       Vercel serverless entrypoint (default-exports the app)
     server.ts      bootstrap + graceful shutdown
   web/src/
     app/           App, router
@@ -79,6 +81,10 @@ apps/
 packages/
   shared/src/      api.ts (response envelope), money.ts (paise), sports.ts
 ```
+
+## Deployment
+
+The web app and the API deploy as two services of one Vercel project, on one domain, configured by the root [`vercel.json`](./vercel.json). See [`DEPLOYMENT.md`](./DEPLOYMENT.md).
 
 ## API conventions
 
