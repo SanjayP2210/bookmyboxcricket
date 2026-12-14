@@ -1,4 +1,9 @@
-import { PERMISSIONS, PLATFORM_ROLE_LABELS, PLATFORM_ROLE_PERMISSIONS, PLATFORM_ROLES } from '@bookmyboxcricket/shared';
+import {
+  PLATFORM_ROLE_LABELS,
+  PLATFORM_ROLE_PERMISSIONS,
+  PLATFORM_ROLES,
+  type PlatformPermission,
+} from '@bookmyboxcricket/shared';
 import { Building2, Check, ScrollText } from 'lucide-react';
 import { Link } from 'react-router';
 import { Card } from '@/components/ui/Card';
@@ -40,7 +45,7 @@ export function AuditLogsPage() {
   );
 }
 
-const PERMISSION_LABELS: Record<(typeof PERMISSIONS)[number], string> = {
+const PERMISSION_LABELS: Record<PlatformPermission, string> = {
   'platform.dashboard.read': 'View the platform dashboard',
   'platform.users.read': 'View platform users',
   'platform.users.manage': 'Create, edit, disable and reset platform users',

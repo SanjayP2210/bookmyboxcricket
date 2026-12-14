@@ -3,6 +3,7 @@ import {
   CalendarClock,
   ChartColumn,
   CreditCard,
+  FileUp,
   LandPlot,
   LayoutDashboard,
   Settings,
@@ -31,7 +32,9 @@ export const NAV_SECTIONS: NavSection[] = [
   {
     title: 'Operations',
     items: [
-      { label: 'Bookings', path: '/bookings', icon: CalendarCheck },
+      // Exact match, so Bookings is not also highlighted on Import Bookings.
+      { label: 'Bookings', path: '/bookings', icon: CalendarCheck, end: true },
+      { label: 'Import Bookings', path: '/bookings/import', icon: FileUp },
       { label: 'Daily Schedule', path: '/schedule', icon: CalendarClock },
       { label: 'Customers', path: '/customers', icon: Users },
       { label: 'Facilities', path: '/facilities', icon: LandPlot },

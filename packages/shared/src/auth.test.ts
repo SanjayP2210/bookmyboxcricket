@@ -1,12 +1,34 @@
 import { describe, expect, it } from 'vitest';
-import { getPlatformPermissions, hasPermission, loginSchema, newPasswordSchema, PERMISSIONS } from './auth.js';
+import {
+  BUSINESS_PERMISSIONS,
+  getBusinessPermissions,
+  getPlatformPermissions,
+  hasPermission,
+  loginSchema,
+  newPasswordSchema,
+  PLATFORM_PERMISSIONS,
+} from './auth.js';
 import { createUserSchema, listUsersQuerySchema, updateUserSchema } from './users.js';
 
 describe('permissions', () => {
   it('grants Super Admins every platform permission and nobody else any', () => {
-    expect(getPlatformPermissions('PLATFORM_SUPER_ADMIN')).toEqual([...PERMISSIONS]);
+    expect(getPlatformPermissions('PLATFORM_SUPER_ADMIN')).toEqual([...PLATFORM_PERMISSIONS]);
     expect(getPlatformPermissions(null)).toEqual([]);
     expect(hasPermission([], 'platform.dashboard.read')).toBe(false);
+  });
+
+  it('never gives platform roles business permissions', () => {
+    for (const permission of BUSINESS_PERMISSIONS) {
+      expect(hasPermission(getPlatformPermissions('PLATFORM_SUPER_ADMIN'), permission)).toBe(false);
+    }
+  });
+
+  it('allows only business owners and admins to import bookings', () => {
+    expect(getBusinessPermissions('BUSINESS_OWNER')).toContain('bookings.import');
+    expect(getBusinessPermissions('BUSINESS_ADMIN')).toContain('bookings.import');
+    expect(getBusinessPermissions('FACILITY_MANAGER')).not.toContain('bookings.import');
+    expect(getBusinessPermissions('STAFF')).not.toContain('bookings.import');
+    expect(getBusinessPermissions(null)).toEqual([]);
   });
 });
 
