@@ -10,7 +10,8 @@ One Vercel project deploys both apps as [services](https://vercel.com/docs/servi
 - **One domain.** The web app calls the API same-origin at `/api/v1`. No API URL and no CORS setup are needed.
 - **Paths are not rewritten.** `/api/v1/health` reaches Express as `/api/v1/health`, where the v1 router is mounted.
 - **No bindings.** No service calls another server-side.
-- **Builds.** Each service installs at the repo root (`npm ci`, npm workspaces), then builds `packages/shared` and its own app. Node.js is pinned to `22.x` by `engines` in each app's `package.json`.
+- **Builds.** Each service installs at the repo root (`npm ci`, npm workspaces) and builds `packages/shared` first. Node.js is pinned to `22.x` by `engines` in each app's `package.json`.
+- **API build.** The `api` build command only type-checks `apps/api`; it must **not** run `tsc` to emit `apps/api/dist`. Vercel bundles `src/index.ts` itself as ESM (from `"type": "module"`). If a build leaves `dist/`, `build/` or `output/` in `apps/api`, Vercel deploys that folder instead, without its `package.json`. The function then crashes with `Cannot use import statement outside a module`.
 - **Web routing and headers** (SPA fallback, asset caching, security headers) are set on the `web` service. Once a request is routed into a service, Vercel does not fall back to the other one.
 
 ## Project settings
@@ -60,6 +61,8 @@ The API refuses to start if any entry is not a valid origin. Credentialed reques
 
 ## Verify after deploying
 
+The verified public production URL is **https://bookyourbox-lilac.vercel.app** (`<project-host>` below). The other production domain, `bookyourbox-sanjayp2210s-projects.vercel.app`, and the per-deployment URLs are protected by Vercel Authentication: they answer `302` and need a Vercel login.
+
 - `https://<project-host>/api/v1/health` returns `{"success":true,"data":{"status":"degraded","environment":"production","database":"not_configured",...}}` until a database is connected.
 - `https://<project-host>/api/v1/unknown` returns the JSON `NOT_FOUND` envelope (status 404), not the SPA.
 - Open every web route directly (not only through in-app navigation): `/`, `/bookings`, `/schedule`, `/customers`, `/facilities`, `/payments`, `/reports`, `/settings`, plus an unknown path for the 404 page.
@@ -68,4 +71,4 @@ The API refuses to start if any entry is not a valid origin. Credentialed reques
 ## Known limitations of the preview deployment
 
 - No database, authentication or data features yet. A banner on every page says so.
-- Vercel's default Deployment Protection requires a Vercel login for preview URLs. Production URLs are public.
+- Vercel Deployment Protection (Vercel Authentication) requires a Vercel login for preview URLs, per-deployment URLs and `bookyourbox-sanjayp2210s-projects.vercel.app`. Only `https://bookyourbox-lilac.vercel.app` is public.

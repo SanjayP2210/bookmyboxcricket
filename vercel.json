@@ -5,7 +5,7 @@
       "root": "apps/api",
       "framework": "express",
       "installCommand": "cd ../.. && npm ci",
-      "buildCommand": "cd ../.. && npm run build -w @bookyourbox/shared && npm run build -w @bookyourbox/api"
+      "buildCommand": "cd ../.. && npm run build -w @bookyourbox/shared && npm run typecheck -w @bookyourbox/api"
     },
     "web": {
       "root": "apps/web",
