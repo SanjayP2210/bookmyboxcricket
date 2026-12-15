@@ -56,7 +56,7 @@ export const SETTINGS_NAV_ITEM: NavItem = { label: 'Settings', path: '/settings'
 
 /** A sidebar: grouped sections plus items pinned to the bottom. */
 export interface Navigation {
-  /** Shown under the product name, e.g. "Platform admin". */
+  /** Shown under the logo, e.g. "Platform admin". */
   areaLabel?: string;
   sections: NavSection[];
   footerItems: NavItem[];

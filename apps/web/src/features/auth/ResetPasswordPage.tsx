@@ -74,7 +74,7 @@ export function ResetPasswordPage() {
 
   return (
     <>
-      <AuthHeading title="Set your password" description="Choose a password for your BookMyBoxCricket account." />
+      <AuthHeading title="Set your password" description="Choose a password for your BookMyBox account." />
       <form onSubmit={(event) => void onSubmit(event)} noValidate className="space-y-4">
         {reset.isError && <Alert tone="error">{getErrorMessage(reset.error)}</Alert>}
         <FormField

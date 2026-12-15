@@ -26,7 +26,7 @@ export function SettingsPage() {
   const canManage = session ? hasPermission(session.user.permissions, 'settings.manage') : false;
   return (
     <>
-      <PageHeader title="Settings" description="Configure how your business operates on BookMyBoxCricket." />
+      <PageHeader title="Settings" description="Configure how your business operates on BookMyBox." />
       <div className="mb-6">
         <BookingConfigurationCard canManage={canManage} />
       </div>
