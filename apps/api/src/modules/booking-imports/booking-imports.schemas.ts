@@ -1,4 +1,11 @@
-import { BOOKING_IMPORT_FILE_TYPES, BOOKING_IMPORT_LIMITS, type BookingImportFileType } from '@bookmyboxcricket/shared';
+import {
+  BOOKING_IMPORT_FILE_TYPES,
+  BOOKING_IMPORT_LIMITS,
+  bookingImportMappingSchema,
+  idempotencyKeySchema,
+  type BookingImportColumnMapping,
+  type BookingImportFileType,
+} from '@bookmyboxcricket/shared';
 import { z } from 'zod';
 import { AppError } from '../../utils/app-error.js';
 
@@ -60,3 +67,26 @@ export function parseUploadFileName(header: string | undefined): UploadDescripti
 export function parseMediaType(header: string | undefined): string {
   return (header ?? '').split(';')[0]?.trim().toLowerCase() ?? '';
 }
+
+/** The column mapping from its URI-encoded JSON header. */
+export function parseMappingHeader(header: string | undefined): BookingImportColumnMapping {
+  if (!header) throw AppError.badRequest('Choose which column holds each field first');
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(decodeURIComponent(header));
+  } catch {
+    throw AppError.badRequest('The column mapping could not be read');
+  }
+  const result = bookingImportMappingSchema.safeParse(parsed);
+  if (!result.success) throw AppError.badRequest('The column mapping is not valid');
+  return result.data;
+}
+
+export function parseIdempotencyKey(header: string | undefined): string {
+  const result = idempotencyKeySchema.safeParse(header ?? '');
+  if (!result.success) throw AppError.badRequest(result.error.issues[0]?.message ?? 'The import key is invalid');
+  return result.data;
+}
+
+/** Upload and processing requests take no query or body parameters: a tenant ID or anything else is refused. */
+export const noParamsSchema = z.strictObject({});

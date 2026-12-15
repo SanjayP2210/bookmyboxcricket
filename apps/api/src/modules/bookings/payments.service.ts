@@ -1,8 +1,6 @@
 import {
   formatPaise,
-  localDateTimeToUtc,
   summarizePayments,
-  todayInTimeZone,
   type BookingDetailDto,
   type RecordPaymentInput,
   type RecordRefundInput,
@@ -15,6 +13,7 @@ import { runInTransaction } from '../../utils/transaction.js';
 import { recordAudit } from '../audit-logs/audit-logs.service.js';
 import type { TenantContext } from '../auth/auth.types.js';
 import { Booking } from './bookings.model.js';
+import { recordPaymentInSession, resolveReceivedAt } from './booking-transactions.js';
 import { getBooking } from './bookings.service.js';
 import { Payment } from './payments.model.js';
 
@@ -29,19 +28,6 @@ import { Payment } from './payments.model.js';
 
 const fieldError = (path: string, message: string) => AppError.validation([{ path, message }], message);
 
-/**
- * When the money changed hands: now for today, or midday of an earlier date (so the stored instant stays on that
- * date in the business's timezone). Future dates are refused.
- */
-function resolveReceivedAt(receivedOn: string | undefined, timeZone: string): Date {
-  const today = todayInTimeZone(timeZone);
-  if (receivedOn === undefined || receivedOn === today) return new Date();
-  if (receivedOn > today) throw fieldError('receivedOn', 'The payment date cannot be in the future.');
-  const midday = localDateTimeToUtc(receivedOn, '12:00', timeZone);
-  if (!midday) throw fieldError('receivedOn', 'Enter a valid date');
-  return midday;
-}
-
 async function loadBooking(tenant: TenantContext, bookingId: string, session: ClientSession) {
   const booking = await Booking.findOne({ _id: bookingId, tenantId: tenant.tenantId }).session(session);
   if (!booking) throw AppError.notFound('Booking not found');
@@ -51,7 +37,7 @@ async function loadBooking(tenant: TenantContext, bookingId: string, session: Cl
 function audit(
   tenant: TenantContext,
   actorId: string,
-  action: 'payment.recorded' | 'payment.refunded' | 'payment.voided',
+  action: 'payment.refunded' | 'payment.voided',
   paymentId: Types.ObjectId,
   details: Record<string, unknown>,
   context: RequestContext,
@@ -77,47 +63,16 @@ export async function recordPayment(
   input: RecordPaymentInput,
   context: RequestContext,
 ): Promise<BookingDetailDto> {
-  const receivedAt = resolveReceivedAt(input.receivedOn, tenant.business.timezone);
-  await runInTransaction(async (session) => {
-    const booking = await loadBooking(tenant, bookingId, session);
-    if (booking.status === 'cancelled') {
-      throw fieldError('amountPaise', 'A cancelled booking cannot take payments. Record a refund instead.');
-    }
-    const { balancePaise } = summarizePayments(booking);
-    if (balancePaise === 0) throw fieldError('amountPaise', 'This booking is already fully paid.');
-    if (input.amountPaise > balancePaise) {
-      throw fieldError('amountPaise', `The most that can be paid is the balance of ${formatPaise(balancePaise)}.`);
-    }
-
-    const [payment] = await Payment.create(
-      [
-        {
-          tenantId: tenant.tenantId,
-          bookingId: booking._id,
-          customerId: booking.customerId,
-          kind: 'payment',
-          isAdvance: input.isAdvance,
-          method: input.method,
-          amountPaise: input.amountPaise,
-          receivedAt,
-          notes: input.notes,
-          recordedBy: new Types.ObjectId(actorId),
-        },
-      ],
-      { session },
-    );
-    if (!payment) throw new Error('The payment was not recorded');
-    await Booking.updateOne({ _id: booking._id, tenantId: tenant.tenantId }, { $inc: { paidPaise: input.amountPaise } }, { session });
-    await audit(
+  await runInTransaction((session) =>
+    recordPaymentInSession(
       tenant,
       actorId,
-      'payment.recorded',
-      payment._id,
-      { bookingId: booking._id, amountPaise: input.amountPaise, method: input.method, isAdvance: input.isAdvance },
+      bookingId,
+      { amountPaise: input.amountPaise, method: input.method, isAdvance: input.isAdvance, receivedOn: input.receivedOn, notes: input.notes },
       context,
       session,
-    );
-  });
+    ),
+  );
   return getBooking(tenant, bookingId);
 }
 

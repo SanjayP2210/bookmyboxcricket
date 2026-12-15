@@ -1,6 +1,6 @@
 /**
  * The booking import spreadsheet: its columns, the template that documents them and the limits on uploads.
- * Preparation only: rows are parsed and validated, never saved.
+ * Rows are parsed and validated here; the API matches them to facilities and customers and imports them.
  */
 
 export const BOOKING_IMPORT_FIELDS = [
@@ -14,6 +14,8 @@ export const BOOKING_IMPORT_FIELDS = [
   'cash',
   'online',
   'notes',
+  /** Optional and last, so files made from the first template (without it) still import. */
+  'price',
 ] as const;
 
 export type BookingImportField = (typeof BOOKING_IMPORT_FIELDS)[number];
@@ -46,7 +48,8 @@ export const BOOKING_IMPORT_COLUMNS: readonly BookingImportColumn[] = [
     header: 'Ground Name',
     required: true,
     format: 'Text',
-    description: 'The ground or box as you named it. It is matched to your facilities when importing is enabled.',
+    description:
+      'The facility as it is named in the app (case and extra spaces are ignored). Unknown or inactive facilities are rejected.',
   },
   {
     field: 'customerName',
@@ -81,21 +84,21 @@ export const BOOKING_IMPORT_COLUMNS: readonly BookingImportColumn[] = [
     header: 'Advance',
     required: false,
     format: 'Amount in INR, up to 2 decimal places',
-    description: 'The amount recorded in your Advance column. Leave blank if none.',
+    description: 'An advance received. Recorded as an advance payment (method: Other). Leave blank if none.',
   },
   {
     field: 'cash',
     header: 'Cash',
     required: false,
     format: 'Amount in INR, up to 2 decimal places',
-    description: 'The amount recorded in your Cash column. Leave blank if none.',
+    description: 'Cash received. Recorded as a cash payment. Leave blank if none.',
   },
   {
     field: 'online',
     header: 'Online',
     required: false,
     format: 'Amount in INR, up to 2 decimal places',
-    description: 'The amount recorded in your Online column. Leave blank if none.',
+    description: 'Money received online. Recorded as a payment with method Other. Leave blank if none.',
   },
   {
     field: 'notes',
@@ -103,6 +106,14 @@ export const BOOKING_IMPORT_COLUMNS: readonly BookingImportColumn[] = [
     required: false,
     format: 'Text',
     description: 'Anything else about the booking.',
+  },
+  {
+    field: 'price',
+    header: 'Price',
+    required: false,
+    format: 'Amount in INR, up to 2 decimal places',
+    description:
+      'The booking price. Leave blank to use Advance + Cash + Online. The payments cannot add up to more than the price.',
   },
 ];
 
@@ -116,9 +127,9 @@ export const BOOKING_IMPORT_REQUIRED_FIELDS: readonly BookingImportField[] = BOO
 
 /** Example rows for the downloadable templates only. They are never shown as data in the app. */
 export const BOOKING_IMPORT_TEMPLATE_EXAMPLE_ROWS: readonly (readonly string[])[] = [
-  ['2026-12-13', 'Box No. 1', 'Vishal', '9876543210', '20:00', '22:00', '300', '0', '1000', 'Old booking'],
-  ['2026-12-13', 'Box No. 1', 'Sandip', '9876543211', '22:00', '23:00', '200', '500', '0', ''],
-  ['2026-12-13', 'Box No. 2', 'Nandika', '9876543212', '18:00', '20:00', '500', '0', '500', ''],
+  ['2026-12-13', 'Box No. 1', 'Vishal', '9876543210', '20:00', '22:00', '300', '0', '1000', 'Old booking', ''],
+  ['2026-12-13', 'Box No. 1', 'Sandip', '9876543211', '22:00', '23:00', '200', '500', '0', '', ''],
+  ['2026-12-13', 'Box No. 2', 'Nandika', '9876543212', '18:00', '20:00', '500', '0', '500', '', '1200'],
 ];
 
 /** General rules shown on the template's Instructions sheet and on the import page. */
@@ -127,6 +138,8 @@ export const BOOKING_IMPORT_INSTRUCTIONS: readonly string[] = [
   'Dates use YYYY-MM-DD (for example 2026-12-13). Times use the 24-hour clock, HH:mm (for example 20:00).',
   'If the end time is earlier than the start time, the booking is treated as ending after midnight.',
   'Amounts are in Indian Rupees (INR), with at most 2 decimal places. Leave an amount blank if there is none.',
+  'Price is optional: when blank, the price is Advance + Cash + Online. Advance and Online are recorded with payment method Other, Cash as Cash.',
+  'Ground Name must match one of your active facilities. Customers are matched by mobile number, or by exact name when there is no number; otherwise a new customer is added.',
   'Do not add Day Total or Grand Total rows or columns.',
   'Save the file as .xlsx or as CSV (UTF-8). The bookings are read from the "Bookings" sheet, or from the first sheet.',
 ];

@@ -1,15 +1,14 @@
 import {
-  BOOKING_IMPORT_AMOUNT_FIELDS,
   BOOKING_IMPORT_COLUMN_BY_FIELD,
+  BOOKING_STATUS_LABELS,
   buildBookingImportErrorReport,
   formatPaise,
+  PAYMENT_METHOD_LABELS,
+  type BookingImportCheck,
+  type BookingImportCheckRow,
   type BookingImportSheet,
-  type BookingImportValidation,
-  type Paise,
-  type PreparedBookingRow,
-  type PreparedBookingRowStatus,
 } from '@bookmyboxcricket/shared';
-import { ArrowLeft, CircleAlert, CircleCheck, Download, FileSearch, Rows3, TriangleAlert, Upload } from 'lucide-react';
+import { ArrowLeft, CircleAlert, CircleCheck, Download, FileSearch, Import, Rows3, Upload, UserPlus } from 'lucide-react';
 import { useState } from 'react';
 import { Alert } from '@/components/ui/Alert';
 import { Badge, type BadgeTone } from '@/components/ui/Badge';
@@ -20,36 +19,27 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { Select } from '@/components/ui/Input';
 import { Pagination } from '@/components/ui/Pagination';
 import { StatCard } from '@/components/ui/StatCard';
-import { UnavailableAction } from '@/components/ui/UnavailableAction';
 import { saveBlob } from '@/lib/download';
 import { NO_VALUE } from '@/lib/format';
-import {
-  errorReportFileName,
-  filterPreparedRows,
-  formatDuration,
-  ROW_FILTER_LABELS,
-  ROW_FILTERS,
-  type RowFilter,
-} from './import-helpers';
+import { checkRowState, errorReportFileName, filterCheckRows, ROW_FILTER_LABELS, ROW_FILTERS, type RowFilter } from './import-helpers';
 
 const PAGE_SIZE = 25;
 
-const STATUS_BADGES: Record<PreparedBookingRowStatus, { tone: BadgeTone; label: string }> = {
-  valid: { tone: 'success', label: 'No problems' },
-  warning: { tone: 'warning', label: 'Review' },
-  invalid: { tone: 'danger', label: 'Error' },
+const STATE_BADGES: Record<ReturnType<typeof checkRowState>, { tone: BadgeTone; label: string }> = {
+  ready: { tone: 'success', label: 'Ready' },
+  warning: { tone: 'warning', label: 'Ready · review' },
+  invalid: { tone: 'danger', label: 'Will not import' },
 };
 
-const pluralRows = (count: number) => `${count} valid ${count === 1 ? 'row' : 'rows'}`;
-const amount = (paise: Paise | null) => (paise === null ? NO_VALUE : formatPaise(paise));
-const text = (value: string | null) => value ?? NO_VALUE;
-
-const COLUMNS: DataTableColumn<PreparedBookingRow>[] = [
+const COLUMNS: DataTableColumn<BookingImportCheckRow>[] = [
   { key: 'row', header: 'Row', align: 'right', render: (row) => row.rowNumber },
   {
     key: 'status',
     header: 'Status',
-    render: (row) => <Badge tone={STATUS_BADGES[row.status].tone}>{STATUS_BADGES[row.status].label}</Badge>,
+    render: (row) => {
+      const badge = STATE_BADGES[checkRowState(row)];
+      return <Badge tone={badge.tone}>{badge.label}</Badge>;
+    },
   },
   {
     key: 'problems',
@@ -68,10 +58,7 @@ const COLUMNS: DataTableColumn<PreparedBookingRow>[] = [
         </ul>
       ),
   },
-  { key: 'date', header: 'Date', render: (row) => text(row.values.bookingDate) },
-  { key: 'ground', header: 'Ground', render: (row) => text(row.values.groundName) },
-  { key: 'customer', header: 'Customer', render: (row) => text(row.values.customerName) },
-  { key: 'mobile', header: 'Mobile', render: (row) => text(row.values.mobileNumber) },
+  { key: 'date', header: 'Date', render: (row) => row.plan?.date ?? row.values.bookingDate ?? NO_VALUE },
   {
     key: 'time',
     header: 'Time',
@@ -85,41 +72,82 @@ const COLUMNS: DataTableColumn<PreparedBookingRow>[] = [
         NO_VALUE
       ),
   },
+  { key: 'facility', header: 'Facility', render: (row) => row.plan?.facility.name ?? row.values.groundName ?? NO_VALUE },
   {
-    key: 'duration',
-    header: 'Duration',
-    render: (row) => (row.values.durationMinutes === null ? NO_VALUE : formatDuration(row.values.durationMinutes)),
+    key: 'customer',
+    header: 'Customer',
+    render: (row) =>
+      row.plan ? (
+        <span className="inline-flex items-center gap-1.5">
+          {row.plan.customer.name}
+          {row.plan.customer.action === 'new' && (
+            <Badge tone="info">
+              {row.plan.customer.addedByRow === row.rowNumber ? 'New' : `New (row ${row.plan.customer.addedByRow ?? '?'})`}
+            </Badge>
+          )}
+        </span>
+      ) : (
+        (row.values.customerName ?? NO_VALUE)
+      ),
   },
-  ...BOOKING_IMPORT_AMOUNT_FIELDS.map(
-    (field): DataTableColumn<PreparedBookingRow> => ({
-      key: field,
-      header: BOOKING_IMPORT_COLUMN_BY_FIELD[field].header,
-      align: 'right',
-      render: (row) => amount(row.values.amounts[field]),
-    }),
-  ),
+  {
+    key: 'price',
+    header: 'Price',
+    align: 'right',
+    render: (row) =>
+      row.plan ? (
+        <span title={row.plan.priceFromPayments ? 'Advance + Cash + Online' : 'From the Price column'}>
+          {formatPaise(row.plan.pricePaise)}
+        </span>
+      ) : (
+        NO_VALUE
+      ),
+  },
+  {
+    key: 'payments',
+    header: 'Payments',
+    render: (row) =>
+      row.plan && row.plan.payments.length > 0 ? (
+        <ul className="space-y-0.5">
+          {row.plan.payments.map((payment) => (
+            <li key={payment.source}>
+              {formatPaise(payment.amountPaise)} · {payment.isAdvance ? 'Advance, ' : ''}
+              {PAYMENT_METHOD_LABELS[payment.method]}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        NO_VALUE
+      ),
+  },
+  {
+    key: 'bookingStatus',
+    header: 'Booking',
+    render: (row) => (row.plan ? <Badge tone={row.plan.status === 'completed' ? 'neutral' : 'info'}>{BOOKING_STATUS_LABELS[row.plan.status]}</Badge> : NO_VALUE),
+  },
 ];
 
 interface ReviewPanelProps {
   sheet: BookingImportSheet;
-  validation: BookingImportValidation;
+  check: BookingImportCheck;
   onBack: () => void;
   onStartOver: () => void;
+  onImport: () => void;
 }
 
-export function ReviewPanel({ sheet, validation, onBack, onStartOver }: ReviewPanelProps) {
-  const { summary } = validation;
+export function ReviewPanel({ sheet, check, onBack, onStartOver, onImport }: ReviewPanelProps) {
+  const { summary } = check;
   const [filter, setFilter] = useState<RowFilter>(summary.invalidRows > 0 ? 'invalid' : 'all');
   const [page, setPage] = useState(1);
 
-  const filtered = filterPreparedRows(validation.rows, filter);
+  const filtered = filterCheckRows(check.rows, filter);
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const currentPage = Math.min(page, totalPages);
   const pageRows = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
-  const problemCount = validation.rows.reduce((count, row) => count + row.issues.length, 0);
+  const problemCount = check.rows.reduce((count, row) => count + row.issues.length, 0);
 
   const downloadReport = () => {
-    const csv = buildBookingImportErrorReport(sheet, validation);
+    const csv = buildBookingImportErrorReport(sheet, check);
     saveBlob(new Blob(['﻿', csv], { type: 'text/csv;charset=utf-8' }), errorReportFileName(sheet.fileName));
   };
 
@@ -127,59 +155,41 @@ export function ReviewPanel({ sheet, validation, onBack, onStartOver }: ReviewPa
     <div className="space-y-6">
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <StatCard label="Total rows" value={String(summary.totalRows)} icon={Rows3} />
-        <StatCard label="Valid rows" value={String(summary.validRows)} icon={CircleCheck} hint="Including rows to review" />
-        <StatCard label="Rows with errors" value={String(summary.invalidRows)} icon={CircleAlert} />
-        <StatCard
-          label="Rows to review"
-          value={String(summary.warningRows)}
-          icon={TriangleAlert}
-          hint={`${summary.duplicateRows} possible duplicates · ${summary.overlappingRows} overlapping`}
-        />
+        <StatCard label="Ready to import" value={String(summary.readyRows)} icon={CircleCheck} hint={`${summary.warningRows} to review`} />
+        <StatCard label="Will not import" value={String(summary.invalidRows)} icon={CircleAlert} hint="Listed as failed rows" />
+        <StatCard label="New customers" value={String(summary.newCustomers)} icon={UserPlus} />
       </div>
 
       <div className="grid gap-6 lg:grid-cols-2">
-        <Card title="Amounts in your file" description="Totals of valid rows, exactly as recorded.">
-          <dl className="grid grid-cols-3 gap-4">
-            {BOOKING_IMPORT_AMOUNT_FIELDS.map((field) => (
-              <div key={field}>
-                <dt className="text-xs font-medium text-slate-500">{BOOKING_IMPORT_COLUMN_BY_FIELD[field].header}</dt>
-                <dd className="mt-1 text-lg font-semibold text-slate-900 tabular-nums">
-                  {formatPaise(summary.amountTotals[field])}
-                </dd>
-              </div>
-            ))}
+        <Card title="What will be imported" description="Ready rows only.">
+          <dl className="grid grid-cols-2 gap-4">
+            <div>
+              <dt className="text-xs font-medium text-slate-500">Booking prices</dt>
+              <dd className="mt-1 text-lg font-semibold text-slate-900 tabular-nums">{formatPaise(summary.totalPricePaise)}</dd>
+            </div>
+            <div>
+              <dt className="text-xs font-medium text-slate-500">Payments recorded</dt>
+              <dd className="mt-1 text-lg font-semibold text-slate-900 tabular-nums">{formatPaise(summary.totalPaymentsPaise)}</dd>
+            </div>
+            <div>
+              <dt className="text-xs font-medium text-slate-500">Completed bookings (past)</dt>
+              <dd className="mt-1 text-lg font-semibold text-slate-900 tabular-nums">{summary.completedBookings}</dd>
+            </div>
+            <div>
+              <dt className="text-xs font-medium text-slate-500">Confirmed bookings (upcoming)</dt>
+              <dd className="mt-1 text-lg font-semibold text-slate-900 tabular-nums">{summary.confirmedBookings}</dd>
+            </div>
           </dl>
-          <Alert tone="info" className="mt-4" title="How these amounts will be recorded is not decided yet">
-            Advance, Cash and Online are kept as separate amounts. Before anything is imported, you will confirm
-            how each column is recorded as a payment. The booking price is not taken from these amounts, and no
-            booking is marked as paid.
-          </Alert>
         </Card>
 
-        <Card title="Checked when importing is enabled">
-          <ul className="space-y-2 text-sm text-slate-600">
-            <li>
-              <span className="font-medium text-slate-900">Grounds:</span> matching ground names to your facilities,
-              including old names.
-            </li>
-            <li>
-              <span className="font-medium text-slate-900">Customers:</span> matching by mobile number, and reviewing
-              rows with a name only ({pluralRows(summary.validRows - summary.rowsWithMobileNumber)} without a
-              mobile number).
-            </li>
-            <li>
-              <span className="font-medium text-slate-900">Conflicts:</span> overlaps with bookings already saved.
-              Overlaps inside this file are flagged now, comparing ground names as written.
-            </li>
-            <li>
-              <span className="font-medium text-slate-900">Booking prices and balances:</span> calculated from your
-              pricing only where they can be determined reliably.
-            </li>
+        <Card title="How rows are imported">
+          <ul className="list-disc space-y-1.5 pl-5 text-sm text-slate-600">
+            <li>Price is the Price column, or Advance + Cash + Online when it is blank.</li>
+            <li>Advance is recorded as an advance (method Other), Cash as cash, Online as Other.</li>
+            <li>Bookings that have ended are marked completed; others stay confirmed.</li>
+            <li>Payments are dated on the booking date for past bookings, and today for upcoming ones.</li>
+            <li>Customers are matched by mobile number, or by exact name when there is none; otherwise added.</li>
           </ul>
-          <p className="mt-3 text-xs text-slate-500">
-            {summary.overnightRows} valid {summary.overnightRows === 1 ? 'booking ends' : 'bookings end'} after
-            midnight. Dates and times are kept exactly as written; no time zone is applied yet.
-          </p>
         </Card>
       </div>
 
@@ -239,6 +249,12 @@ export function ReviewPanel({ sheet, validation, onBack, onStartOver }: ReviewPa
         />
       </section>
 
+      {summary.readyRows === 0 && (
+        <Alert tone="warning" title="No rows can be imported">
+          Fix the problems shown (or add the missing facilities) and upload the file again.
+        </Alert>
+      )}
+
       <div className="flex flex-col gap-4 border-t border-slate-200 pt-6 sm:flex-row sm:items-start sm:justify-between">
         <div className="flex flex-wrap gap-2">
           <Button variant="secondary" onClick={onBack}>
@@ -250,10 +266,10 @@ export function ReviewPanel({ sheet, validation, onBack, onStartOver }: ReviewPa
             Upload a corrected file
           </Button>
         </div>
-        <UnavailableAction
-          label="Import bookings"
-          reason="Importing is enabled after the bookings, customers, facilities and payments modules are built."
-        />
+        <Button onClick={onImport} disabled={summary.readyRows === 0}>
+          <Import className="size-4" aria-hidden="true" />
+          {summary.readyRows === 1 ? 'Import 1 booking' : `Import ${summary.readyRows} bookings`}
+        </Button>
       </div>
     </div>
   );

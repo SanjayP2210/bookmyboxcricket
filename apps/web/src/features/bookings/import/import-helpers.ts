@@ -2,8 +2,11 @@ import {
   BOOKING_IMPORT_FILE_TYPES,
   BOOKING_IMPORT_LIMITS,
   type BookingImportFileType,
-  type PreparedBookingRow,
+  type BookingImportBatchDto,
+  type BookingImportBatchStatus,
+  type BookingImportCheckRow,
 } from '@bookmyboxcricket/shared';
+import type { BadgeTone } from '@/components/ui/Badge';
 
 export const ACCEPTED_FILE_EXTENSIONS = BOOKING_IMPORT_FILE_TYPES.map((type) => `.${type}`).join(',');
 export const MAX_FILE_MEGABYTES = BOOKING_IMPORT_LIMITS.maxFileBytes / (1024 * 1024);
@@ -35,23 +38,54 @@ export function formatDuration(minutes: number): string {
   return rest === 0 ? `${hours} h` : `${hours} h ${rest} min`;
 }
 
-export const ROW_FILTERS = ['all', 'invalid', 'warning', 'valid'] as const;
+export const ROW_FILTERS = ['all', 'invalid', 'warning', 'ready'] as const;
 
 export type RowFilter = (typeof ROW_FILTERS)[number];
 
 export const ROW_FILTER_LABELS: Record<RowFilter, string> = {
   all: 'All rows',
-  invalid: 'Rows with errors',
+  invalid: 'Rows that will not import',
   warning: 'Rows to review',
-  valid: 'Rows without problems',
+  ready: 'Rows without problems',
 };
 
-export function filterPreparedRows(rows: readonly PreparedBookingRow[], filter: RowFilter): PreparedBookingRow[] {
-  return filter === 'all' ? [...rows] : rows.filter((row) => row.status === filter);
+/** A checked row: ready, ready with warnings to review, or invalid (it will not be imported). */
+export function checkRowState(row: Pick<BookingImportCheckRow, 'status' | 'issues'>): 'ready' | 'warning' | 'invalid' {
+  if (row.status === 'invalid') return 'invalid';
+  return row.issues.length > 0 ? 'warning' : 'ready';
+}
+
+export function filterCheckRows<TRow extends Pick<BookingImportCheckRow, 'status' | 'issues'>>(
+  rows: readonly TRow[],
+  filter: RowFilter,
+): TRow[] {
+  return filter === 'all' ? [...rows] : rows.filter((row) => checkRowState(row) === filter);
+}
+
+/** A fresh idempotency key for one import confirmation. */
+export function newIdempotencyKey(): string {
+  return crypto.randomUUID();
 }
 
 /** The error report's file name, from the uploaded file's: "December.xlsx" → "December-problems.csv". */
 export function errorReportFileName(sourceFileName: string): string {
   const base = sourceFileName.replace(/\.[^.]+$/, '') || 'bookings';
   return `${base}-problems.csv`;
+}
+
+/** A link styled as a secondary button. */
+export const LINK_BUTTON_CLASSES =
+  'inline-flex h-9 items-center gap-2 rounded-lg bg-white px-4 text-sm font-medium text-slate-700 shadow-sm ring-1 ring-slate-300 ring-inset hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-400';
+
+export const BATCH_STATUS_TONES: Record<BookingImportBatchStatus, BadgeTone> = {
+  pending: 'neutral',
+  processing: 'info',
+  completed: 'success',
+};
+
+/** Rows finished (imported or failed) and the whole-number percentage of all rows. */
+export function importProgress(batch: Pick<BookingImportBatchDto, 'totalRows' | 'importedRows' | 'failedRows'>) {
+  const doneRows = batch.importedRows + batch.failedRows;
+  const percent = batch.totalRows === 0 ? 100 : Math.floor((doneRows / batch.totalRows) * 100);
+  return { doneRows, percent };
 }

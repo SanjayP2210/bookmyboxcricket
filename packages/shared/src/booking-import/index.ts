@@ -1,5 +1,7 @@
+export * from './batches.js';
 export * from './columns.js';
 export * from './mapping.js';
+export * from './plan.js';
 export * from './report.js';
 export * from './validate.js';
 export * from './values.js';

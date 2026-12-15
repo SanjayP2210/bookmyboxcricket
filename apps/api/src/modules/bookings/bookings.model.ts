@@ -23,6 +23,9 @@ export interface BookingRecord {
   paidPaise: number;
   refundedPaise: number;
   source: 'manual' | 'import';
+  /** For imported bookings: the import batch and spreadsheet row the booking came from. Null otherwise. */
+  importBatchId: Types.ObjectId | null;
+  importRowNumber: number | null;
   notes: string | null;
   createdBy: Types.ObjectId | null;
   updatedBy: Types.ObjectId | null;
@@ -54,6 +57,8 @@ const bookingSchema = new Schema<BookingRecord>(
     paidPaise: { ...integerPaise, default: 0 },
     refundedPaise: { ...integerPaise, default: 0 },
     source: { type: String, enum: ['manual', 'import'], required: true, default: 'manual' },
+    importBatchId: { type: Schema.Types.ObjectId, ref: 'BookingImportBatch', default: null },
+    importRowNumber: { type: Number, default: null },
     notes: { type: String, default: null, maxlength: 1000 },
     createdBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
     updatedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
@@ -71,5 +76,10 @@ bookingSchema.index({ tenantId: 1, reference: 1 }, { unique: true });
 bookingSchema.index({ tenantId: 1, facilityId: 1, status: 1, startAt: 1 });
 bookingSchema.index({ tenantId: 1, startAt: 1, _id: 1 });
 bookingSchema.index({ tenantId: 1, customerId: 1, startAt: -1 });
+// At most one booking per import row, whatever happens to the import's processing.
+bookingSchema.index(
+  { tenantId: 1, importBatchId: 1, importRowNumber: 1 },
+  { unique: true, partialFilterExpression: { importBatchId: { $type: 'objectId' } } },
+);
 
 export const Booking = mongoose.model<BookingRecord>('Booking', bookingSchema);
