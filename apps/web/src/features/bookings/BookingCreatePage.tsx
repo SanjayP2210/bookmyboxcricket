@@ -1,67 +1,54 @@
-import {
-  BOOKING_NOTES_MAX_LENGTH,
-  hasPermission,
-  PAYMENT_METHOD_LABELS,
-  PAYMENT_METHODS,
-  todayInTimeZone,
-} from '@bookmyboxcricket/shared';
-import { zodResolver } from '@hookform/resolvers/zod';
-import { ArrowLeft, LandPlot } from 'lucide-react';
-import { useState } from 'react';
-import { useForm } from 'react-hook-form';
-import { Link, useNavigate } from 'react-router';
-import { z } from 'zod';
-import { Alert } from '@/components/ui/Alert';
+import { addDaysToIsoDate, todayInTimeZone, type FacilityDto } from '@bookmyboxcricket/shared';
+import { ArrowLeft, CalendarDays, LandPlot } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { Link } from 'react-router';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
-import { FormField } from '@/components/ui/FormField';
-import { Input, Select, Textarea } from '@/components/ui/Input';
-import { PageHeader } from '@/components/ui/PageHeader';
-import { PageLoader } from '@/components/ui/Spinner';
-import { useSession } from '@/features/auth/use-session';
+import { PageLoader, Spinner } from '@/components/ui/Spinner';
 import { useFacilities } from '@/features/facilities/use-facilities';
-import { ApiClientError, getErrorMessage } from '@/lib/api-client';
-import { applyServerFieldErrors, describedBy } from '@/lib/form-errors';
-import { rupeesSchema, SlotFields, useActiveBusiness } from './booking-ui';
-import { CustomerPicker, type PickedCustomer } from './CustomerPicker';
-import { useCreateBooking } from './use-bookings';
+import { getErrorMessage } from '@/lib/api-client';
+import {
+  buildDaySlots,
+  findConflict,
+  groupIntoSections,
+  nextSelection,
+  selectionFromTimes,
+  selectionToTimes,
+  type DaySlot,
+} from './calendar/availability';
+import { AvailabilityGrid, AvailabilityLegend } from './calendar/AvailabilityGrid';
+import { DateSelector } from './calendar/DateSelector';
+import { FacilitySelector } from './calendar/FacilitySelector';
+import { NewBookingPanel, type SlotTimes } from './calendar/NewBookingPanel';
+import { useActiveBusiness } from './booking-ui';
+import { useBookingSchedule } from './use-bookings';
 
-const formSchema = z
-  .object({
-    facilityId: z.string().min(1, 'Select a facility'),
-    date: z.string().min(1, 'Select a date'),
-    startTime: z.string().min(1, 'Select a start time'),
-    endTime: z.string().min(1, 'Select an end time'),
-    price: rupeesSchema({ allowZero: true, label: 'price' }),
-    notes: z.string().max(BOOKING_NOTES_MAX_LENGTH, `Use at most ${BOOKING_NOTES_MAX_LENGTH} characters`),
-    takeAdvance: z.boolean(),
-    advance: z.string(),
-    advanceMethod: z.enum(PAYMENT_METHODS),
-  })
-  .transform((values, ctx) => {
-    if (!values.takeAdvance) return { ...values, advancePaise: null };
-    const advance = rupeesSchema({ allowZero: false, label: 'advance' }).safeParse(values.advance);
-    if (!advance.success) {
-      ctx.addIssue({ code: 'custom', path: ['advance'], message: advance.error.issues[0]?.message ?? 'Enter the advance' });
-      return z.NEVER;
-    }
-    if (advance.data > values.price) {
-      ctx.addIssue({ code: 'custom', path: ['advance'], message: 'The advance cannot be more than the price' });
-      return z.NEVER;
-    }
-    return { ...values, advancePaise: advance.data };
-  });
+const NO_TIMES: SlotTimes = { startTime: '', endTime: '' };
 
-type FormValues = z.input<typeof formSchema>;
-
-function BackToBookings() {
+function PageHeading() {
   return (
-    <Link to="/bookings" className="mb-4 inline-flex items-center gap-1.5 text-sm text-slate-500 hover:text-slate-900">
-      <ArrowLeft className="size-4" aria-hidden="true" />
-      All bookings
-    </Link>
+    <header className="flex items-center justify-between gap-4 rounded-xl bg-gradient-to-r from-slate-900 via-slate-800 to-emerald-800 px-5 py-4 text-white shadow-sm">
+      <div className="flex min-w-0 items-center gap-3">
+        <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-emerald-600">
+          <CalendarDays className="size-5" aria-hidden="true" />
+        </span>
+        <div className="min-w-0">
+          <p className="text-[11px] font-medium tracking-wider text-emerald-300 uppercase">BookMyBoxCricket</p>
+          <h1 className="truncate text-lg leading-6 font-semibold">Booking Calendar</h1>
+          <p className="truncate text-sm text-slate-300">Create a new booking</p>
+        </div>
+      </div>
+      <Link
+        to="/bookings"
+        className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-3 text-xs font-medium text-slate-200 ring-1 ring-white/25 hover:bg-white/10"
+      >
+        <ArrowLeft className="size-3.5" aria-hidden="true" />
+        <span className="hidden sm:inline">All bookings</span>
+        <span className="sm:hidden">Back</span>
+      </Link>
+    </header>
   );
 }
 
@@ -69,23 +56,19 @@ export function BookingCreatePage() {
   const business = useActiveBusiness();
   const facilities = useFacilities();
 
-  if (!business || facilities.isPending) return <PageLoader />;
-  if (facilities.isError) {
-    return (
-      <>
-        <BackToBookings />
-        <Card>
-          <ErrorState message={getErrorMessage(facilities.error)} onRetry={() => void facilities.refetch()} />
-        </Card>
-      </>
+  let body;
+  if (!business || facilities.isPending) {
+    body = <PageLoader />;
+  } else if (facilities.isError) {
+    body = (
+      <Card>
+        <ErrorState message={getErrorMessage(facilities.error)} onRetry={() => void facilities.refetch()} />
+      </Card>
     );
-  }
-  const active = facilities.data.filter((facility) => facility.status === 'active');
-  if (active.length === 0) {
-    return (
-      <>
-        <BackToBookings />
-        <PageHeader title="New booking" />
+  } else {
+    const active = facilities.data.filter((facility) => facility.status === 'active');
+    body =
+      active.length === 0 ? (
         <Card>
           <EmptyState
             icon={LandPlot}
@@ -93,196 +76,117 @@ export function BookingCreatePage() {
             description="Bookings are made for a facility. Ask your business owner or admin to add or activate one."
           />
         </Card>
-      </>
-    );
+      ) : (
+        <BookingWorkspace facilities={active} timeZone={business.timezone} stepMinutes={business.bookingTimeStepMinutes} />
+      );
   }
+
   return (
-    <BookingForm
-      facilities={active}
-      timeZone={business.timezone}
-      stepMinutes={business.bookingTimeStepMinutes}
-    />
+    <div className="space-y-4">
+      <PageHeading />
+      {body}
+    </div>
   );
 }
 
-function BookingForm({
+function BookingWorkspace({
   facilities,
   timeZone,
   stepMinutes,
 }: {
-  facilities: { id: string; name: string }[];
+  facilities: FacilityDto[];
   timeZone: string;
   stepMinutes: number;
 }) {
-  const createBooking = useCreateBooking();
-  const navigate = useNavigate();
-  const { data: session } = useSession();
-  const canTakePayment = session ? hasPermission(session.user.permissions, 'payments.record') : false;
-  const [customer, setCustomer] = useState<PickedCustomer | null>(null);
-  const [customerError, setCustomerError] = useState<string | undefined>();
-  const {
-    register,
-    handleSubmit,
-    setError,
-    watch,
-    formState: { errors },
-  } = useForm<FormValues, unknown, z.output<typeof formSchema>>({
-    resolver: zodResolver(formSchema),
-    defaultValues: {
-      facilityId: facilities.length === 1 ? (facilities[0]?.id ?? '') : '',
-      date: todayInTimeZone(timeZone),
-      startTime: '',
-      endTime: '',
-      price: '',
-      notes: '',
-      takeAdvance: false,
-      advance: '',
-      advanceMethod: 'cash',
-    },
-  });
-  const takeAdvance = watch('takeAdvance');
+  const today = todayInTimeZone(timeZone);
+  const [facilityId, setFacilityId] = useState(facilities[0]?.id ?? '');
+  const [date, setDate] = useState(today);
+  const [times, setTimes] = useState<SlotTimes>(NO_TIMES);
+  const panelRef = useRef<HTMLDivElement>(null);
 
-  const onSubmit = handleSubmit((values) => {
-    if (!customer) {
-      setCustomerError('Select or add a customer');
-      return;
-    }
-    createBooking.mutate(
-      {
-        facilityId: values.facilityId,
-        customerId: customer.id,
-        date: values.date,
-        startTime: values.startTime,
-        endTime: values.endTime,
-        pricePaise: values.price,
-        notes: values.notes.trim() || null,
-        ...(values.advancePaise !== null ? { advance: { amountPaise: values.advancePaise, method: values.advanceMethod } } : {}),
-      },
-      {
-        onSuccess: (booking) => void navigate(`/bookings/${booking.id}`, { state: { created: true } }),
-        onError: (error) => {
-          applyServerFieldErrors(error, setError, ['facilityId', 'date', 'startTime', 'endTime', 'notes']);
-          if (error instanceof ApiClientError) {
-            const detail = error.details?.find((d) => d.path === 'pricePaise' || d.path === 'advance.amountPaise');
-            if (detail) setError(detail.path === 'pricePaise' ? 'price' : 'advance', { type: 'server', message: detail.message });
-            const customerDetail = error.details?.find((d) => d.path === 'customerId');
-            if (customerDetail) setCustomerError(customerDetail.message);
-          }
-        },
-      },
-    );
-  });
+  const facility = facilities.find((candidate) => candidate.id === facilityId) ?? null;
+  const selection = selectionFromTimes(times.startTime, times.endTime);
+  const endsNextDay = selection !== null && selection.end > 24 * 60;
+  const schedule = useBookingSchedule(date);
+  // A range past midnight is also checked against the next day's bookings.
+  const nextDaySchedule = useBookingSchedule(addDaysToIsoDate(date, 1), { enabled: endsNextDay });
 
-  const slotValues = { date: watch('date'), startTime: watch('startTime'), endTime: watch('endTime') };
-  const isConflict = createBooking.error instanceof ApiClientError && createBooking.error.code === 'BOOKING_CONFLICT';
+  const slots: DaySlot[] = schedule.data
+    ? buildDaySlots({ date, timeZone, stepMinutes, facilityId, bookings: schedule.data })
+    : [];
+  const known = [...(schedule.data ?? []), ...(endsNextDay ? (nextDaySchedule.data ?? []) : [])];
+  const conflict = selection && schedule.data ? findConflict({ date, selection, timeZone, facilityId, bookings: known }) : null;
+
+  // Changing the facility or the day starts the selection again.
+  const changeFacility = (id: string) => {
+    setFacilityId(id);
+    setTimes(NO_TIMES);
+  };
+  const changeDate = (next: string) => {
+    setDate(next);
+    setTimes(NO_TIMES);
+  };
+  const selectSlot = (slot: DaySlot) => {
+    const next = nextSelection(selection, slot, slots);
+    setTimes(next ? selectionToTimes(next) : NO_TIMES);
+  };
+
+  let availability;
+  if (schedule.isPending) {
+    availability = <PageLoader label="Loading availability…" />;
+  } else if (schedule.isError) {
+    availability = <ErrorState message={getErrorMessage(schedule.error)} onRetry={() => void schedule.refetch()} />;
+  } else {
+    availability = <AvailabilityGrid sections={groupIntoSections(slots)} selection={selection} onSelect={selectSlot} />;
+  }
 
   return (
-    <>
-      <BackToBookings />
-      <PageHeader title="New booking" description="Book a facility for a customer. The price is entered for each booking." />
-      <form onSubmit={(event) => void onSubmit(event)} noValidate className="space-y-6">
-        {createBooking.isError && (
-          <Alert tone="error" title={isConflict ? 'That time is taken' : undefined}>
-            {getErrorMessage(createBooking.error)}
-          </Alert>
-        )}
-
-        <Card title="When and where">
-          <div className="space-y-4">
-            <FormField id="facilityId" label="Facility" error={errors.facilityId?.message}>
-              <Select
-                id="facilityId"
-                aria-invalid={Boolean(errors.facilityId)}
-                aria-describedby={describedBy('facilityId', { error: Boolean(errors.facilityId) })}
-                {...register('facilityId')}
-              >
-                <option value="">Select a facility</option>
-                {facilities.map((facility) => (
-                  <option key={facility.id} value={facility.id}>
-                    {facility.name}
-                  </option>
-                ))}
-              </Select>
-            </FormField>
-            <SlotFields register={register} errors={errors} values={slotValues} stepMinutes={stepMinutes} timeZone={timeZone} />
-          </div>
-        </Card>
-
-        <Card title="Customer">
-          <CustomerPicker
-            value={customer}
-            onChange={(picked) => {
-              setCustomer(picked);
-              setCustomerError(undefined);
-            }}
-            error={customerError}
-          />
-        </Card>
-
-        <Card title="Price and payment">
-          <div className="space-y-4">
-            <div className="grid gap-4 sm:grid-cols-2">
-              <FormField id="price" label="Price (₹)" error={errors.price?.message} hint="Enter 0 for a free booking.">
-                <Input
-                  id="price"
-                  inputMode="decimal"
-                  autoComplete="off"
-                  placeholder="e.g. 1500"
-                  aria-invalid={Boolean(errors.price)}
-                  aria-describedby={describedBy('price', { hint: !errors.price, error: Boolean(errors.price) })}
-                  {...register('price')}
-                />
-              </FormField>
-            </div>
-            {canTakePayment && (
-              <div className="rounded-lg border border-slate-200 p-4">
-                <label className="flex items-center gap-2 text-sm font-medium text-slate-700">
-                  <input type="checkbox" className="size-4 accent-emerald-600" {...register('takeAdvance')} />
-                  Advance received now
-                </label>
-                {takeAdvance && (
-                  <div className="mt-4 grid gap-4 sm:grid-cols-2">
-                    <FormField id="advance" label="Advance (₹)" error={errors.advance?.message}>
-                      <Input
-                        id="advance"
-                        inputMode="decimal"
-                        autoComplete="off"
-                        aria-invalid={Boolean(errors.advance)}
-                        aria-describedby={describedBy('advance', { error: Boolean(errors.advance) })}
-                        {...register('advance')}
-                      />
-                    </FormField>
-                    <FormField id="advanceMethod" label="Method">
-                      <Select id="advanceMethod" {...register('advanceMethod')}>
-                        {PAYMENT_METHODS.map((method) => (
-                          <option key={method} value={method}>
-                            {PAYMENT_METHOD_LABELS[method]}
-                          </option>
-                        ))}
-                      </Select>
-                    </FormField>
-                  </div>
-                )}
-              </div>
-            )}
-            <FormField id="notes" label="Notes (optional)" error={errors.notes?.message}>
-              <Textarea id="notes" rows={2} maxLength={BOOKING_NOTES_MAX_LENGTH} {...register('notes')} />
-            </FormField>
-          </div>
-        </Card>
-
-        <div className="flex justify-end gap-2">
-          <Link
-            to="/bookings"
-            className="inline-flex h-9 items-center rounded-lg px-4 text-sm font-medium text-slate-600 hover:bg-slate-100"
-          >
-            Cancel
-          </Link>
-          <Button type="submit" disabled={createBooking.isPending}>
-            {createBooking.isPending ? 'Booking…' : 'Create booking'}
-          </Button>
+    <div className={`grid gap-4 xl:grid-cols-[minmax(0,1fr)_23rem] xl:items-start ${selection ? 'pb-16 xl:pb-0' : ''}`}>
+      <section aria-label="Availability" className="min-w-0 rounded-xl border border-slate-200 bg-white shadow-sm">
+        <div className="space-y-4 border-b border-slate-100 p-4">
+          <FacilitySelector facilities={facilities} value={facilityId} onChange={changeFacility} />
+          <DateSelector value={date} today={today} onChange={changeDate} />
         </div>
-      </form>
-    </>
+        <div className="p-4">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <AvailabilityLegend />
+            <span className="flex items-center gap-1.5 text-xs text-slate-500">
+              {schedule.isFetching && !schedule.isPending && <Spinner className="size-3" />}
+              Times in {timeZone.replaceAll('_', ' ')}
+            </span>
+          </div>
+          {availability}
+        </div>
+      </section>
+
+      <div ref={panelRef} className="scroll-mt-20 xl:sticky xl:top-20 xl:max-h-[calc(100dvh-6rem)] xl:overflow-y-auto">
+        <NewBookingPanel
+          facility={facility}
+          date={date}
+          timeZone={timeZone}
+          stepMinutes={stepMinutes}
+          times={times}
+          onTimesChange={setTimes}
+          conflict={conflict}
+        />
+      </div>
+
+      {/* Below the wide layout the panel sits under the calendar: offer a shortcut to it once a slot is picked. */}
+      {selection && (
+        <div className="fixed inset-x-0 bottom-0 z-20 border-t border-slate-200 bg-white/95 px-4 py-2.5 shadow-lg backdrop-blur lg:left-64 xl:hidden">
+          <div className="mx-auto flex max-w-3xl items-center justify-between gap-3">
+            <p className="min-w-0 truncate text-sm">
+              <span className="font-semibold text-slate-900 tabular-nums">
+                {times.startTime}–{times.endTime}
+              </span>
+              <span className="text-slate-500"> · {facility?.name}</span>
+            </p>
+            <Button onClick={() => panelRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>
+              Continue
+            </Button>
+          </div>
+        </div>
+      )}
+    </div>
   );
 }
