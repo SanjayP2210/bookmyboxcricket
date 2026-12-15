@@ -1,6 +1,7 @@
-import { Box, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import { useEffect, useRef, type ReactNode, type RefObject } from 'react';
 import { NavLink } from 'react-router';
+import { BrandLogo } from '@/components/ui/BrandLogo';
 import { cn } from '@/lib/cn';
 import type { Navigation, NavItem } from './navigation';
 
@@ -29,7 +30,7 @@ function SidebarLink({ item, onNavigate }: { item: NavItem; onNavigate: () => vo
         cn(
           'group flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors',
           'focus-visible:outline-2 focus-visible:outline-emerald-400',
-          isActive ? 'bg-emerald-500/15 text-emerald-300' : 'text-slate-300 hover:bg-white/5 hover:text-white',
+          isActive ? 'bg-brand-green/15 text-brand-green' : 'text-slate-300 hover:bg-white/5 hover:text-white',
         )
       }
     >
@@ -80,31 +81,22 @@ export function Sidebar({ navigation, footer, variant, open, onClose, returnFocu
       <aside
         id={SIDEBAR_ID}
         className={cn(
-          'fixed inset-y-0 left-0 z-50 flex w-64 flex-col bg-slate-900 transition-transform duration-200',
+          'fixed inset-y-0 left-0 z-50 flex w-64 flex-col bg-brand-navy transition-transform duration-200',
           !isDrawer || open ? 'translate-x-0' : '-translate-x-full',
         )}
         {...(isDrawer ? { role: 'dialog', 'aria-modal': true, 'aria-label': 'Navigation menu' } : {})}
         // A closed drawer is off-screen: keep its links out of the tab order and accessibility tree.
         inert={isDrawer && !open}
       >
-        <div className="flex h-16 shrink-0 items-center justify-between px-5">
-          <div className="flex items-center gap-2.5">
-            <div className="flex size-8 items-center justify-center rounded-lg bg-emerald-600 text-white">
-              <Box className="size-4.5" aria-hidden="true" />
-            </div>
-            <div className="leading-tight">
-              <span className="block text-base font-semibold tracking-tight text-white">BookMyBoxCricket</span>
-              {navigation.areaLabel && (
-                <span className="block text-xs font-medium text-emerald-300">{navigation.areaLabel}</span>
-              )}
-            </div>
-          </div>
+        {/* White, like the page header beside it: the logo's navy lettering is unreadable on the dark sidebar. */}
+        <div className="flex h-16 shrink-0 items-center justify-between border-b border-slate-200 bg-white px-5">
+          <BrandLogo className="h-12" />
           {isDrawer && (
             <button
               ref={closeButtonRef}
               type="button"
               onClick={onClose}
-              className="rounded-md p-1 text-slate-400 hover:text-white focus-visible:outline-2 focus-visible:outline-emerald-400"
+              className="rounded-md p-1 text-slate-500 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-emerald-600"
               aria-label="Close navigation"
             >
               <X className="size-5" aria-hidden="true" />
@@ -112,11 +104,15 @@ export function Sidebar({ navigation, footer, variant, open, onClose, returnFocu
           )}
         </div>
 
+        {navigation.areaLabel && (
+          <p className="shrink-0 px-6 pt-4 text-xs font-medium text-brand-green">{navigation.areaLabel}</p>
+        )}
+
         <nav aria-label="Main navigation" className="flex min-h-0 flex-1 flex-col">
           <div className="flex-1 space-y-6 overflow-y-auto px-3 py-4">
             {navigation.sections.map((section) => (
               <div key={section.title}>
-                <p className="px-3 pb-2 text-xs font-semibold tracking-wider text-slate-500 uppercase">
+                <p className="px-3 pb-2 text-xs font-semibold tracking-wider text-slate-400 uppercase">
                   {section.title}
                 </p>
                 <div className="space-y-1">

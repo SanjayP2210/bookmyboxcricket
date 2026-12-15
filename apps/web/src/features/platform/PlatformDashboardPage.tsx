@@ -19,7 +19,7 @@ export function PlatformDashboardPage() {
 
   return (
     <>
-      <PageHeader title="Platform dashboard" description="Accounts and activity across BookMyBoxCricket." />
+      <PageHeader title="Platform dashboard" description="Accounts and activity across BookMyBox." />
 
       {dashboard.isPending && <PageLoader />}
       {dashboard.isError && (

@@ -31,7 +31,7 @@ function PageHeading() {
           <CalendarDays className="size-5" aria-hidden="true" />
         </span>
         <div className="min-w-0">
-          <p className="text-[11px] font-medium tracking-wider text-emerald-300 uppercase">BookMyBoxCricket</p>
+          <p className="text-[11px] font-medium tracking-wider text-emerald-300 uppercase">BookMyBox</p>
           <h1 className="truncate text-lg leading-6 font-semibold">Booking Calendar</h1>
           <p className="truncate text-sm text-slate-300">Create a new booking</p>
         </div>

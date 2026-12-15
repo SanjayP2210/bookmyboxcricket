@@ -1,5 +1,10 @@
 @import 'tailwindcss';
 
+@theme {
+  --color-brand-navy: #0b2348;
+  --color-brand-green: #35b900;
+}
+
 @layer base {
   html {
     color-scheme: light;
