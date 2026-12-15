@@ -1,4 +1,4 @@
-import { lazy } from 'react';
+import { lazy, type ReactNode } from 'react';
 import { createBrowserRouter } from 'react-router';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { BUSINESS_NAVIGATION } from '@/components/layout/navigation';
@@ -79,6 +79,29 @@ const FacilitiesPage = lazy(() =>
 );
 const PaymentsPage = lazy(() => import('@/features/payments/PaymentsPage').then((m) => ({ default: m.PaymentsPage })));
 const ReportsPage = lazy(() => import('@/features/reports/ReportsPage').then((m) => ({ default: m.ReportsPage })));
+const CollectionsReportPage = lazy(() =>
+  import('@/features/reports/CollectionsReportPage').then((m) => ({ default: m.CollectionsReportPage })),
+);
+const BookingsReportPage = lazy(() =>
+  import('@/features/reports/BookingsReportPage').then((m) => ({ default: m.BookingsReportPage })),
+);
+const OutstandingDuesReportPage = lazy(() =>
+  import('@/features/reports/OutstandingDuesReportPage').then((m) => ({ default: m.OutstandingDuesReportPage })),
+);
+const CustomersReportPage = lazy(() =>
+  import('@/features/reports/CustomersReportPage').then((m) => ({ default: m.CustomersReportPage })),
+);
+
+/** Reports need reports.read (not Staff); without it a direct link goes to the dashboard. The API checks too. */
+const reportRoute = (path: string, element: ReactNode, pageTitle: string) => ({
+  path,
+  element: (
+    <RequireAuth permission="reports.read" redirectTo="/">
+      {element}
+    </RequireAuth>
+  ),
+  handle: title(pageTitle),
+});
 const SettingsPage = lazy(() => import('@/features/settings/SettingsPage').then((m) => ({ default: m.SettingsPage })));
 
 export const router = createBrowserRouter([
@@ -179,7 +202,11 @@ export const router = createBrowserRouter([
         ),
         handle: title('Payments'),
       },
-      { path: 'reports', element: <ReportsPage />, handle: title('Reports') },
+      reportRoute('reports', <ReportsPage />, 'Reports'),
+      reportRoute('reports/collections', <CollectionsReportPage />, 'Collections Report'),
+      reportRoute('reports/bookings', <BookingsReportPage />, 'Bookings Report'),
+      reportRoute('reports/outstanding-dues', <OutstandingDuesReportPage />, 'Outstanding Dues'),
+      reportRoute('reports/customers', <CustomersReportPage />, 'Customers Report'),
       { path: 'settings', element: <SettingsPage />, handle: title('Settings') },
       { path: '*', element: <NotFoundPage />, handle: title('Page not found') },
     ],

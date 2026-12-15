@@ -58,6 +58,15 @@ export function sumPaise(amounts: readonly Paise[]): Paise {
   return total;
 }
 
+/** Paise as a plain rupee amount for files such as CSV, without float maths: 150050 → "1500.50", -5 → "-0.05". */
+export function paiseToDecimalString(paise: Paise): string {
+  assertValidPaise(paise);
+  const absolute = Math.abs(paise);
+  const rupees = Math.trunc(absolute / PAISE_PER_RUPEE);
+  const fraction = String(absolute % PAISE_PER_RUPEE).padStart(2, '0');
+  return `${paise < 0 ? '-' : ''}${rupees}.${fraction}`;
+}
+
 const inrFormatters = new Map<boolean, Intl.NumberFormat>();
 
 function getInrFormatter(showDecimals: boolean): Intl.NumberFormat {

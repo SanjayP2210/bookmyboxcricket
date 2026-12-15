@@ -47,7 +47,7 @@ export const NAV_SECTIONS: NavSection[] = [
     title: 'Finance',
     items: [
       { label: 'Payments', path: '/payments', icon: CreditCard, permission: 'payments.read' },
-      { label: 'Reports', path: '/reports', icon: ChartColumn },
+      { label: 'Reports', path: '/reports', icon: ChartColumn, permission: 'reports.read' },
     ],
   },
 ];
