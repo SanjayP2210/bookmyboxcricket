@@ -20,16 +20,41 @@ export const BUSINESS_ROLES = ['BUSINESS_OWNER', 'BUSINESS_ADMIN', 'FACILITY_MAN
 
 export type BusinessRole = (typeof BUSINESS_ROLES)[number];
 
+/** Permissions for operating the platform. Only platform roles grant them. */
+export const PLATFORM_PERMISSIONS = ['platform.dashboard.read', 'platform.users.read', 'platform.users.manage'] as const;
+
+export type PlatformPermission = (typeof PLATFORM_PERMISSIONS)[number];
+
+/**
+ * Permissions inside one business. Only business roles (through a membership) will grant them; platform roles do not.
+ * Not granted to anyone yet: memberships are not implemented.
+ */
+export const BUSINESS_PERMISSIONS = ['bookings.import'] as const;
+
+export type BusinessPermission = (typeof BUSINESS_PERMISSIONS)[number];
+
 /** Fine-grained permissions checked by the API. Frontend checks only hide UI. */
-export const PERMISSIONS = ['platform.dashboard.read', 'platform.users.read', 'platform.users.manage'] as const;
+export const PERMISSIONS = [...PLATFORM_PERMISSIONS, ...BUSINESS_PERMISSIONS] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];
 
-export const PLATFORM_ROLE_PERMISSIONS: Record<PlatformRole, readonly Permission[]> = {
-  PLATFORM_SUPER_ADMIN: PERMISSIONS,
+export const PLATFORM_ROLE_PERMISSIONS: Record<PlatformRole, readonly PlatformPermission[]> = {
+  PLATFORM_SUPER_ADMIN: PLATFORM_PERMISSIONS,
 };
 
-export function getPlatformPermissions(role: PlatformRole | null): Permission[] {
+/** Approved 2026-12-14: importing bookings is for business owners and business admins only. */
+export const BUSINESS_ROLE_PERMISSIONS: Record<BusinessRole, readonly BusinessPermission[]> = {
+  BUSINESS_OWNER: ['bookings.import'],
+  BUSINESS_ADMIN: ['bookings.import'],
+  FACILITY_MANAGER: [],
+  STAFF: [],
+};
+
+export function getBusinessPermissions(role: BusinessRole | null): BusinessPermission[] {
+  return role ? [...BUSINESS_ROLE_PERMISSIONS[role]] : [];
+}
+
+export function getPlatformPermissions(role: PlatformRole | null): PlatformPermission[] {
   return role ? [...PLATFORM_ROLE_PERMISSIONS[role]] : [];
 }
 

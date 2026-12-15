@@ -45,6 +45,9 @@ const DashboardPage = lazy(() =>
   import('@/features/dashboard/DashboardPage').then((m) => ({ default: m.DashboardPage })),
 );
 const BookingsPage = lazy(() => import('@/features/bookings/BookingsPage').then((m) => ({ default: m.BookingsPage })));
+const BookingImportPage = lazy(() =>
+  import('@/features/bookings/import/BookingImportPage').then((m) => ({ default: m.BookingImportPage })),
+);
 const SchedulePage = lazy(() => import('@/features/schedule/SchedulePage').then((m) => ({ default: m.SchedulePage })));
 const CustomersPage = lazy(() =>
   import('@/features/customers/CustomersPage').then((m) => ({ default: m.CustomersPage })),
@@ -100,6 +103,7 @@ export const router = createBrowserRouter([
     children: [
       { index: true, element: <DashboardPage />, handle: title('Dashboard') },
       { path: 'bookings', element: <BookingsPage />, handle: title('Bookings') },
+      { path: 'bookings/import', element: <BookingImportPage />, handle: title('Import Bookings') },
       { path: 'schedule', element: <SchedulePage />, handle: title('Daily Schedule') },
       { path: 'customers', element: <CustomersPage />, handle: title('Customers') },
       { path: 'facilities', element: <FacilitiesPage />, handle: title('Facilities') },

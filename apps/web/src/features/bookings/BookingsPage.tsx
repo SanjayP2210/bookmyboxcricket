@@ -1,4 +1,5 @@
-import { CalendarCheck, Plus } from 'lucide-react';
+import { CalendarCheck, FileUp, Plus } from 'lucide-react';
+import { Link } from 'react-router';
 import { DataTable, type DataTableColumn } from '@/components/ui/DataTable';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { PageHeader } from '@/components/ui/PageHeader';
@@ -9,6 +10,9 @@ import { UnavailableAction } from '@/components/ui/UnavailableAction';
 interface BookingRow {
   id: string;
 }
+
+const secondaryLinkClasses =
+  'inline-flex h-9 items-center gap-2 self-start rounded-lg bg-white px-4 text-sm font-medium text-slate-700 shadow-sm ring-1 ring-slate-300 ring-inset hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-400';
 
 const COLUMNS: DataTableColumn<BookingRow>[] = [
   { key: 'reference', header: 'Booking', render: (row) => row.id },
@@ -27,7 +31,13 @@ export function BookingsPage() {
         title="Bookings"
         description="Create, track and manage ground bookings."
         actions={
-          <UnavailableAction label="New booking" icon={Plus} reason="Booking creation is coming soon" />
+          <>
+            <Link to="/bookings/import" className={secondaryLinkClasses}>
+              <FileUp className="size-4" aria-hidden="true" />
+              Import bookings
+            </Link>
+            <UnavailableAction label="New booking" icon={Plus} reason="Booking creation is coming soon" />
+          </>
         }
       />
       <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center">

@@ -112,6 +112,24 @@ export class TestAgent {
     return { status: response.status, headers: response.headers, body: (await response.json()) as ApiResponse<TData> };
   }
 
+  /** A request with a raw body (e.g. a file upload) whose response is returned unparsed (e.g. a download). */
+  async fetchRaw(
+    method: Method,
+    path: string,
+    options: { body?: Uint8Array; headers?: Record<string, string>; csrf?: boolean } = {},
+  ): Promise<Response> {
+    const sendCsrf = options.csrf ?? method !== 'GET';
+    return fetch(`${this.baseUrl()}${path}`, {
+      method,
+      headers: {
+        ...options.headers,
+        ...(this.cookie ? { Cookie: this.cookie } : {}),
+        ...(sendCsrf && this.csrfToken ? { [CSRF_HEADER]: this.csrfToken } : {}),
+      },
+      ...(options.body === undefined ? {} : { body: options.body }),
+    });
+  }
+
   async login(email: string, password = TEST_PASSWORD, rememberMe = false): Promise<TestResponse<AuthSession>> {
     const response = await this.request<AuthSession>('POST', '/auth/login', { email, password, rememberMe });
     if (response.body.success) this.csrfToken = response.body.data.csrfToken;
