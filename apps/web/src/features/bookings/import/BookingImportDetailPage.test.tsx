@@ -182,7 +182,7 @@ describe('import pages without permission', () => {
     return {
       csrfToken: 'csrf',
       user: { id: 'u1', fullName: 'Test User', email: 'u@example.com', platformRole: null, permissions: getBusinessPermissions(role), lastLoginAt: null },
-      activeBusiness: { id: 'b1', name: 'Sixers Arena', role, timezone: 'Asia/Kolkata', currency: 'INR', bookingTimeStepMinutes: 30 },
+      activeBusiness: { id: 'b1', name: 'Sixers Arena', role, timezone: 'Asia/Kolkata', currency: 'INR', bookingTimeStepMinutes: 30, bookingFirstSlotTime: '00:00' },
       businesses: [{ id: 'b1', name: 'Sixers Arena', role }],
     };
   }

@@ -8,6 +8,7 @@ import { SettingsPage } from './SettingsPage';
 /** Answers the session and /business-settings; a PATCH stores the new interval unless `failSave` is set. */
 function stubApi(role: BusinessRole, options: { interval?: number; failLoad?: boolean; failSave?: boolean } = {}) {
   let interval = options.interval ?? 30;
+  let firstSlot = '00:00';
   const fetchMock = vi.fn(async (url: string, init?: RequestInit) => {
     if (url.endsWith('/auth/me'))
       return ok({
@@ -28,15 +29,17 @@ function stubApi(role: BusinessRole, options: { interval?: number; failLoad?: bo
             },
           });
         }
-        interval = (JSON.parse(String(init.body)) as { bookingTimeStepMinutes: number }).bookingTimeStepMinutes;
-        return ok({ bookingTimeStepMinutes: interval });
+        const body = JSON.parse(String(init.body)) as { bookingTimeStepMinutes?: number; bookingFirstSlotTime?: string };
+        interval = body.bookingTimeStepMinutes ?? interval;
+        firstSlot = body.bookingFirstSlotTime ?? firstSlot;
+        return ok({ bookingTimeStepMinutes: interval, bookingFirstSlotTime: firstSlot });
       }
       if (options.failLoad)
         return jsonResponse(500, {
           success: false,
           error: { code: 'INTERNAL_ERROR', message: 'Server down' },
         });
-      return ok({ bookingTimeStepMinutes: interval });
+      return ok({ bookingTimeStepMinutes: interval, bookingFirstSlotTime: firstSlot });
     }
     return jsonResponse(404, {
       success: false,
@@ -61,7 +64,7 @@ describe('Booking Configuration', () => {
     renderPage();
     expect(screen.getByRole('heading', { name: 'Booking Configuration' })).toBeTruthy();
     expect(
-      screen.getByText('Configure the default booking time interval for all grounds in your business.'),
+      screen.getByText('Configure the booking slots for all grounds in your business.'),
     ).toBeTruthy();
     const select = await intervalSelect();
     await waitFor(() => expect(select.value).toBe('90'));
@@ -88,7 +91,7 @@ describe('Booking Configuration', () => {
     expect(save.disabled).toBe(false);
     fireEvent.click(save);
 
-    expect(await screen.findByText('Booking interval saved: 1 hour.')).toBeTruthy();
+    expect(await screen.findByText('Saved: 1 hour slots from 00:00.')).toBeTruthy();
     const patch = fetchMock.mock.calls.find(
       ([url, init]) => url.endsWith('/business-settings') && init?.method === 'PATCH',
     );
@@ -99,6 +102,18 @@ describe('Booking Configuration', () => {
       expect(fetchMock.mock.calls.filter(([url]) => url.endsWith('/auth/me')).length).toBeGreaterThan(1),
     );
     expect(select.value).toBe('60');
+  });
+
+  it('saves only the first slot time when only that changes', async () => {
+    const fetchMock = stubApi('BUSINESS_OWNER', { interval: 90 });
+    renderPage();
+    const firstSlot = await screen.findByLabelText<HTMLSelectElement>('First slot starts at');
+    expect(firstSlot.value).toBe('00:00');
+    fireEvent.change(firstSlot, { target: { value: '10:00' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+    expect(await screen.findByText('Saved: 1 hour 30 minutes slots from 10:00.')).toBeTruthy();
+    const patch = fetchMock.mock.calls.find(([, init]) => init?.method === 'PATCH');
+    expect(JSON.parse(String(patch?.[1]?.body))).toEqual({ bookingFirstSlotTime: '10:00' });
   });
 
   it('shows a save error and keeps the choice', async () => {
@@ -117,6 +132,7 @@ describe('Booking Configuration', () => {
     const select = await intervalSelect();
     await waitFor(() => expect(select.value).toBe('60'));
     expect(select.disabled).toBe(true);
+    expect(screen.getByLabelText<HTMLSelectElement>('First slot starts at').disabled).toBe(true);
     expect(screen.queryByRole('button', { name: 'Save Changes' })).toBeNull();
     expect(screen.getByText('Only Business Owners and Admins can change this.')).toBeTruthy();
   });

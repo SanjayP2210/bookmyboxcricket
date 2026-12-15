@@ -1,8 +1,8 @@
 import {
+  bookingSlotsToUtc,
   formatPaise,
   hasPermission,
   localDayRange,
-  localSlotToUtc,
   SLOT_HOLDING_STATUSES,
   summarizePayments,
   type AuthUser,
@@ -58,11 +58,12 @@ export function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-/** The slot's UTC start and end under the business's timezone and current booking interval, or a field error. */
+/** The UTC start and end of one or more of the business's current booking slots in a row, or a field error. */
 function resolveSlot(tenant: TenantContext, slot: LocalSlot) {
-  const result = localSlotToUtc(slot, {
+  const result = bookingSlotsToUtc(slot, {
     timeZone: tenant.business.timezone,
     stepMinutes: tenant.business.bookingTimeStepMinutes,
+    firstSlotTime: tenant.business.bookingFirstSlotTime,
   });
   if (!result.ok) throw fieldError(result.field, result.message);
   return result;

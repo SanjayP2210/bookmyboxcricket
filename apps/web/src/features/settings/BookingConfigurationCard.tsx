@@ -2,7 +2,8 @@ import {
   BOOKING_INTERVAL_MINUTES,
   formatBookingInterval,
   isBookingInterval,
-  type BookingIntervalMinutes,
+  timeOptions,
+  type BusinessSettingsDto,
 } from '@bookmyboxcricket/shared';
 import { useState, type FormEvent } from 'react';
 import { Alert } from '@/components/ui/Alert';
@@ -15,16 +16,19 @@ import { PageLoader } from '@/components/ui/Spinner';
 import { getErrorMessage } from '@/lib/api-client';
 import { useBusinessSettings, useUpdateBusinessSettings } from './use-business-settings';
 
-const FIELD_ID = 'booking-interval';
+const INTERVAL_ID = 'booking-interval';
+const FIRST_SLOT_ID = 'first-slot';
 
 /**
- * The business's booking interval: one value for every facility. Every member sees it; only those who may manage
- * settings (Owners and Admins) can change it. The API enforces this regardless.
+ * The business's booking slots: how long each lasts and when the day's first one starts, the same for every facility.
+ * Every member sees them; only those who may manage settings (Owners and Admins) can change them. The API enforces this
+ * regardless.
  */
 export function BookingConfigurationCard({ canManage }: { canManage: boolean }) {
   const settings = useBusinessSettings();
   const update = useUpdateBusinessSettings();
-  const [draft, setDraft] = useState<BookingIntervalMinutes | null>(null);
+  /** Only the settings changed and not saved yet. */
+  const [draft, setDraft] = useState<Partial<BusinessSettingsDto>>({});
 
   let body;
   if (settings.isPending) {
@@ -32,40 +36,44 @@ export function BookingConfigurationCard({ canManage }: { canManage: boolean }) 
   } else if (settings.isError) {
     body = <ErrorState message={getErrorMessage(settings.error)} onRetry={() => void settings.refetch()} />;
   } else {
-    const saved = settings.data.bookingTimeStepMinutes;
-    const value = draft ?? saved;
+    const saved = settings.data;
+    const values = { ...saved, ...draft };
+    const isChanged =
+      values.bookingTimeStepMinutes !== saved.bookingTimeStepMinutes || values.bookingFirstSlotTime !== saved.bookingFirstSlotTime;
+    const isDisabled = !canManage || update.isPending;
+    const change = (changes: Partial<BusinessSettingsDto>) => {
+      update.reset();
+      setDraft((current) => ({ ...current, ...changes }));
+    };
     const onSubmit = (event: FormEvent<HTMLFormElement>) => {
       event.preventDefault();
-      update.mutate({ bookingTimeStepMinutes: value }, { onSuccess: () => setDraft(null) });
+      update.mutate(draft, { onSuccess: () => setDraft({}) });
     };
     body = (
       <form onSubmit={onSubmit} noValidate className="max-w-md space-y-4">
-        {update.isSuccess && draft === null && (
+        {update.isSuccess && !isChanged && (
           <Alert tone="success">
-            Booking interval saved: {formatBookingInterval(update.data.bookingTimeStepMinutes)}.
+            Saved: {formatBookingInterval(update.data.bookingTimeStepMinutes)} slots from {update.data.bookingFirstSlotTime}.
           </Alert>
         )}
         {update.isError && <Alert tone="error">{getErrorMessage(update.error)}</Alert>}
         <FormField
-          id={FIELD_ID}
+          id={INTERVAL_ID}
           label="Booking Time Interval"
           hint={
             canManage
-              ? 'Bookings start on the hour or half hour and last a whole number of intervals. Existing bookings are not changed.'
+              ? 'How long each booking slot lasts. Existing bookings are not changed.'
               : 'Only Business Owners and Admins can change this.'
           }
         >
           <Select
-            id={FIELD_ID}
-            aria-describedby={`${FIELD_ID}-hint`}
-            value={value}
-            disabled={!canManage || update.isPending}
+            id={INTERVAL_ID}
+            aria-describedby={`${INTERVAL_ID}-hint`}
+            value={values.bookingTimeStepMinutes}
+            disabled={isDisabled}
             onChange={(event) => {
               const next = Number(event.target.value);
-              if (isBookingInterval(next)) {
-                update.reset();
-                setDraft(next === saved ? null : next);
-              }
+              if (isBookingInterval(next)) change({ bookingTimeStepMinutes: next });
             }}
           >
             {BOOKING_INTERVAL_MINUTES.map((minutes) => (
@@ -75,8 +83,23 @@ export function BookingConfigurationCard({ canManage }: { canManage: boolean }) 
             ))}
           </Select>
         </FormField>
+        <FormField id={FIRST_SLOT_ID} label="First slot starts at" hint="The other slots follow it, one after another.">
+          <Select
+            id={FIRST_SLOT_ID}
+            aria-describedby={`${FIRST_SLOT_ID}-hint`}
+            value={values.bookingFirstSlotTime}
+            disabled={isDisabled}
+            onChange={(event) => change({ bookingFirstSlotTime: event.target.value })}
+          >
+            {timeOptions().map((time) => (
+              <option key={time} value={time}>
+                {time}
+              </option>
+            ))}
+          </Select>
+        </FormField>
         {canManage && (
-          <Button type="submit" disabled={draft === null || update.isPending}>
+          <Button type="submit" disabled={!isChanged || update.isPending}>
             {update.isPending ? 'Saving…' : 'Save Changes'}
           </Button>
         )}
@@ -87,7 +110,7 @@ export function BookingConfigurationCard({ canManage }: { canManage: boolean }) 
   return (
     <Card
       title="Booking Configuration"
-      description="Configure the default booking time interval for all grounds in your business."
+      description="Configure the booking slots for all grounds in your business."
     >
       {body}
     </Card>

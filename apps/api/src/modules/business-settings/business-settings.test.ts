@@ -36,6 +36,9 @@ const setInterval = (agent: TestAgent, bookingTimeStepMinutes: unknown) =>
     bookingTimeStepMinutes,
   });
 
+const setFirstSlot = (agent: TestAgent, bookingFirstSlotTime: unknown) =>
+  agent.request<BusinessSettingsDto>('PATCH', '/business-settings', { bookingFirstSlotTime });
+
 async function owner(name = 'Sixers Arena', role: BusinessRole = 'BUSINESS_OWNER') {
   const business = await createTestBusiness(name);
   const { agent } = await signedInBusinessUser(baseUrl, business, role, nextEmail('owner'));
@@ -84,12 +87,12 @@ async function book(s: Setup, startTime: string, endTime: string, facility = s.b
   return expectData(response);
 }
 
-function expectEndTimeError(response: TestResponse<unknown>, fragment: string) {
+function expectFieldError(response: TestResponse<unknown>, path: 'startTime' | 'endTime', fragment: string) {
   expectError(response, 400, 'VALIDATION_ERROR');
   if (response.body.success) return;
   expect(response.body.error.details).toEqual([
     expect.objectContaining({
-      path: 'endTime',
+      path,
       message: expect.stringContaining(fragment),
     }),
   ]);
@@ -100,14 +103,16 @@ describe('business settings', () => {
     const { agent } = await owner();
     expect(expectData(await getSettings(agent))).toEqual({
       bookingTimeStepMinutes: 30,
+      bookingFirstSlotTime: '00:00',
     });
 
     const legacy = await createTestBusiness('Old Arena');
-    await Business.collection.updateOne({ _id: legacy._id }, { $unset: { bookingTimeStepMinutes: '' } });
+    await Business.collection.updateOne({ _id: legacy._id }, { $unset: { bookingTimeStepMinutes: '', bookingFirstSlotTime: '' } });
     const old = await signedInBusinessUser(baseUrl, legacy, 'BUSINESS_OWNER', nextEmail('legacy'));
     expect(old.session.activeBusiness?.bookingTimeStepMinutes).toBe(30);
     expect(expectData(await getSettings(old.agent))).toEqual({
       bookingTimeStepMinutes: 30,
+      bookingFirstSlotTime: '00:00',
     });
   });
 
@@ -132,6 +137,7 @@ describe('business settings', () => {
       for (const minutes of [60, 90, 120, 150, 180, 30]) {
         expect(expectData(await setInterval(agent, minutes))).toEqual({
           bookingTimeStepMinutes: minutes,
+          bookingFirstSlotTime: '00:00',
         });
         expect(expectData(await getSettings(agent)).bookingTimeStepMinutes).toBe(minutes);
       }
@@ -165,6 +171,8 @@ describe('business settings', () => {
       { bookingTimeStepMinutes: 240 },
       { bookingTimeStepMinutes: '60' },
       { bookingTimeStepMinutes: 60.5 },
+      { bookingFirstSlotTime: '10:15' },
+      { bookingFirstSlotTime: 'noon' },
       {},
       {
         bookingTimeStepMinutes: 60,
@@ -176,12 +184,23 @@ describe('business settings', () => {
     expect((await Business.findById(business._id).lean())?.bookingTimeStepMinutes).toBe(30);
   });
 
+  it('sets the first slot time on its own, audits it, and the session follows', async () => {
+    const { business, agent } = await owner();
+    expectData(await setInterval(agent, 90));
+    expect(expectData(await setFirstSlot(agent, '10:00'))).toEqual({ bookingTimeStepMinutes: 90, bookingFirstSlotTime: '10:00' });
+    const session = expectData(await agent.request<AuthSession>('GET', '/auth/me'));
+    expect(session.activeBusiness).toMatchObject({ bookingTimeStepMinutes: 90, bookingFirstSlotTime: '10:00' });
+    const entry = await AuditLog.findOne({ tenantId: business._id, action: 'business.settings_updated' }).sort({ _id: -1 }).lean();
+    expect(entry?.details).toEqual({ bookingFirstSlotTime: { from: '00:00', to: '10:00' } });
+  });
+
   it('lets facility managers and staff read the setting but not change it', async () => {
     const business = await createTestBusiness();
     for (const role of ['FACILITY_MANAGER', 'STAFF'] as const) {
       const { agent } = await signedInBusinessUser(baseUrl, business, role, nextEmail(role));
       expect(expectData(await getSettings(agent))).toEqual({
         bookingTimeStepMinutes: 30,
+        bookingFirstSlotTime: '00:00',
       });
       expectError(await setInterval(agent, 60), 403, 'FORBIDDEN');
     }
@@ -246,153 +265,142 @@ describe('business settings', () => {
   });
 });
 
-describe('bookings under the business interval', () => {
-  it('does not count the interval from midnight or any fixed time: 10:00, 10:30 and 11:00 are equal starts', async () => {
-    const s = await setup();
-    const ends: Array<[number, [string, string, string]]> = [
-      [30, ['10:30', '11:00', '11:30']],
-      [60, ['11:00', '11:30', '12:00']],
-      [90, ['11:30', '12:00', '12:30']],
-      [120, ['12:00', '12:30', '13:00']],
-      [150, ['12:30', '13:00', '13:30']],
-      [180, ['13:00', '13:30', '14:00']],
-    ];
-    for (const [index, [minutes, endTimes]] of ends.entries()) {
-      expectData(await setInterval(s.agent, minutes));
-      for (const [offset, startTime] of ['10:00', '10:30', '11:00'].entries()) {
-        // Each on its own day, so they do not overlap.
-        const date = `2030-08-${String(1 + index * 3 + offset).padStart(2, '0')}`;
-        const endTime = endTimes[offset] ?? '';
-        expect((await book(s, startTime, endTime, s.boxA, date)).local).toMatchObject({ startTime, endTime });
-      }
-    }
-  }, 60_000);
+describe('bookings under the business’s slots', () => {
+  const minutesOf = (booking: BookingDetailDto) =>
+    (new Date(booking.endAt).getTime() - new Date(booking.startAt).getTime()) / 60_000;
 
   it(
-    'accepts whole intervals from any half-hour mark and rejects other lengths, for every interval',
+    'accepts one slot or several in a row and refuses other starts and parts of slots, for every interval',
     { timeout: 60_000 },
     async () => {
       const s = await setup();
-      const cases: Array<[number, [string, string], [string, string], [string, string]]> = [
-        [30, ['06:00', '06:30'], ['06:30', '07:30'], ['06:00', '06:45']],
-        [60, ['08:00', '09:00'], ['09:30', '11:30'], ['08:00', '09:30']],
-        [90, ['12:00', '13:30'], ['13:30', '16:30'], ['12:00', '13:00']],
-        [120, ['17:00', '19:00'], ['19:30', '23:30'], ['17:00', '18:00']],
-        [150, ['00:00', '02:30'], ['02:30', '07:30'], ['00:00', '02:00']],
-        [180, ['08:00', '11:00'], ['11:30', '17:30'], ['08:00', '10:00']],
+      // Four marks make three slots back to back; then an end inside the second one.
+      const cases: Array<[number, [string, string, string, string], string]> = [
+        [30, ['10:00', '10:30', '11:00', '11:30'], '10:45'],
+        [60, ['10:00', '11:00', '12:00', '13:00'], '11:30'],
+        [90, ['10:00', '11:30', '13:00', '14:30'], '12:00'],
+        [120, ['10:00', '12:00', '14:00', '16:00'], '13:00'],
+        [150, ['10:00', '12:30', '15:00', '17:30'], '14:00'],
+        [180, ['10:00', '13:00', '16:00', '19:00'], '15:00'],
       ];
-      for (const [index, [minutes, one, several, misfit]] of cases.entries()) {
+      expectData(await setFirstSlot(s.agent, '10:00'));
+      for (const [index, [minutes, [first, second, third, fourth], partial]] of cases.entries()) {
         expectData(await setInterval(s.agent, minutes));
         const date = `2030-07-${String(10 + index).padStart(2, '0')}`;
-        expect((await book(s, one[0], one[1], s.boxA, date)).local).toMatchObject({
-          startTime: one[0],
-          endTime: one[1],
-        });
-        expect((await book(s, several[0], several[1], s.boxA, date)).local).toMatchObject({
-          startTime: several[0],
-          endTime: several[1],
-        });
-        // At 30 minutes every on-mark length fits, so the misfit is off the marks.
-        expectEndTimeError(
-          await tryBook(s, misfit[0], misfit[1], s.boxB, date),
-          minutes === 30 ? 'half hour' : 'multiple of',
-        );
+        const request = (startTime: string, endTime: string) => tryBook(s, startTime, endTime, s.boxA, date);
+
+        // At 30 minutes every time on the marks is a slot's, so the partial one is off the marks.
+        expectFieldError(await request(first, partial), 'endTime', minutes === 30 ? 'half hour' : 'Bookings take whole slots');
+        if (minutes > 30) expectFieldError(await request('10:30', fourth), 'startTime', 'No booking slot starts at 10:30');
+
+        const one = await book(s, first, second, s.boxA, date);
+        expect(one.local).toMatchObject({ startTime: first, endTime: second });
+        expect(minutesOf(one)).toBe(minutes);
+        const two = await book(s, second, fourth, s.boxA, date);
+        expect(two.local).toMatchObject({ startTime: second, endTime: fourth });
+        expect(minutesOf(two)).toBe(2 * minutes);
+        // It is one booking with one price and reference, and takes every slot it covers.
+        expect(two.payment.pricePaise).toBe(120_000);
+        for (const [startTime, endTime] of [[second, third], [third, fourth], [first, fourth]] as const) {
+          expectError(await request(startTime, endTime), 409, 'BOOKING_CONFLICT');
+        }
       }
-      // Off the half-hour marks, whatever the interval.
-      expectError(await tryBook(s, '10:15', '11:45', s.boxB), 400, 'VALIDATION_ERROR');
+      expect(await Booking.countDocuments()).toBe(12);
     },
   );
 
-  it('applies the same interval to every facility, keeps overlap checks, and ignores cancelled bookings', async () => {
+  it('counts slots from midnight by default, and from the first slot time once set', async () => {
     const s = await setup();
     expectData(await setInterval(s.agent, 90));
-    expectEndTimeError(await tryBook(s, '10:00', '11:00', s.boxA), '1 hour 30 minutes');
-    expectEndTimeError(await tryBook(s, '10:00', '11:00', s.boxB), '1 hour 30 minutes');
-
-    const first = await book(s, '10:00', '11:30', s.boxA);
-    await book(s, '10:00', '11:30', s.boxB);
-    expectError(await tryBook(s, '10:30', '12:00', s.boxA), 409, 'BOOKING_CONFLICT');
-    // Touching is fine.
-    await book(s, '11:30', '13:00', s.boxA);
-
-    expectData(
-      await s.agent.request('POST', `/bookings/${first.id}/cancel`, {
-        reason: 'Rain',
-      }),
-    );
-    await book(s, '08:30', '11:30', s.boxA);
+    expectFieldError(await tryBook(s, '10:00', '11:30'), 'startTime', 'No booking slot starts at 10:00');
+    await book(s, '09:00', '10:30');
+    expectData(await setFirstSlot(s.agent, '10:00'));
+    await book(s, '11:30', '14:30');
+    expectFieldError(await tryBook(s, '13:30', '15:00'), 'startTime', 'No booking slot starts at 13:30');
   });
 
-  it('works across midnight in whole intervals', async () => {
+  it('applies the same slots to every facility, and frees every slot of a cancelled booking', async () => {
+    const s = await setup();
+    expectData(await setInterval(s.agent, 60));
+    for (const facility of [s.boxA, s.boxB]) {
+      expectFieldError(await tryBook(s, '10:30', '11:30', facility), 'startTime', 'Slots last 1 hour');
+    }
+    const long = await book(s, '10:00', '13:00', s.boxA);
+    await book(s, '11:00', '12:00', s.boxB);
+    expectError(await tryBook(s, '11:00', '12:00', s.boxA), 409, 'BOOKING_CONFLICT');
+    // Touching is fine.
+    await book(s, '13:00', '14:00', s.boxA);
+    expectData(await s.agent.request('POST', `/bookings/${long.id}/cancel`, { reason: 'Rain' }));
+    await book(s, '12:00', '13:00', s.boxA);
+    await book(s, '10:00', '12:00', s.boxA);
+  });
+
+  it('works across midnight, with several slots or one that runs past it', async () => {
+    const s = await setup();
+    expectData(await setInterval(s.agent, 60));
+    const late = await book(s, '22:00', '01:00');
+    expect(late.local).toMatchObject({ endsNextDay: true });
+    expect(minutesOf(late)).toBe(180);
+    expectError(await tryBook(s, '00:00', '02:00', s.boxA, '2030-06-16'), 409, 'BOOKING_CONFLICT');
+    await book(s, '01:00', '02:00', s.boxA, '2030-06-16');
+
+    expectData(await s.agent.request('PATCH', '/business-settings', { bookingTimeStepMinutes: 90, bookingFirstSlotTime: '10:00' }));
+    const slot = await book(s, '23:30', '01:00', s.boxB);
+    expect(slot.local).toMatchObject({ endsNextDay: true });
+    expect(minutesOf(slot)).toBe(90);
+  });
+
+  it('refuses a whole day, and a run across the time 2 h 30 slots leave over', async () => {
     const s = await setup();
     expectData(await setInterval(s.agent, 150));
-    const late = await book(s, '22:30', '01:00');
-    expect(late.local).toMatchObject({ endsNextDay: true });
-    expect(new Date(late.endAt).getTime() - new Date(late.startAt).getTime()).toBe(150 * 60_000);
-    expectEndTimeError(await tryBook(s, '22:30', '00:30', s.boxB), '2 hours 30 minutes');
-    expectError(await tryBook(s, '00:00', '02:30', s.boxA, '2030-06-16'), 409, 'BOOKING_CONFLICT');
+    expectFieldError(await tryBook(s, '10:00', '10:00'), 'endTime', 'shorter than 24 hours');
+    // 22:30–00:00 is in no slot, so 20:00 cannot run on into the next day.
+    expectFieldError(await tryBook(s, '20:00', '01:00'), 'endTime', 'e.g. 20:00–22:30');
+    await book(s, '17:30', '22:30');
   });
 
-  it('keeps each business on its own interval', async () => {
+  it('keeps each business on its own slots', async () => {
     const a = await setup('Business A');
     const b = await setup('Business B');
     expectData(await setInterval(a.agent, 60));
     expectData(await setInterval(b.agent, 90));
-
-    await book(a, '10:00', '11:00');
-    await book(a, '10:00', '12:00', a.boxB);
-    expectEndTimeError(await tryBook(a, '12:00', '13:30'), '1 hour');
-    await book(b, '10:00', '11:30');
-    expectEndTimeError(await tryBook(b, '12:00', '13:00'), '1 hour 30 minutes');
+    await book(a, '10:00', '12:00');
+    expectFieldError(await tryBook(a, '12:00', '13:30'), 'endTime', '1 hour');
+    await book(b, '12:00', '15:00');
+    expectFieldError(await tryBook(b, '10:00', '11:00'), 'startTime', '1 hour 30 minutes');
   });
 
-  it('never changes existing bookings or payments when the interval changes; reschedules use the new interval', async () => {
+  it('never changes existing bookings or payments when the slots change; reschedules use the new ones', async () => {
     const s = await setup();
-    const existing = await book(s, '10:00', '11:00');
+    expectData(await setInterval(s.agent, 60));
+    const existing = await book(s, '10:00', '12:00');
     const before = await Booking.findById(existing.id).lean();
-    const paymentsBefore = await Payment.find({
-      bookingId: existing.id,
-    }).lean();
+    const paymentsBefore = await Payment.find({ bookingId: existing.id }).lean();
+    const move = (startTime: string, endTime: string) =>
+      s.agent.request<BookingDetailDto>('POST', `/bookings/${existing.id}/reschedule`, { date: DATE, startTime, endTime });
 
     expectData(await setInterval(s.agent, 90));
 
-    const after = await Booking.findById(existing.id).lean();
-    expect(after).toEqual(before);
+    expect(await Booking.findById(existing.id).lean()).toEqual(before);
     expect(await Payment.find({ bookingId: existing.id }).lean()).toEqual(paymentsBefore);
-    const read = expectData(await s.agent.request<BookingDetailDto>('GET', `/bookings/${existing.id}`));
-    expect(read).toMatchObject({
-      reference: existing.reference,
-      startAt: existing.startAt,
-      endAt: existing.endAt,
-    });
-    expect(read.payment).toEqual(existing.payment);
+    // It still blocks the slots it touches: 09:00–10:30 and 10:30–12:00.
+    expectError(await tryBook(s, '09:00', '10:30'), 409, 'BOOKING_CONFLICT');
+    expectError(await tryBook(s, '10:30', '12:00'), 409, 'BOOKING_CONFLICT');
 
-    // Other changes to the old booking are not held to the new interval.
+    // Other changes to the old booking are not held to the new slots.
     expect(
       expectData(await s.agent.request<BookingDetailDto>('PATCH', `/bookings/${existing.id}`, { pricePaise: 130_000 }))
         .payment.pricePaise,
     ).toBe(130_000);
 
-    // Moving it must fit the current interval.
-    expectEndTimeError(
-      await s.agent.request('POST', `/bookings/${existing.id}/reschedule`, {
-        date: DATE,
-        startTime: '14:00',
-        endTime: '15:00',
-      }),
-      '1 hour 30 minutes',
-    );
-    const moved = expectData(
-      await s.agent.request<BookingDetailDto>('POST', `/bookings/${existing.id}/reschedule`, {
-        date: DATE,
-        startTime: '14:00',
-        endTime: '15:30',
-      }),
-    );
-    expect(moved).toMatchObject({
-      reference: existing.reference,
-      local: { startTime: '14:00', endTime: '15:30' },
-    });
+    // Moving it must take whole current slots: two hours no longer fit, one and a half or three do.
+    expectFieldError(await move('15:00', '17:00'), 'endTime', 'whole slots of 1 hour 30 minutes');
+    expect(expectData(await move('15:00', '18:00')).local).toMatchObject({ startTime: '15:00', endTime: '18:00' });
+
+    // Back on one-hour slots it can be two hours again.
+    expectData(await setInterval(s.agent, 60));
+    const moved = expectData(await move('19:00', '21:00'));
+    expect(moved).toMatchObject({ reference: existing.reference, local: { startTime: '19:00', endTime: '21:00' } });
     expect(moved.payment.pricePaise).toBe(130_000);
   });
 });

@@ -1,19 +1,20 @@
 import {
   BOOKING_NOTES_MAX_LENGTH,
-  endTimeOptions,
+  bookingSlotRuns,
+  bookingSlots,
+  bookingSlotsToUtc,
   formatBookingInterval,
   hasPermission,
-  localSlotToUtc,
   PAYMENT_METHOD_LABELS,
   PAYMENT_METHODS,
-  timeOptions,
   type BookingDetailDto,
   type BookingDto,
-  type SlotRules,
+  type BookingSlot,
+  type BookingSlotRules,
 } from '@bookmyboxcricket/shared';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { CalendarClock } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { useForm } from 'react-hook-form';
 import { Link } from 'react-router';
 import { z } from 'zod';
@@ -28,7 +29,7 @@ import { applyServerFieldErrors, describedBy } from '@/lib/form-errors';
 import { rupeesSchema } from '../booking-ui';
 import { CustomerPicker, type PickedCustomer } from '../CustomerPicker';
 import { useCreateBooking } from '../use-bookings';
-import { selectionFromTimes, timesFromStart } from './availability';
+import { timesFromStart } from './availability';
 import { BookingPriceSummary, previewPaise } from './BookingPriceSummary';
 
 const formSchema = z
@@ -57,18 +58,14 @@ type FormValues = z.input<typeof formSchema>;
 
 const EMPTY_FORM: FormValues = { price: '', advance: '', advanceMethod: 'cash', notes: '' };
 
-export interface SlotTimes {
-  startTime: string;
-  endTime: string;
-}
-
 interface NewBookingPanelProps {
   facility: { id: string; name: string } | null;
   date: string;
-  rules: SlotRules;
-  times: SlotTimes;
-  onTimesChange: (times: SlotTimes) => void;
-  /** A known booking overlapping the chosen times, from the calendar's data. */
+  rules: BookingSlotRules;
+  /** The times picked: one slot, or several in a row. */
+  selected: BookingSlot | null;
+  onSelect: (times: BookingSlot | null) => void;
+  /** A known booking in the way of the picked times, from the calendar's data. */
   conflict: BookingDto | null;
 }
 
@@ -79,7 +76,7 @@ function formatDuration(minutes: number): string {
 }
 
 /** The booking form beside the calendar. Creates through the normal booking API, which re-checks the slot. */
-export function NewBookingPanel({ facility, date, rules, times, onTimesChange, conflict }: NewBookingPanelProps) {
+export function NewBookingPanel({ facility, date, rules, selected, onSelect, conflict }: NewBookingPanelProps) {
   const createBooking = useCreateBooking();
   const { data: session } = useSession();
   const canTakePayment = session ? hasPermission(session.user.permissions, 'payments.record') : false;
@@ -96,22 +93,19 @@ export function NewBookingPanel({ facility, date, rules, times, onTimesChange, c
     formState: { errors },
   } = useForm<FormValues, unknown, z.output<typeof formSchema>>({ resolver: zodResolver(formSchema), defaultValues: EMPTY_FORM });
 
-  const startOptions = timeOptions();
-  const endOptions = endTimeOptions(times.startTime, rules.stepMinutes);
-  const hasTimes = times.startTime !== '' && times.endTime !== '';
-  const slot = hasTimes ? localSlotToUtc({ date, ...times }, rules) : null;
+  const starts = bookingSlots(rules);
+  // Every end the booking can have from its start: after one slot, two, and so on.
+  const ends = selected ? bookingSlotRuns(rules, selected.startTime) : [];
+  const slot = selected ? bookingSlotsToUtc({ date, startTime: selected.startTime, endTime: selected.endTime }, rules) : null;
   const pricePreview = previewPaise(watch('price'));
   const advanceText = watch('advance');
   const advancePreview = previewPaise(advanceText);
 
-  const changeTimes = (next: SlotTimes) => {
+  // Once other times are picked, here or on the calendar, messages about the last ones no longer apply.
+  useEffect(() => {
     setTimeError(undefined);
-    createBooking.reset();
-    onTimesChange(next);
-  };
-
-  const onStartChange = (startTime: string) =>
-    changeTimes(timesFromStart(startTime, selectionFromTimes(times.startTime, times.endTime), rules.stepMinutes));
+    if (createBooking.isError) createBooking.reset();
+  }, [selected]);
 
   /** Checks what the form schema cannot see: the customer and the chosen times. */
   function checkSelection(): boolean {
@@ -123,7 +117,7 @@ export function NewBookingPanel({ facility, date, rules, times, onTimesChange, c
     if (!facility) {
       setTimeError('Select a facility');
       ok = false;
-    } else if (!hasTimes) {
+    } else if (!selected) {
       setTimeError('Pick a free slot on the calendar, or choose the start and end');
       ok = false;
     } else if (slot && !slot.ok) {
@@ -137,14 +131,14 @@ export function NewBookingPanel({ facility, date, rules, times, onTimesChange, c
   }
 
   const submit = handleSubmit((values) => {
-    if (!checkSelection() || !customer || !facility || createBooking.isPending) return;
+    if (!checkSelection() || !customer || !facility || !selected || createBooking.isPending) return;
     createBooking.mutate(
       {
         facilityId: facility.id,
         customerId: customer.id,
         date,
-        startTime: times.startTime,
-        endTime: times.endTime,
+        startTime: selected.startTime,
+        endTime: selected.endTime,
         pricePaise: values.price,
         notes: values.notes.trim() || null,
         ...(canTakePayment && values.advancePaise !== null
@@ -156,7 +150,7 @@ export function NewBookingPanel({ facility, date, rules, times, onTimesChange, c
           setCreated(booking);
           setCustomer(null);
           reset(EMPTY_FORM);
-          onTimesChange({ startTime: '', endTime: '' });
+          onSelect(null);
         },
         onError: (error) => {
           applyServerFieldErrors(error, setError, ['notes']);
@@ -228,15 +222,15 @@ export function NewBookingPanel({ facility, date, rules, times, onTimesChange, c
               <Select
                 id="slot-startTime"
                 className="h-9"
-                value={times.startTime}
+                value={selected?.startTime ?? ''}
                 aria-invalid={Boolean(timeError)}
                 aria-describedby={describedBy('slot-time', { error: Boolean(timeError) })}
-                onChange={(event) => onStartChange(event.target.value)}
+                onChange={(event) => onSelect(timesFromStart(rules, event.target.value, selected))}
               >
                 <option value="">Select</option>
-                {startOptions.map((time) => (
-                  <option key={time} value={time}>
-                    {time}
+                {starts.map(({ startTime }) => (
+                  <option key={startTime} value={startTime}>
+                    {startTime}
                   </option>
                 ))}
               </Select>
@@ -245,15 +239,15 @@ export function NewBookingPanel({ facility, date, rules, times, onTimesChange, c
               <Select
                 id="slot-endTime"
                 className="h-9"
-                value={times.endTime}
+                value={selected?.endTime ?? ''}
                 aria-invalid={Boolean(timeError)}
                 aria-describedby={describedBy('slot-time', { hint: endsNextDay && !timeError, error: Boolean(timeError) })}
-                onChange={(event) => changeTimes({ ...times, endTime: event.target.value })}
+                onChange={(event) => onSelect(ends.find((option) => option.endTime === event.target.value) ?? null)}
               >
-                <option value="">{times.startTime === '' ? 'Pick a start' : 'Select'}</option>
-                {endOptions.map((time) => (
-                  <option key={time} value={time}>
-                    {time}
+                <option value="">{selected ? 'Select' : 'Pick a start'}</option>
+                {ends.map(({ endTime }) => (
+                  <option key={endTime} value={endTime}>
+                    {endTime}
                   </option>
                 ))}
               </Select>
@@ -278,8 +272,7 @@ export function NewBookingPanel({ facility, date, rules, times, onTimesChange, c
               <p className="font-medium text-red-600">{slot.message}</p>
             ) : (
               <p className="text-slate-500">
-                Pick a free slot, then “Extend” for a longer booking. Bookings start on the hour or half hour and last
-                multiples of {formatBookingInterval(rules.stepMinutes)}.
+                Pick one free slot, or several in a row. Each slot lasts {formatBookingInterval(rules.stepMinutes)}.
               </p>
             )}
           </div>

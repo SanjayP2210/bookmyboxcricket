@@ -104,6 +104,7 @@ export async function createBusiness(
     timezone: input.timezone,
     currency: NEW_BUSINESS_DEFAULTS.currency,
     bookingTimeStepMinutes: NEW_BUSINESS_DEFAULTS.bookingTimeStepMinutes,
+    bookingFirstSlotTime: NEW_BUSINESS_DEFAULTS.bookingFirstSlotTime,
     createdBy: actorId,
     updatedBy: actorId,
   });

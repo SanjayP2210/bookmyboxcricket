@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   addDaysToIsoDate,
+  bookingSlotRuns,
+  bookingSlots,
+  bookingSlotsToUtc,
   describeSlot,
-  endTimeOptions,
   isIsoDate,
   localDayRange,
   localSlotToUtc,
@@ -74,7 +76,99 @@ describe('localSlotToUtc', () => {
   });
 });
 
-describe('the business booking interval', () => {
+describe('booking slots', () => {
+  const slotTimes = (stepMinutes: number, firstSlotTime = '00:00') =>
+    bookingSlots({ stepMinutes, firstSlotTime }).map((slot) => `${slot.startTime}–${slot.endTime}`);
+
+  it.each([
+    [30, 48, ['10:00–10:30', '10:30–11:00', '11:00–11:30']],
+    [60, 24, ['10:00–11:00', '11:00–12:00', '12:00–13:00']],
+    [90, 16, ['10:00–11:30', '11:30–13:00', '13:00–14:30']],
+    [120, 12, ['10:00–12:00', '12:00–14:00', '14:00–16:00']],
+    [150, 9, ['10:00–12:30', '12:30–15:00', '15:00–17:30']],
+    [180, 8, ['10:00–13:00', '13:00–16:00', '16:00–19:00']],
+  ])('with %i minutes: %i slots, back to back from the first slot time', (interval, count, fromTen) => {
+    const slots = slotTimes(interval, '10:00');
+    expect(slots).toHaveLength(count);
+    const ten = slots.indexOf(fromTen[0] ?? '');
+    expect(slots.slice(ten, ten + 3)).toEqual(fromTen);
+    expect(new Set(slots).size).toBe(count);
+  });
+
+  it('counts from midnight by default, never past the end of the day', () => {
+    expect(slotTimes(90).slice(0, 2)).toEqual(['00:00–01:30', '01:30–03:00']);
+    expect(slotTimes(90).at(-1)).toBe('22:30–00:00');
+    // 150 minutes does not divide a day: 22:30–00:00 is too short for a slot.
+    expect(slotTimes(150).at(-1)).toBe('20:00–22:30');
+  });
+
+  it('runs past midnight into the hours before the first slot', () => {
+    const slots = slotTimes(90, '10:00');
+    expect(slots.slice(0, 2)).toEqual(['01:00–02:30', '02:30–04:00']);
+    expect(slots.at(-1)).toBe('23:30–01:00');
+    expect(bookingSlots({ stepMinutes: 90, firstSlotTime: '10:00' }).at(-1)).toMatchObject({ startMinutes: 1410, endMinutes: 1500 });
+  });
+
+  it.each([
+    [30, 47, ['10:30', '11:00', '11:30']],
+    [60, 23, ['11:00', '12:00', '13:00']],
+    [90, 15, ['11:30', '13:00', '14:30']],
+    [120, 11, ['12:00', '14:00', '16:00']],
+    [150, 9, ['12:30', '15:00', '17:30']],
+    [180, 7, ['13:00', '16:00', '19:00']],
+  ])('with %i minutes: a booking from 10:00 takes one to %i slots in a row, under 24 hours', (stepMinutes, count, ends) => {
+    const runs = bookingSlotRuns({ stepMinutes, firstSlotTime: '10:00' }, '10:00');
+    expect(runs.slice(0, 3).map((run) => run.endTime)).toEqual(ends);
+    expect(runs.map((run) => run.endMinutes - run.startMinutes)).toEqual(Array.from({ length: count }, (_, index) => (index + 1) * stepMinutes));
+  });
+
+  it('runs on past midnight, but never across time that belongs to no slot', () => {
+    const ends = (stepMinutes: number, startTime: string) =>
+      bookingSlotRuns({ stepMinutes, firstSlotTime: '00:00' }, startTime).map((run) => run.endTime);
+    expect(bookingSlotRuns({ stepMinutes: 60, firstSlotTime: '00:00' }, '22:00')[2]).toEqual({
+      startMinutes: 1320,
+      endMinutes: 1500,
+      startTime: '22:00',
+      endTime: '01:00',
+    });
+    // 150 minutes from midnight: the last slot ends at 22:30 and the next one starts at 00:00.
+    expect(ends(150, '17:30')).toEqual(['20:00', '22:30']);
+    expect(ends(150, '20:00')).toEqual(['22:30']);
+    expect(ends(60, '10:30')).toEqual([]);
+  });
+
+  it.each([30, 60, 90, 120, 150, 180])('with %i minutes: accepts exactly the slots in a row, whatever the start', (stepMinutes) => {
+    const rules = { timeZone: 'Asia/Kolkata', stepMinutes, firstSlotTime: '10:00' };
+    for (const startTime of ['08:30', '10:00', '10:30', '20:00', '23:30']) {
+      const lengths = new Map(bookingSlotRuns(rules, startTime).map((run) => [run.endTime, run.endMinutes - run.startMinutes]));
+      for (const endTime of timeOptions()) {
+        const result = bookingSlotsToUtc({ date: '2026-12-15', startTime, endTime }, rules);
+        expect([startTime, endTime, result.ok ? result.durationMinutes : undefined]).toEqual([startTime, endTime, lengths.get(endTime)]);
+      }
+    }
+  });
+
+  it('refuses other starts, parts of slots and bad values, saying what fits', () => {
+    const check = (startTime: string, endTime: string, date = '2026-12-15') =>
+      bookingSlotsToUtc({ date, startTime, endTime }, { timeZone: 'Asia/Kolkata', stepMinutes: 60, firstSlotTime: '00:00' });
+    expect(check('10:30', '11:30')).toEqual({
+      ok: false,
+      field: 'startTime',
+      message: 'No booking slot starts at 10:30. Slots last 1 hour, e.g. 00:00–01:00 or 01:00–02:00',
+    });
+    const partOfSlot = { ok: false, field: 'endTime', message: 'Bookings take whole slots of 1 hour, e.g. 10:00–11:00 or 10:00–12:00' };
+    expect(check('10:00', '10:30')).toEqual(partOfSlot);
+    expect(check('10:00', '11:30')).toEqual(partOfSlot);
+    // All the day's slots together would end when they start.
+    expect(check('10:00', '10:00')).toMatchObject({ ok: false, field: 'endTime', message: expect.stringContaining('shorter than 24 hours') });
+    expect(check('10:15', '11:15')).toMatchObject({ ok: false, field: 'startTime' });
+    expect(check('', '')).toMatchObject({ ok: false, field: 'startTime' });
+    expect(check('10:00', '11:00', '2026-02-30')).toMatchObject({ ok: false, field: 'date' });
+    expect(check('23:00', '02:00')).toMatchObject({ ok: true, endsNextDay: true, durationMinutes: 180 });
+  });
+});
+
+describe('the interval on its own, as imports use it', () => {
   const at = (stepMinutes: number) => ({ timeZone: 'Asia/Kolkata', stepMinutes });
   const check = (startTime: string, endTime: string, stepMinutes: number) =>
     localSlotToUtc({ date: '2026-12-15', startTime, endTime }, at(stepMinutes));
@@ -104,16 +198,6 @@ describe('the business booking interval', () => {
     expect(check('22:30', '01:00', 150)).toMatchObject({ ok: true, endsNextDay: true, durationMinutes: 150 });
     expect(check('22:00', '04:00', 180)).toMatchObject({ ok: true, endsNextDay: true, durationMinutes: 360 });
     expect(check('23:00', '01:00', 90)).toMatchObject({ ok: false, field: 'endTime' });
-  });
-
-  it('lists end times a whole number of intervals after the start', () => {
-    expect(endTimeOptions('10:00', 90).slice(0, 3)).toEqual(['11:30', '13:00', '14:30']);
-    expect(endTimeOptions('10:00', 120).slice(0, 3)).toEqual(['12:00', '14:00', '16:00']);
-    // Under 24 hours, so never the start time itself; past midnight wraps.
-    expect(endTimeOptions('22:30', 150)).toHaveLength(9);
-    expect(endTimeOptions('22:30', 150)[0]).toBe('01:00');
-    expect(endTimeOptions('10:00', 30)).toHaveLength(47);
-    expect(endTimeOptions('', 60)).toEqual([]);
   });
 });
 

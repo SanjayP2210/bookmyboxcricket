@@ -4,6 +4,7 @@ import {
   hasPermission,
   PAYMENT_METHOD_LABELS,
   type BookingDetailDto,
+  type BookingSlotRules,
   type PaymentDto,
 } from '@bookmyboxcricket/shared';
 import { ArrowLeft, CalendarCheck, CalendarClock, CheckCircle2, Pencil, RotateCcw, UserX, XCircle } from 'lucide-react';
@@ -21,7 +22,7 @@ import { PageLoader } from '@/components/ui/Spinner';
 import { useSession } from '@/features/auth/use-session';
 import { ApiClientError, getErrorMessage } from '@/lib/api-client';
 import { formatDateTime, formatLocalDate, NO_VALUE } from '@/lib/format';
-import { BookingStatusBadge, PaymentStatusBadge, SlotLabel, useActiveBusiness } from './booking-ui';
+import { BookingStatusBadge, PaymentStatusBadge, SlotLabel, slotRulesOf, useActiveBusiness } from './booking-ui';
 import { CancelBookingDialog, EditBookingDialog, PaymentDialog, RescheduleDialog, VoidPaymentDialog } from './BookingDialogs';
 import { useBooking, useChangeBookingStatus } from './use-bookings';
 
@@ -63,7 +64,7 @@ export function BookingDetailPage() {
     <BookingDetail
       booking={booking.data}
       timeZone={business.timezone}
-      stepMinutes={business.bookingTimeStepMinutes}
+      rules={slotRulesOf(business)}
       justCreated={justCreated}
     />
   );
@@ -72,12 +73,12 @@ export function BookingDetailPage() {
 function BookingDetail({
   booking,
   timeZone,
-  stepMinutes,
+  rules,
   justCreated,
 }: {
   booking: BookingDetailDto;
   timeZone: string;
-  stepMinutes: number;
+  rules: BookingSlotRules;
   justCreated: boolean;
 }) {
   const { data: session } = useSession();
@@ -316,8 +317,7 @@ function BookingDetail({
         booking={booking}
         open={dialog === 'reschedule'}
         onClose={() => setDialog(null)}
-        timeZone={timeZone}
-        stepMinutes={stepMinutes}
+        rules={rules}
       />
       <CancelBookingDialog booking={booking} open={dialog === 'cancel'} onClose={() => setDialog(null)} />
       <VoidPaymentDialog booking={booking} payment={voiding} onClose={() => setVoiding(null)} />
