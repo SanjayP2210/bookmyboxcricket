@@ -1,4 +1,10 @@
-import { addDaysToIsoDate, todayInTimeZone, type FacilityDto, type SlotRules } from '@bookmyboxcricket/shared';
+import {
+  addDaysToIsoDate,
+  todayInTimeZone,
+  type BookingSlot,
+  type BookingSlotRules,
+  type FacilityDto,
+} from '@bookmyboxcricket/shared';
 import { ArrowLeft, CalendarDays, LandPlot } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { Link } from 'react-router';
@@ -9,24 +15,13 @@ import { ErrorState } from '@/components/ui/ErrorState';
 import { PageLoader, Spinner } from '@/components/ui/Spinner';
 import { useFacilities } from '@/features/facilities/use-facilities';
 import { getErrorMessage } from '@/lib/api-client';
-import {
-  buildDaySlots,
-  findConflict,
-  mergeSchedules,
-  nextSelection,
-  selectionFromTimes,
-  selectionToTimes,
-  slotsReachNextDay,
-  type DaySlot,
-} from './calendar/availability';
+import { buildDaySlots, findConflict, mergeSchedules, slotsReachNextDay, toggleSlot, type DaySlot } from './calendar/availability';
 import { AvailabilityGrid, AvailabilityLegend } from './calendar/AvailabilityGrid';
 import { DateSelector } from './calendar/DateSelector';
 import { FacilitySelector } from './calendar/FacilitySelector';
-import { NewBookingPanel, type SlotTimes } from './calendar/NewBookingPanel';
-import { useActiveBusiness } from './booking-ui';
+import { NewBookingPanel } from './calendar/NewBookingPanel';
+import { slotRulesOf, useActiveBusiness } from './booking-ui';
 import { useBookingSchedule } from './use-bookings';
-
-const NO_TIMES: SlotTimes = { startTime: '', endTime: '' };
 
 function PageHeading() {
   return (
@@ -78,11 +73,11 @@ export function BookingCreatePage() {
           />
         </Card>
       ) : (
-        // Another business, or a changed interval, starts over: the times picked may not fit it.
+        // Another business, or changed slots, starts over: the slot picked may not exist any more.
         <BookingWorkspace
-          key={`${business.id}/${business.bookingTimeStepMinutes}`}
+          key={`${business.id}/${business.bookingTimeStepMinutes}/${business.bookingFirstSlotTime}`}
           facilities={active}
-          rules={{ timeZone: business.timezone, stepMinutes: business.bookingTimeStepMinutes }}
+          rules={slotRulesOf(business)}
         />
       );
   }
@@ -95,42 +90,39 @@ export function BookingCreatePage() {
   );
 }
 
-function BookingWorkspace({ facilities, rules }: { facilities: FacilityDto[]; rules: SlotRules }) {
+function BookingWorkspace({ facilities, rules }: { facilities: FacilityDto[]; rules: BookingSlotRules }) {
   const { timeZone } = rules;
   const today = todayInTimeZone(timeZone);
   const [facilityId, setFacilityId] = useState(facilities[0]?.id ?? '');
   const [date, setDate] = useState(today);
-  const [times, setTimes] = useState<SlotTimes>(NO_TIMES);
+  const [selected, setSelected] = useState<BookingSlot | null>(null);
   const panelRef = useRef<HTMLDivElement>(null);
 
   const facility = facilities.find((candidate) => candidate.id === facilityId) ?? null;
-  const selection = selectionFromTimes(times.startTime, times.endTime);
-  const endsNextDay = selection !== null && selection.end > 24 * 60;
   const schedule = useBookingSchedule(date);
-  // A slot or a range past midnight is also checked against the next day's bookings.
-  const slotsEndNextDay = slotsReachNextDay(rules.stepMinutes);
-  const needsNextDay = slotsEndNextDay || endsNextDay;
+  // Times past midnight are also checked against the next day's bookings.
+  const slotsEndNextDay = slotsReachNextDay(rules);
+  const needsNextDay = slotsEndNextDay || (selected !== null && selected.endMinutes > 24 * 60);
   const nextDaySchedule = useBookingSchedule(addDaysToIsoDate(date, 1), { enabled: needsNextDay });
 
-  const known = mergeSchedules(schedule.data ?? [], needsNextDay ? (nextDaySchedule.data ?? []) : []);
-  const slots: DaySlot[] = schedule.data ? buildDaySlots({ date, rules, facilityId, bookings: known }) : [];
-  const conflict = selection && schedule.data ? findConflict({ date, selection, timeZone, facilityId, bookings: known }) : null;
+  const bookings = mergeSchedules(schedule.data ?? [], needsNextDay ? (nextDaySchedule.data ?? []) : []);
+  const day = { date, rules, facilityId, bookings };
+  const slots: DaySlot[] = schedule.data ? buildDaySlots(day) : [];
+  const conflict = selected ? findConflict(selected, day) : null;
 
   // Changing the facility or the day starts the selection again.
   const changeFacility = (id: string) => {
     setFacilityId(id);
-    setTimes(NO_TIMES);
+    setSelected(null);
   };
   const changeDate = (next: string) => {
     setDate(next);
-    setTimes(NO_TIMES);
+    setSelected(null);
   };
-  const selectSlot = (slot: DaySlot) => {
-    const next = nextSelection(selection, slot, slots);
-    setTimes(next ? selectionToTimes(next) : NO_TIMES);
-  };
+  // Times that run into a booking (chosen in the form) are not built on: the click starts again.
+  const selectSlot = (slot: DaySlot) => setSelected(toggleSlot(conflict ? null : selected, slot));
 
-  // The calendar needs the next day too when its last slots run past midnight.
+  // The calendar waits for the next day only when its own slots need it, not for an end picked past midnight.
   const shown = slotsEndNextDay ? [schedule, nextDaySchedule] : [schedule];
   const failed = shown.find((query) => query.isError);
   let availability;
@@ -139,11 +131,11 @@ function BookingWorkspace({ facilities, rules }: { facilities: FacilityDto[]; ru
   } else if (shown.some((query) => query.isPending)) {
     availability = <PageLoader label="Loading availability…" />;
   } else {
-    availability = <AvailabilityGrid date={date} slots={slots} selection={selection} onSelect={selectSlot} />;
+    availability = <AvailabilityGrid slots={slots} selection={selected} onSelect={selectSlot} />;
   }
 
   return (
-    <div className={`grid gap-4 xl:grid-cols-[minmax(0,1fr)_23rem] xl:items-start ${selection ? 'pb-16 xl:pb-0' : ''}`}>
+    <div className={`grid gap-4 xl:grid-cols-[minmax(0,1fr)_23rem] xl:items-start ${selected ? 'pb-16 xl:pb-0' : ''}`}>
       <section aria-label="Availability" className="min-w-0 rounded-xl border border-slate-200 bg-white shadow-sm">
         <div className="space-y-4 border-b border-slate-100 p-4">
           <FacilitySelector facilities={facilities} value={facilityId} onChange={changeFacility} />
@@ -166,19 +158,19 @@ function BookingWorkspace({ facilities, rules }: { facilities: FacilityDto[]; ru
           facility={facility}
           date={date}
           rules={rules}
-          times={times}
-          onTimesChange={setTimes}
+          selected={selected}
+          onSelect={setSelected}
           conflict={conflict}
         />
       </div>
 
       {/* Below the wide layout the panel sits under the calendar: offer a shortcut to it once a slot is picked. */}
-      {selection && (
+      {selected && (
         <div className="fixed inset-x-0 bottom-0 z-20 border-t border-slate-200 bg-white/95 px-4 py-2.5 shadow-lg backdrop-blur lg:left-64 xl:hidden">
           <div className="mx-auto flex max-w-3xl items-center justify-between gap-3">
             <p className="min-w-0 truncate text-sm">
               <span className="font-semibold text-slate-900 tabular-nums">
-                {times.startTime}–{times.endTime}
+                {selected.startTime}–{selected.endTime}
               </span>
               <span className="text-slate-500"> · {facility?.name}</span>
             </p>

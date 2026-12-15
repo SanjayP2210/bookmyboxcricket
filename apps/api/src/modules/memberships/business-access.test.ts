@@ -34,6 +34,7 @@ describe('active business at sign-in', () => {
       timezone: 'Asia/Kolkata',
       currency: 'INR',
       bookingTimeStepMinutes: 30,
+      bookingFirstSlotTime: '00:00',
     });
     expect(session.businesses).toEqual([{ id: business.id, name: 'Sixers Arena', role: 'STAFF' }]);
     expect(session.user.permissions).toContain('facilities.read');

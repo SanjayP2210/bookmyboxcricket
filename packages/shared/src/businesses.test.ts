@@ -8,6 +8,7 @@ import {
   createBusinessSchema,
   NEW_BUSINESS_DEFAULTS,
   resolveBookingInterval,
+  resolveFirstSlotTime,
   updateBusinessSchema,
   updateBusinessSettingsSchema,
   updateMemberSchema,
@@ -88,7 +89,14 @@ describe('booking interval', () => {
     expect(resolveBookingInterval(90)).toBe(90);
   });
 
+  it('starts the first slot at midnight unless the business stored another half-hour mark', () => {
+    expect(NEW_BUSINESS_DEFAULTS.bookingFirstSlotTime).toBe('00:00');
+    for (const value of [undefined, null, '', '10:15', '24:00', 600]) expect(resolveFirstSlotTime(value)).toBe('00:00');
+    expect(resolveFirstSlotTime('10:30')).toBe('10:30');
+  });
+
   it('accepts only the supported values, and nothing else in the body', () => {
+    expect(updateBusinessSettingsSchema.parse({ bookingFirstSlotTime: '06:30' })).toEqual({ bookingFirstSlotTime: '06:30' });
     for (const minutes of BOOKING_INTERVAL_MINUTES) {
       expect(updateBusinessSettingsSchema.parse({ bookingTimeStepMinutes: minutes })).toEqual({ bookingTimeStepMinutes: minutes });
     }
@@ -97,6 +105,9 @@ describe('booking interval', () => {
       { bookingTimeStepMinutes: 0 },
       { bookingTimeStepMinutes: '60' },
       { bookingTimeStepMinutes: 60.5 },
+      { bookingFirstSlotTime: '10:15' },
+      { bookingFirstSlotTime: '24:00' },
+      { bookingFirstSlotTime: null },
       {},
       { bookingTimeStepMinutes: 60, tenantId: '507f1f77bcf86cd799439011' },
     ]) {

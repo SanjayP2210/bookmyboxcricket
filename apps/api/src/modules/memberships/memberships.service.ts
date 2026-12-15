@@ -1,4 +1,4 @@
-import { resolveBookingInterval, type ActiveBusiness, type BusinessAccess } from '@bookmyboxcricket/shared';
+import { resolveBookingInterval, resolveFirstSlotTime, type ActiveBusiness, type BusinessAccess } from '@bookmyboxcricket/shared';
 import { Types } from 'mongoose';
 import type { TenantContext } from '../auth/auth.types.js';
 import { Business } from '../businesses/businesses.model.js';
@@ -45,7 +45,7 @@ export async function resolveTenantContext(
   const [membership, business] = await Promise.all([
     Membership.findOne({ tenantId, userId, status: 'active' }).select('role').lean(),
     Business.findOne({ _id: tenantId, status: 'active' })
-      .select('name timezone currency bookingTimeStepMinutes')
+      .select('name timezone currency bookingTimeStepMinutes bookingFirstSlotTime')
       .lean(),
   ]);
   if (!membership || !business) return null;
@@ -56,8 +56,9 @@ export async function resolveTenantContext(
     role: membership.role,
     timezone: business.timezone,
     currency: business.currency,
-    // Businesses saved before the setting existed use the default.
+    // Businesses saved before these settings existed use the defaults.
     bookingTimeStepMinutes: resolveBookingInterval(business.bookingTimeStepMinutes),
+    bookingFirstSlotTime: resolveFirstSlotTime(business.bookingFirstSlotTime),
   };
   return { tenantId: business._id, business: activeBusiness };
 }

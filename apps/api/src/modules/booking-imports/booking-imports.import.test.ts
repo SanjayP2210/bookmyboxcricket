@@ -69,6 +69,7 @@ async function setup(name = 'Sixers Arena') {
       timezone: TZ,
       currency: 'INR',
       bookingTimeStepMinutes: 30,
+      bookingFirstSlotTime: '00:00',
     },
   };
   return { business, agent, user, boxA, boxB, tenant };

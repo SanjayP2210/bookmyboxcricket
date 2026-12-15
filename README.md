@@ -143,9 +143,9 @@ The web app and the API deploy as two services of one Vercel project, on one dom
 
 **Forgot password:** no email provider is configured yet. `/forgot-password` records the request in the activity feed and tells the user to ask their administrator, who issues a reset link. Adding email delivery needs a provider choice.
 
-## Booking interval
+## Booking slots
 
-Each business chooses one booking interval for all its grounds (30 minutes by default; 1 h, 1 h 30, 2 h, 2 h 30 or 3 h) under **Settings → Booking Configuration**. Owners and Admins can change it (`PATCH /business-settings`, `settings.manage`). Bookings start on the hour or half hour and last a whole number of intervals. New bookings, reschedules and imports follow it; existing bookings never change. See [docs/booking-interval.md](./docs/booking-interval.md).
+Each business chooses one booking interval for all its grounds (30 minutes by default; 1 h, 1 h 30, 2 h, 2 h 30 or 3 h) and when the day's first slot starts (00:00 by default) under **Settings → Booking Configuration**. Owners and Admins can change them (`PATCH /business-settings`, `settings.manage`). Slots are back to back, each one interval long, and a booking takes one slot or several in a row. New bookings and reschedules follow them; existing bookings never change. See [docs/booking-interval.md](./docs/booking-interval.md).
 
 ## Booking import
 

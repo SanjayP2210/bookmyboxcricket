@@ -1,13 +1,6 @@
+import type { BookingSlot } from '@bookmyboxcricket/shared';
 import { cn } from '@/lib/cn';
-import { formatDuration } from '../import/import-helpers';
-import {
-  extendsSelection,
-  groupIntoSections,
-  isSlotSelected,
-  type DaySection,
-  type DaySlot,
-  type SlotSelection,
-} from './availability';
+import { groupIntoSections, isSlotSelected, type DaySlot } from './availability';
 
 const LEGEND = [
   { label: 'Available', swatch: 'bg-emerald-50 ring-emerald-300' },
@@ -30,35 +23,31 @@ export function AvailabilityLegend() {
 }
 
 const slotBase = 'flex min-h-14 min-w-0 flex-col justify-center rounded-lg px-2.5 py-1.5 text-left';
-const timeText = 'text-xs font-semibold tabular-nums';
 
 interface AvailabilitySlotProps {
-  date: string;
   slot: DaySlot;
   selected: boolean;
-  /** Clicking it makes the current selection longer. */
-  extendsCurrent: boolean;
   onSelect: (slot: DaySlot) => void;
 }
 
-/**
- * One entry of the day: a button for a start that can be booked, or plain text for a booking (with its own times) and
- * for a start that cannot be used.
- */
-export function AvailabilitySlot({ date, slot, selected, extendsCurrent, onSelect }: AvailabilitySlotProps) {
-  const { booking } = slot;
-  if (slot.state === 'booked' && booking) {
-    const { local } = booking;
-    const range = `${local.startTime}–${local.endTime}`;
+/** One slot of the day: a button when it can be booked, plain text when booked or unavailable. */
+export function AvailabilitySlot({ slot, selected, onSelect }: AvailabilitySlotProps) {
+  const time = (
+    <span className="text-xs font-semibold tabular-nums">
+      {slot.startTime}–{slot.endTime}
+    </span>
+  );
+
+  if (slot.state === 'booked' && slot.booking) {
+    const { booking } = slot;
     return (
       <div
         className={cn(slotBase, 'bg-rose-50 text-rose-900 ring-1 ring-rose-200 ring-inset')}
-        title={`${booking.reference} · ${booking.customer.name} · ${range}`}
+        title={`${booking.reference} · ${booking.customer.name} · ${booking.local.startTime}–${booking.local.endTime}`}
       >
-        <span className={timeText}>{range}</span>
+        {time}
         <span className="truncate text-[11px] font-medium">{booking.customer.name}</span>
         <span className="truncate text-[11px] text-rose-700/80">Booked · {booking.reference}</span>
-        {local.date < date && <span className="truncate text-[11px] text-rose-700/80">Previous day</span>}
       </div>
     );
   }
@@ -67,24 +56,19 @@ export function AvailabilitySlot({ date, slot, selected, extendsCurrent, onSelec
     return (
       <div
         className={cn(slotBase, 'bg-slate-100 text-slate-600 ring-1 ring-slate-200 ring-inset')}
-        title={
-          booking
-            ? `Too short for a booking: ${booking.reference} starts at ${booking.local.startTime}`
-            : 'This time does not exist on this date'
-        }
+        title="This time does not exist on this date"
       >
-        <span className={timeText}>{slot.startTime}</span>
-        <span className="text-[11px]">{booking ? `Only ${formatDuration(slot.freeMinutes)} free` : 'Unavailable'}</span>
+        {time}
+        <span className="text-[11px]">Unavailable</span>
       </div>
     );
   }
 
-  const state = selected ? 'selected' : extendsCurrent ? 'available, extends the booking' : 'available';
   return (
     <button
       type="button"
       aria-pressed={selected}
-      aria-label={`${slot.startTime} to ${slot.endTime}, ${state}`}
+      aria-label={`${slot.startTime} to ${slot.endTime}, ${selected ? 'selected' : 'available'}`}
       onClick={() => onSelect(slot)}
       className={cn(
         slotBase,
@@ -94,31 +78,29 @@ export function AvailabilitySlot({ date, slot, selected, extendsCurrent, onSelec
           : 'bg-emerald-50 text-emerald-900 ring-1 ring-emerald-200 ring-inset hover:bg-emerald-100 hover:ring-emerald-400',
       )}
     >
-      <span className={timeText}>
-        {slot.startTime}–{slot.endTime}
-      </span>
+      {time}
       <span className={cn('text-[11px] font-medium', selected ? 'text-emerald-100' : 'text-emerald-700')}>
-        {selected ? 'Selected' : extendsCurrent ? `Extend to ${slot.endTime}` : 'Available'}
+        {selected ? 'Selected' : 'Available'}
       </span>
     </button>
   );
 }
 
-function availabilityText(section: DaySection): string {
-  if (section.fullyBooked) return 'Fully booked';
-  if (section.availableCount === 0) return 'No free start times';
-  return `${section.availableCount} free start ${section.availableCount === 1 ? 'time' : 'times'}`;
+function availabilityText(slots: readonly DaySlot[]): string {
+  const free = slots.filter((slot) => slot.state === 'available').length;
+  if (free > 0) return `${free} free`;
+  return slots.every((slot) => slot.state === 'booked') ? 'Fully booked' : 'None free';
 }
 
 interface AvailabilityGridProps {
-  date: string;
   slots: readonly DaySlot[];
-  selection: SlotSelection | null;
+  /** The times picked: one slot, or several in a row. */
+  selection: BookingSlot | null;
   onSelect: (slot: DaySlot) => void;
 }
 
-/** The day's slots and bookings by section, each section with its number of free starts. */
-export function AvailabilityGrid({ date, slots, selection, onSelect }: AvailabilityGridProps) {
+/** The day's slots by section, each section with its number of free slots. */
+export function AvailabilityGrid({ slots, selection, onSelect }: AvailabilityGridProps) {
   return (
     <div className="space-y-5">
       {groupIntoSections(slots).map((section) => (
@@ -130,16 +112,14 @@ export function AvailabilityGrid({ date, slots, selection, onSelect }: Availabil
                 {section.fromTime}–{section.toTime}
               </span>
             </h3>
-            <span className="text-xs text-slate-500">{availabilityText(section)}</span>
+            <span className="text-xs text-slate-500">{availabilityText(section.slots)}</span>
           </div>
           <div className="grid grid-cols-2 gap-1.5 min-[420px]:grid-cols-3 sm:grid-cols-4 xl:grid-cols-6">
             {section.slots.map((slot) => (
               <AvailabilitySlot
                 key={slot.startMinutes}
-                date={date}
                 slot={slot}
                 selected={isSlotSelected(slot, selection)}
-                extendsCurrent={extendsSelection(slot, selection, slots)}
                 onSelect={onSelect}
               />
             ))}

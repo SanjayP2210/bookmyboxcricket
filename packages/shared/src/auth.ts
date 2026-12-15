@@ -201,6 +201,8 @@ export interface ActiveBusiness extends BusinessAccess {
   currency: string;
   /** The business's booking interval: one value for all of its facilities. */
   bookingTimeStepMinutes: BookingIntervalMinutes;
+  /** When the day's first slot starts, HH:mm. */
+  bookingFirstSlotTime: string;
 }
 
 export interface AuthSession {

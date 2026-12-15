@@ -19,10 +19,12 @@ export interface BusinessRecord {
   currency: Currency;
   /**
    * The booking interval, one value for every facility of the business (30, 60, 90, 120, 150 or 180; default 30).
-   * Bookings start on any 30-minute mark in the business's timezone and last a whole number of intervals.
-   * Records saved before the setting existed read as the default; changing it never alters existing bookings.
+   * It is the length of every booking slot. Records saved before the setting existed read as the default; changing it
+   * never alters existing bookings.
    */
   bookingTimeStepMinutes: number;
+  /** When the day's first slot starts, HH:mm in the business's timezone; the others follow back to back. Default 00:00. */
+  bookingFirstSlotTime: string;
   createdBy: Types.ObjectId | null;
   updatedBy: Types.ObjectId | null;
   suspendedAt: Date | null;
@@ -47,6 +49,7 @@ const businessSchema = new Schema<BusinessRecord>(
       max: 1440,
       default: NEW_BUSINESS_DEFAULTS.bookingTimeStepMinutes,
     },
+    bookingFirstSlotTime: { type: String, required: true, maxlength: 5, default: NEW_BUSINESS_DEFAULTS.bookingFirstSlotTime },
     createdBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
     updatedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
     suspendedAt: { type: Date, default: null },

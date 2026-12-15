@@ -5,6 +5,7 @@ import {
   PAYMENT_METHODS,
   todayInTimeZone,
   type BookingDetailDto,
+  type BookingSlotRules,
   type PaymentDto,
 } from '@bookmyboxcricket/shared';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -388,9 +389,8 @@ export function RescheduleDialog({
   booking,
   open,
   onClose,
-  timeZone,
-  stepMinutes,
-}: DialogProps & { timeZone: string; stepMinutes: number }) {
+  rules,
+}: DialogProps & { rules: BookingSlotRules }) {
   const reschedule = useRescheduleBooking(booking.id);
   const facilities = useFacilities();
   const formId = useId();
@@ -402,6 +402,8 @@ export function RescheduleDialog({
     setError,
     watch,
     formState: { errors },
+    setValue,
+    clearErrors,
   } = useForm<RescheduleFormValues, unknown, z.output<typeof rescheduleFormSchema>>({
     resolver: zodResolver(rescheduleFormSchema),
   });
@@ -458,8 +460,12 @@ export function RescheduleDialog({
           register={register}
           errors={errors}
           values={{ date: watch('date') ?? '', startTime: watch('startTime') ?? '', endTime: watch('endTime') ?? '' }}
-          stepMinutes={stepMinutes}
-          timeZone={timeZone}
+          rules={rules}
+          onTimesChange={({ startTime, endTime }) => {
+            setValue('startTime', startTime, { shouldDirty: true });
+            setValue('endTime', endTime, { shouldDirty: true });
+            clearErrors(['startTime', 'endTime']);
+          }}
         />
       </form>
     </Dialog>
