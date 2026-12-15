@@ -117,7 +117,7 @@ describe('GET /booking-imports/templates/:format', () => {
     expect([...bytes.slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
     const lines = new TextDecoder().decode(bytes).trimEnd().split('\r\n');
     expect(lines[0]).toBe(BOOKING_IMPORT_COLUMNS.map((column) => `"${column.header}"`).join(','));
-    expect(lines[1]).toBe('"2026-12-13","Box No. 1","Vishal","9876543210","20:00","22:00","300","0","1000","Old booking"');
+    expect(lines[1]).toBe('"2026-12-13","Box No. 1","Vishal","9876543210","20:00","22:00","300","0","1000","Old booking",""');
     expect(lines).toHaveLength(4);
   });
 
@@ -236,7 +236,8 @@ describe('POST /booking-imports/preview', () => {
     const after = await snapshot();
     expect(after).toEqual(before);
     for (const name of ['customers', 'bookings', 'payments']) expect(after[name] ?? 0).toBe(0);
-    expect(Object.keys(after).some((name) => /import/i.test(name))).toBe(false);
+    // The import collections exist (their indexes are created at startup) but hold nothing.
+    for (const name of Object.keys(after).filter((key) => /import/i.test(key))) expect(after[name]).toBe(0);
   });
 
   it('rate-limits previews per user', async () => {

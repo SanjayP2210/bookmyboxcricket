@@ -61,6 +61,8 @@ A single `.env` at the repository root serves both apps. See `.env.example`.
 | `TRUST_PROXY` | api | no | `true` only behind exactly one trusted proxy that sets `X-Forwarded-For` (the client IP drives login rate limits). Defaults to `true` on Vercel, `false` elsewhere |
 | `BOOTSTRAP_ADMIN_NAME`, `BOOTSTRAP_ADMIN_EMAIL`, `BOOTSTRAP_ADMIN_PASSWORD` | api (CLI) | no | Only for a non-interactive `npm run bootstrap:super-admin`. Never put them in `.env` or the hosting environment |
 | `ALLOW_MISSING_DATABASE` | api | no | `true` lets production run without `MONGODB_URI` (UI preview only) |
+| `BOOKING_IMPORT_BATCH_SIZE` | api | no | Most spreadsheet rows one import request processes. Default `100` (1–500) |
+| `BOOKING_IMPORT_TIME_BUDGET_MS` | api | no | An import request stops starting new rows after this long. Default `8000` |
 | `CORS_ORIGINS` | api | no | Extra cross-origin callers, comma-separated, no trailing slash. Default: `http://localhost:5173` in dev, none in production |
 | `VITE_API_BASE_URL` | web | no | Default `/api/v1` (same origin). Leave unset on Vercel. Exposed to the browser: no secrets |
 
@@ -137,5 +139,9 @@ The web app and the API deploy as two services of one Vercel project, on one dom
 `GET /platform/users` takes `page`, `pageSize` (≤ 100), `search` (name or email), `role`, `status`, `sortBy` (`fullName`, `email`, `createdAt`, `lastLoginAt`) and `sortOrder`.
 
 **Forgot password:** no email provider is configured yet. `/forgot-password` records the request in the activity feed and tells the user to ask their administrator, who issues a reset link. Adding email delivery needs a provider choice.
+
+## Booking import
+
+Business owners and admins import past and upcoming bookings from Excel or CSV under **Import Bookings**. See [docs/booking-import.md](./docs/booking-import.md) for the spreadsheet format, the rules applied to each row, permissions and how processing works.
 
 See [`CLAUDE.md`](./CLAUDE.md) for architecture rules and conventions.

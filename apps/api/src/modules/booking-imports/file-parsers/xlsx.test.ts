@@ -68,9 +68,11 @@ describe('XLSX writer and reader', () => {
     expect(workbook.rows).toHaveLength(3);
     expect(workbook.rows[0]).toEqual({
       rowNumber: 2,
-      cells: ['2026-12-13', 'Box No. 1', 'Vishal', '9876543210', '20:00', '22:00', 300, 0, 1000, 'Old booking'],
+      cells: ['2026-12-13', 'Box No. 1', 'Vishal', '9876543210', '20:00', '22:00', 300, 0, 1000, 'Old booking', null],
     });
     expect(workbook.rows[1]?.cells[9]).toBeNull();
+    // The optional Price column, stored as a number.
+    expect(workbook.rows[2]?.cells[10]).toBe(1200);
   });
 
   it('writes an Instructions sheet that explains every column', () => {

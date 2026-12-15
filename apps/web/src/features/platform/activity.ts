@@ -33,6 +33,8 @@ const ACTION_TEXT: Record<AuditAction, string> = {
   'payment.recorded': 'recorded a payment in',
   'payment.refunded': 'recorded a refund in',
   'payment.voided': 'voided a payment in',
+  'booking_import.created': 'started a booking import in',
+  'booking_import.completed': 'finished a booking import in',
 };
 
 /** Self-actions read "Priya signed in"; actions on others read "Priya disabled user Zara". */
@@ -58,6 +60,8 @@ const BUSINESS_ACTIONS = new Set<AuditAction>([
   'payment.recorded',
   'payment.refunded',
   'payment.voided',
+  'booking_import.created',
+  'booking_import.completed',
 ]);
 
 const MEMBERSHIP_ACTIONS = new Set<AuditAction>(['membership.created', 'membership.updated']);

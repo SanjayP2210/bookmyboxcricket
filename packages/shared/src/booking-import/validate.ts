@@ -1,4 +1,5 @@
-import { sumPaise, type Paise } from '../money.js';
+import { MAX_AMOUNT_PAISE } from '../bookings.js';
+import { formatPaise, sumPaise, type Paise } from '../money.js';
 import {
   BOOKING_IMPORT_AMOUNT_FIELDS,
   BOOKING_IMPORT_COLUMN_BY_FIELD,
@@ -53,7 +54,18 @@ export type BookingImportIssueCode =
   | 'too_long'
   | 'duplicate_in_file'
   | 'overlap_in_file'
-  | 'template_example';
+  | 'template_example'
+  /** Advance + Cash + Online is more than the Price. */
+  | 'payments_exceed_price'
+  // Found when the API checks the row against the business's data (see `BookingImportCheckRow`).
+  | 'unknown_facility'
+  | 'inactive_facility'
+  | 'archived_customer'
+  | 'invalid_customer'
+  | 'invalid_slot'
+  | 'booking_conflict'
+  | 'conflict_in_file'
+  | 'customer_match';
 
 export interface BookingImportIssue {
   /** Null for problems with the row as a whole. */
@@ -81,9 +93,11 @@ export interface PreparedBookingValues {
   crossesMidnight: boolean;
   /** Each amount exactly as recorded in the file, in paise. Null when the cell was blank. */
   amounts: Record<BookingImportAmountField, Paise | null>;
-  /** Sum of the amounts recorded in the row. Says nothing about the booking's price or whether it is paid. */
+  /** Sum of the amounts recorded in the row: what is recorded as paid. */
   totalRecordedPaise: Paise;
   notes: string | null;
+  /** The Price column, in paise. Null when blank: the price is then the total recorded (see `resolveImportPrice`). */
+  pricePaise: Paise | null;
 }
 
 export type PreparedBookingRowStatus = 'valid' | 'warning' | 'invalid';
@@ -117,6 +131,15 @@ export interface BookingImportValidation {
 }
 
 const MAX_RELATED_ROWS_IN_MESSAGE = 5;
+
+/** An amount cell, refused above the largest amount a booking or payment may have. */
+function parseBoundedAmount(cell: BookingImportCell): ParseResult<Paise | null> {
+  const result = parseImportAmount(cell);
+  if (result.ok && result.value !== null && result.value > MAX_AMOUNT_PAISE) {
+    return { ok: false, message: `The amount is too large (at most ${formatPaise(MAX_AMOUNT_PAISE, { showDecimals: false })})` };
+  }
+  return result;
+}
 
 const exampleKey = (cells: readonly string[]) => cells.map((cell) => cell.trim().toLowerCase()).join('\u0000');
 const TEMPLATE_EXAMPLE_KEYS = new Set(BOOKING_IMPORT_TEMPLATE_EXAMPLE_ROWS.map(exampleKey));
@@ -164,9 +187,23 @@ function prepareRow(
   const startMinutes = take('startTime', 'invalid_time', parseImportTime);
   const endMinutes = take('endTime', 'invalid_time', parseImportTime);
   const amounts = Object.fromEntries(
-    BOOKING_IMPORT_AMOUNT_FIELDS.map((field) => [field, take(field, 'invalid_amount', parseImportAmount)]),
+    BOOKING_IMPORT_AMOUNT_FIELDS.map((field) => [field, take(field, 'invalid_amount', parseBoundedAmount)]),
   ) as Record<BookingImportAmountField, Paise | null>;
   const notes = take('notes', 'too_long', (cell) => parseImportText(cell, limits.notes, { singleLine: false }));
+  const pricePaise = take('price', 'invalid_amount', parseBoundedAmount);
+  const totalRecordedPaise = sumPaise(BOOKING_IMPORT_AMOUNT_FIELDS.map((field) => amounts[field] ?? 0));
+
+  const amountsReadable = BOOKING_IMPORT_AMOUNT_FIELDS.every((field) => isBlankCell(readCell(row, mapping, field)) || amounts[field] !== null);
+  if (pricePaise !== null && amountsReadable && totalRecordedPaise > pricePaise) {
+    issues.push({
+      field: 'price',
+      code: 'payments_exceed_price',
+      severity: 'error',
+      message: `Advance + Cash + Online (${formatPaise(totalRecordedPaise)}) is more than the price (${formatPaise(pricePaise)})`,
+    });
+  } else if (pricePaise === null && totalRecordedPaise > MAX_AMOUNT_PAISE) {
+    issues.push({ field: 'price', code: 'invalid_amount', severity: 'error', message: 'The price is too large' });
+  }
 
   let durationMinutes: number | null = null;
   let crossesMidnight = false;
@@ -203,8 +240,9 @@ function prepareRow(
       durationMinutes,
       crossesMidnight,
       amounts,
-      totalRecordedPaise: sumPaise(BOOKING_IMPORT_AMOUNT_FIELDS.map((field) => amounts[field] ?? 0)),
+      totalRecordedPaise,
       notes,
+      pricePaise,
     },
     issues,
   };

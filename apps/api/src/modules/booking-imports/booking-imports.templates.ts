@@ -11,7 +11,7 @@ import { buildXlsx, type XlsxCell, type XlsxColumn } from './file-parsers/xlsx-w
 
 /** Columns Excel must keep as typed text: dates, times and phone numbers would otherwise be reformatted. */
 const TEXT_FIELDS = new Set<BookingImportField>(['bookingDate', 'mobileNumber', 'startTime', 'endTime']);
-const NUMBER_FIELDS = new Set<BookingImportField>(['advance', 'cash', 'online']);
+const NUMBER_FIELDS = new Set<BookingImportField>(['advance', 'cash', 'online', 'price']);
 const COLUMN_WIDTHS: Record<BookingImportField, number> = {
   bookingDate: 14,
   groundName: 18,
@@ -23,12 +23,14 @@ const COLUMN_WIDTHS: Record<BookingImportField, number> = {
   cash: 11,
   online: 11,
   notes: 32,
+  price: 11,
 };
 
 const EXAMPLE_ROWS_NOTE = `The ${BOOKING_IMPORT_TEMPLATE_EXAMPLE_ROWS.length} rows in the ${BOOKING_IMPORT_TEMPLATE_SHEET_NAME} sheet are examples. Delete them before adding your bookings.`;
 const AMOUNTS_NOTE =
-  'Amounts are kept exactly as entered. Nothing is recorded as a booking or a payment until importing is enabled ' +
-  'in the app and you confirm how each amount column should be recorded.';
+  'Each Advance, Cash and Online amount is recorded as a payment of the booking. Past bookings are dated on the ' +
+  'booking date and marked completed once they have ended; future bookings stay confirmed and their payments are ' +
+  'dated on the import date.';
 
 const text = (value: string, style?: XlsxCell['style']): XlsxCell => (style ? { value, style } : { value });
 

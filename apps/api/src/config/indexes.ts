@@ -1,5 +1,6 @@
 import { AuditLog } from '../modules/audit-logs/audit-logs.model.js';
 import { Booking } from '../modules/bookings/bookings.model.js';
+import { BookingImportBatch, BookingImportRow } from '../modules/booking-imports/booking-imports.model.js';
 import { Counter } from '../modules/bookings/counters.model.js';
 import { Payment } from '../modules/bookings/payments.model.js';
 import { Business } from '../modules/businesses/businesses.model.js';
@@ -11,7 +12,22 @@ import { RateLimit } from '../modules/rate-limits/rate-limits.model.js';
 import { Session } from '../modules/sessions/sessions.model.js';
 import { User } from '../modules/users/users.model.js';
 
-const MODELS = [User, Session, PasswordToken, AuditLog, RateLimit, Business, Membership, Facility, Customer, Booking, Payment, Counter];
+const MODELS = [
+  User,
+  Session,
+  PasswordToken,
+  AuditLog,
+  RateLimit,
+  Business,
+  Membership,
+  Facility,
+  Customer,
+  Booking,
+  Payment,
+  Counter,
+  BookingImportBatch,
+  BookingImportRow,
+];
 
 /**
  * Creates every declared index (unique email, TTL expiry, ...). Production disables Mongoose's autoIndex, so run

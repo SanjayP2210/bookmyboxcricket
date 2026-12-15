@@ -7,9 +7,10 @@ import {
   type UpdateCustomerInput,
   type UpdateCustomerStatusInput,
 } from '@bookmyboxcricket/shared';
-import { Types, type PopulateOptions, type QueryFilter } from 'mongoose';
+import { Types, type ClientSession, type HydratedDocument, type PopulateOptions, type QueryFilter } from 'mongoose';
 import { AppError } from '../../utils/app-error.js';
 import type { RequestContext } from '../../utils/request-context.js';
+import { runInTransaction } from '../../utils/transaction.js';
 import { recordAudit } from '../audit-logs/audit-logs.service.js';
 import type { TenantContext } from '../auth/auth.types.js';
 import { toUserRef, USER_REF_FIELDS, type PopulatedUserRef } from '../users/users.mapper.js';
@@ -50,7 +51,8 @@ function toCustomerDto(customer: CustomerLean): CustomerDto {
   };
 }
 
-const nameKeyOf = (name: string): string => name.toLowerCase();
+/** The lower-cased name customers are searched and sorted by. */
+export const nameKeyOf = (name: string): string => name.toLowerCase();
 
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -182,6 +184,7 @@ function auditCustomer(
   customerId: Types.ObjectId,
   details: Record<string, unknown>,
   context: RequestContext,
+  session?: ClientSession,
 ) {
   return recordAudit({
     action,
@@ -191,6 +194,7 @@ function auditCustomer(
     target: { type: 'customer', id: customerId },
     details,
     context,
+    ...(session ? { session } : {}),
   });
 }
 
@@ -201,22 +205,43 @@ export async function createCustomer(
   context: RequestContext,
 ): Promise<CustomerDto> {
   await assertMobileAvailable(tenant.tenantId, input.mobile);
-  const actor = new Types.ObjectId(actorId);
   const customer = await withMobileConflictCheck(tenant.tenantId, input.mobile, () =>
-    Customer.create({
-      tenantId: tenant.tenantId,
-      name: input.name,
-      nameKey: nameKeyOf(input.name),
-      mobile: input.mobile,
-      email: input.email,
-      notes: input.notes,
-      status: 'active',
-      createdBy: actor,
-      updatedBy: actor,
-    }),
+    runInTransaction((session) => createCustomerInSession(tenant, actorId, input, context, session)),
   );
-  await auditCustomer(tenant, actorId, 'customer.created', customer._id, {}, context);
   return getCustomer(tenant, customer.id);
+}
+
+/**
+ * Adds a customer and its audit entry inside the caller's transaction. The unique index refuses a mobile number
+ * another customer of the business holds (archived or not) with a duplicate-key error, which aborts the transaction.
+ */
+export async function createCustomerInSession(
+  tenant: TenantContext,
+  actorId: string,
+  input: CreateCustomerInput,
+  context: RequestContext,
+  session: ClientSession,
+): Promise<HydratedDocument<CustomerRecord>> {
+  const actor = new Types.ObjectId(actorId);
+  const [customer] = await Customer.create(
+    [
+      {
+        tenantId: tenant.tenantId,
+        name: input.name,
+        nameKey: nameKeyOf(input.name),
+        mobile: input.mobile,
+        email: input.email,
+        notes: input.notes,
+        status: 'active',
+        createdBy: actor,
+        updatedBy: actor,
+      },
+    ],
+    { session },
+  );
+  if (!customer) throw new Error('The customer was not created');
+  await auditCustomer(tenant, actorId, 'customer.created', customer._id, {}, context, session);
+  return customer;
 }
 
 export async function updateCustomer(

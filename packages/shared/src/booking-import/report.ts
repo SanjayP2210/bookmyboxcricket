@@ -26,7 +26,7 @@ export function toCsv(rows: readonly (readonly string[])[]): string {
  */
 export function buildBookingImportErrorReport(
   sheet: Pick<BookingImportSheet, 'headers' | 'rows'>,
-  validation: BookingImportValidation,
+  validation: { rows: ReadonlyArray<Pick<BookingImportValidation['rows'][number], 'rowNumber' | 'issues'>> },
 ): string {
   const cellsByRow = new Map(sheet.rows.map((row) => [row.rowNumber, row.cells]));
   const lines: string[][] = [['Row', 'Severity', 'Column', 'Problem', ...sheet.headers]];
@@ -43,6 +43,25 @@ export function buildBookingImportErrorReport(
         ...original,
       ]);
     }
+  }
+  return toCsv(lines);
+}
+
+export interface FailedImportRow {
+  rowNumber: number;
+  errors: readonly string[];
+  /** The row's original cells as text, in file column order. */
+  cells: readonly string[];
+}
+
+/**
+ * The rows of an import that were not imported: the row number, why, then the original cells under the file's own
+ * headers, so the file can be fixed and imported again. Formula-safe like every CSV here.
+ */
+export function buildFailedRowsCsv(headers: readonly string[], rows: readonly FailedImportRow[]): string {
+  const lines: string[][] = [['Row', 'Errors', ...headers]];
+  for (const row of rows) {
+    lines.push([String(row.rowNumber), row.errors.join('; '), ...headers.map((_header, column) => row.cells[column] ?? '')]);
   }
   return toCsv(lines);
 }
