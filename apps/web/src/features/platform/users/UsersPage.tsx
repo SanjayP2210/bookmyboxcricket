@@ -20,7 +20,7 @@ import { SearchInput } from '@/components/ui/SearchInput';
 import { useSession } from '@/features/auth/use-session';
 import { formatDate, formatDateTime, NO_VALUE } from '@/lib/format';
 import { useUsers } from '../use-platform';
-import { PLATFORM_ACCOUNT_BUSINESS_LABEL, UserStatusBadge } from './UserStatusBadge';
+import { UserStatusBadge } from './UserStatusBadge';
 import { UserStatusDialog } from './UserStatusDialog';
 import { parseUsersQuery, toUsersSearchParams } from './users-query';
 
@@ -78,12 +78,12 @@ export function UsersPage() {
     {
       key: 'role',
       header: 'Role',
-      render: (user) => (user.platformRole ? PLATFORM_ROLE_LABELS[user.platformRole] : NO_VALUE),
-    },
-    {
-      key: 'business',
-      header: 'Business',
-      render: () => <span className="text-slate-500">{PLATFORM_ACCOUNT_BUSINESS_LABEL}</span>,
+      render: (user) =>
+        user.platformRole ? (
+          PLATFORM_ROLE_LABELS[user.platformRole]
+        ) : (
+          <span className="text-slate-500">Business user</span>
+        ),
     },
     { key: 'status', header: 'Status', render: (user) => <UserStatusBadge user={user} /> },
     {
@@ -116,9 +116,8 @@ export function UsersPage() {
           </Link>
           {canManage && user.id !== session?.user.id && (
             <Button
-              variant="ghost"
+              variant={user.status === 'active' ? 'dangerGhost' : 'ghost'}
               size="sm"
-              className={user.status === 'active' ? 'text-red-600 hover:bg-red-50 hover:text-red-700' : ''}
               onClick={() => setStatusTarget(user)}
               aria-label={`${user.status === 'active' ? 'Disable' : 'Reactivate'} ${user.fullName}`}
             >
@@ -137,7 +136,7 @@ export function UsersPage() {
     <>
       <PageHeader
         title="User Management"
-        description="Platform accounts: who can sign in to BookMyBoxCricket administration."
+        description="Everyone who can sign in. Business users get access through a business's members."
         actions={
           canManage ? (
             <Link to="/platform/users/new" className={linkButtonClasses}>

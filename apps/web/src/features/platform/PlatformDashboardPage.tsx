@@ -7,7 +7,7 @@ import { PageHeader } from '@/components/ui/PageHeader';
 import { PageLoader } from '@/components/ui/Spinner';
 import { StatCard } from '@/components/ui/StatCard';
 import { getErrorMessage } from '@/lib/api-client';
-import { formatDateTime, formatRelativeTime, NO_VALUE } from '@/lib/format';
+import { formatDateTime, formatRelativeTime } from '@/lib/format';
 import { describeActivity } from './activity';
 import { usePlatformDashboard } from './use-platform';
 import { UserStatusBadge } from './users/UserStatusBadge';
@@ -33,9 +33,8 @@ export function PlatformDashboardPage() {
           <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
             <StatCard
               label="Registered businesses"
-              value={dashboard.data.totalBusinesses === null ? NO_VALUE : count(dashboard.data.totalBusinesses)}
+              value={count(dashboard.data.totalBusinesses)}
               icon={Building2}
-              hint={dashboard.data.totalBusinesses === null ? 'Businesses module not available yet' : undefined}
             />
             <StatCard label="Total users" value={count(dashboard.data.totalUsers)} icon={Users} />
             <StatCard label="Active users" value={count(dashboard.data.activeUsers)} icon={UserCheck} />

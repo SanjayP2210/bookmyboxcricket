@@ -6,6 +6,7 @@ import { PreviewNotice } from '@/components/layout/PreviewNotice';
 import type { RouteHandle } from '@/components/layout/route-title';
 import { AuthLayout } from '@/features/auth/AuthLayout';
 import { RequireAuth } from '@/features/auth/RequireAuth';
+import { RequireBusiness } from '@/features/auth/RequireBusiness';
 import { NotFoundPage } from '@/features/errors/NotFoundPage';
 import { RouteErrorPage } from '@/features/errors/RouteErrorPage';
 import { PlatformLayout } from '@/features/platform/PlatformLayout';
@@ -34,7 +35,13 @@ const UserDetailPage = lazy(() =>
 );
 const ProfilePage = lazy(() => import('@/features/platform/ProfilePage').then((m) => ({ default: m.ProfilePage })));
 const BusinessesPage = lazy(() =>
-  import('@/features/platform/PlaceholderPages').then((m) => ({ default: m.BusinessesPage })),
+  import('@/features/platform/businesses/BusinessesPage').then((m) => ({ default: m.BusinessesPage })),
+);
+const BusinessCreatePage = lazy(() =>
+  import('@/features/platform/businesses/BusinessCreatePage').then((m) => ({ default: m.BusinessCreatePage })),
+);
+const BusinessDetailPage = lazy(() =>
+  import('@/features/platform/businesses/BusinessDetailPage').then((m) => ({ default: m.BusinessDetailPage })),
 );
 const RolesPage = lazy(() => import('@/features/platform/PlaceholderPages').then((m) => ({ default: m.RolesPage })));
 const AuditLogsPage = lazy(() =>
@@ -45,9 +52,21 @@ const DashboardPage = lazy(() =>
   import('@/features/dashboard/DashboardPage').then((m) => ({ default: m.DashboardPage })),
 );
 const BookingsPage = lazy(() => import('@/features/bookings/BookingsPage').then((m) => ({ default: m.BookingsPage })));
+const BookingCreatePage = lazy(() =>
+  import('@/features/bookings/BookingCreatePage').then((m) => ({ default: m.BookingCreatePage })),
+);
+const BookingDetailPage = lazy(() =>
+  import('@/features/bookings/BookingDetailPage').then((m) => ({ default: m.BookingDetailPage })),
+);
+const BookingImportPage = lazy(() =>
+  import('@/features/bookings/import/BookingImportPage').then((m) => ({ default: m.BookingImportPage })),
+);
 const SchedulePage = lazy(() => import('@/features/schedule/SchedulePage').then((m) => ({ default: m.SchedulePage })));
 const CustomersPage = lazy(() =>
   import('@/features/customers/CustomersPage').then((m) => ({ default: m.CustomersPage })),
+);
+const CustomerDetailPage = lazy(() =>
+  import('@/features/customers/CustomerDetailPage').then((m) => ({ default: m.CustomerDetailPage })),
 );
 const FacilitiesPage = lazy(() =>
   import('@/features/facilities/FacilitiesPage').then((m) => ({ default: m.FacilitiesPage })),
@@ -82,26 +101,50 @@ export const router = createBrowserRouter([
       { path: 'users/new', element: <UserCreatePage />, handle: title('Create user') },
       { path: 'users/:id', element: <UserDetailPage />, handle: title('User') },
       { path: 'businesses', element: <BusinessesPage />, handle: title('Businesses') },
+      { path: 'businesses/new', element: <BusinessCreatePage />, handle: title('Create business') },
+      { path: 'businesses/:id', element: <BusinessDetailPage />, handle: title('Business') },
       { path: 'roles', element: <RolesPage />, handle: title('Roles & Permissions') },
       { path: 'audit-logs', element: <AuditLogsPage />, handle: title('Audit Logs') },
       { path: 'profile', element: <ProfilePage />, handle: title('Profile') },
       { path: '*', element: <NotFoundPage />, handle: title('Page not found') },
     ],
   },
-  // Business admin app (preview: no business data yet).
+  // Business admin app: needs an active business, chosen on the server. The API checks every request.
   {
     path: '/',
     element: (
       <RequireAuth>
-        <AppLayout navigation={BUSINESS_NAVIGATION} notice={<PreviewNotice />} />
+        <RequireBusiness>
+          <AppLayout navigation={BUSINESS_NAVIGATION} notice={<PreviewNotice />} showBusinessName />
+        </RequireBusiness>
       </RequireAuth>
     ),
     errorElement: <RouteErrorPage />,
     children: [
       { index: true, element: <DashboardPage />, handle: title('Dashboard') },
       { path: 'bookings', element: <BookingsPage />, handle: title('Bookings') },
+      {
+        path: 'bookings/new',
+        element: (
+          <RequireAuth permission="bookings.create" redirectTo="/bookings">
+            <BookingCreatePage />
+          </RequireAuth>
+        ),
+        handle: title('New booking'),
+      },
+      {
+        path: 'bookings/import',
+        element: (
+          <RequireAuth permission="bookings.import" redirectTo="/bookings">
+            <BookingImportPage />
+          </RequireAuth>
+        ),
+        handle: title('Import Bookings'),
+      },
+      { path: 'bookings/:id', element: <BookingDetailPage />, handle: title('Booking') },
       { path: 'schedule', element: <SchedulePage />, handle: title('Daily Schedule') },
       { path: 'customers', element: <CustomersPage />, handle: title('Customers') },
+      { path: 'customers/:id', element: <CustomerDetailPage />, handle: title('Customer') },
       { path: 'facilities', element: <FacilitiesPage />, handle: title('Facilities') },
       { path: 'payments', element: <PaymentsPage />, handle: title('Payments') },
       { path: 'reports', element: <ReportsPage />, handle: title('Reports') },

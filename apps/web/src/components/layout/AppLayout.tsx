@@ -4,8 +4,9 @@ import { PageLoader } from '@/components/ui/Spinner';
 import { useBodyScrollLock } from '@/lib/hooks/use-body-scroll-lock';
 import { DESKTOP_MEDIA_QUERY, useMediaQuery } from '@/lib/hooks/use-media-query';
 import { SignOutButton } from '@/features/auth/SignOutButton';
+import { useSession } from '@/features/auth/use-session';
 import { Header } from './Header';
-import type { Navigation } from './navigation';
+import { filterNavigation, type Navigation } from './navigation';
 import { Sidebar } from './Sidebar';
 
 interface AppLayoutProps {
@@ -14,9 +15,17 @@ interface AppLayoutProps {
   notice?: ReactNode;
   /** The signed-in user's profile page in this area, if it has one. */
   profilePath?: string;
+  /** Business app: label the sidebar with the active business's name. */
+  showBusinessName?: boolean;
 }
 
-export function AppLayout({ navigation, notice, profilePath }: AppLayoutProps) {
+export function AppLayout({ navigation, notice, profilePath, showBusinessName = false }: AppLayoutProps) {
+  const { data: session } = useSession();
+  const businessName = showBusinessName ? session?.activeBusiness?.name : undefined;
+  const visibleNavigation = {
+    ...filterNavigation(navigation, session?.user.permissions ?? []),
+    ...(businessName ? { areaLabel: businessName } : {}),
+  };
   const isDesktop = useMediaQuery(DESKTOP_MEDIA_QUERY);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
@@ -35,7 +44,7 @@ export function AppLayout({ navigation, notice, profilePath }: AppLayoutProps) {
   return (
     <div className="min-h-dvh">
       <Sidebar
-        navigation={navigation}
+        navigation={visibleNavigation}
         footer={<SignOutButton variant="sidebar" />}
         variant={isDesktop ? 'static' : 'drawer'}
         open={isModalOpen}

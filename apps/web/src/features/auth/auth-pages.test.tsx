@@ -15,6 +15,8 @@ const session: AuthSession = {
     permissions: ['platform.dashboard.read', 'platform.users.read', 'platform.users.manage'],
     lastLoginAt: null,
   },
+  activeBusiness: null,
+  businesses: [],
 };
 
 const unauthorized = () =>

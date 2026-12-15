@@ -17,6 +17,7 @@ export async function createSession(
   userId: Types.ObjectId,
   persistent: boolean,
   context: RequestContext,
+  activeTenantId: Types.ObjectId | string | null = null,
 ): Promise<CreatedSession> {
   const token = generateToken();
   const ttl = persistent ? AUTH_CONFIG.persistentSessionTtlMs : AUTH_CONFIG.sessionTtlMs;
@@ -25,6 +26,7 @@ export async function createSession(
     tokenHash: hashToken(token),
     csrfToken: generateToken(),
     persistent,
+    activeTenantId,
     expiresAt: new Date(Date.now() + ttl),
     ip: context.ip,
     userAgent: context.userAgent,
@@ -41,6 +43,14 @@ export async function createSession(
 /** The unexpired session for a cookie token, or null. */
 export function findActiveSession(token: string) {
   return Session.findOne({ tokenHash: hashToken(token), expiresAt: { $gt: new Date() } });
+}
+
+/** Points a session at another business. Callers must first check the user's access to it. */
+export async function setSessionActiveTenant(
+  sessionId: Types.ObjectId | string,
+  tenantId: Types.ObjectId | string,
+): Promise<void> {
+  await Session.updateOne({ _id: sessionId }, { $set: { activeTenantId: tenantId } });
 }
 
 export async function revokeSession(sessionId: Types.ObjectId | string): Promise<void> {

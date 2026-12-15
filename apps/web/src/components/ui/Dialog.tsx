@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { useBodyScrollLock } from '@/lib/hooks/use-body-scroll-lock';
 
 interface DialogProps {
@@ -25,7 +26,9 @@ export function Dialog({ open, onClose, title, description, children, footer }: 
     if (!open && dialog.open) dialog.close();
   }, [open]);
 
-  return (
+  // Rendered at the end of <body>, so a dialog's form is never nested in a form of the page that opens it (e.g. adding
+  // a customer from the booking form). React still bubbles events through the component tree, so submits stop here.
+  return createPortal(
     <dialog
       ref={ref}
       aria-labelledby={titleId}
@@ -34,6 +37,7 @@ export function Dialog({ open, onClose, title, description, children, footer }: 
         event.preventDefault();
         onClose();
       }}
+      onSubmit={(event) => event.stopPropagation()}
       className="m-auto w-[calc(100%-2rem)] max-w-md rounded-xl bg-white p-0 shadow-xl backdrop:bg-slate-950/60"
     >
       {open && (
@@ -50,6 +54,7 @@ export function Dialog({ open, onClose, title, description, children, footer }: 
           <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">{footer}</div>
         </div>
       )}
-    </dialog>
+    </dialog>,
+    document.body,
   );
 }

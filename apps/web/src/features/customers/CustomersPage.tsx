@@ -1,49 +1,206 @@
+import {
+  CUSTOMER_STATUS_FILTERS,
+  formatMobileNumber,
+  hasPermission,
+  type CustomerDto,
+  type CustomerSortField,
+  type CustomerStatusFilter,
+  type ListCustomersQuery,
+} from '@bookmyboxcricket/shared';
 import { Plus, Users } from 'lucide-react';
-import { DataTable, type DataTableColumn } from '@/components/ui/DataTable';
+import { useEffect, useRef, useState } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router';
+import { Button } from '@/components/ui/Button';
+import { DataTable, type DataTableColumn, type DataTableSort } from '@/components/ui/DataTable';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { Select } from '@/components/ui/Input';
 import { PageHeader } from '@/components/ui/PageHeader';
+import { Pagination } from '@/components/ui/Pagination';
 import { SearchInput } from '@/components/ui/SearchInput';
-import { UnavailableAction } from '@/components/ui/UnavailableAction';
+import { useSession } from '@/features/auth/use-session';
+import { formatDate, NO_VALUE } from '@/lib/format';
+import { CustomerFormDialog } from './CustomerFormDialog';
+import { CustomerStatusBadge } from './CustomerStatusBadge';
+import { parseCustomersQuery, toCustomersSearchParams } from './customers-query';
+import { useCustomers } from './use-customers';
 
-/** Placeholder row shape until the customers API and shared customer types exist. */
-interface CustomerRow {
-  id: string;
-}
+const SEARCH_DEBOUNCE_MS = 300;
 
-const COLUMNS: DataTableColumn<CustomerRow>[] = [
-  { key: 'name', header: 'Customer', render: (row) => row.id },
-  { key: 'phone', header: 'Phone', render: () => null },
-  { key: 'pricing', header: 'Pricing', render: () => null },
-  { key: 'bookings', header: 'Bookings', align: 'right', render: () => null },
-  { key: 'spent', header: 'Total spent', align: 'right', render: () => null },
-  { key: 'lastBooking', header: 'Last booking', render: () => null },
-];
+const STATUS_FILTER_LABELS: Record<CustomerStatusFilter, string> = {
+  active: 'Active customers',
+  archived: 'Archived customers',
+  all: 'All customers',
+};
 
 export function CustomersPage() {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const query = parseCustomersQuery(searchParams);
+  const customers = useCustomers(query);
+  const navigate = useNavigate();
+  const { data: session } = useSession();
+  const canCreate = session ? hasPermission(session.user.permissions, 'customers.create') : false;
+  const [searchText, setSearchText] = useState(query.search ?? '');
+  const [adding, setAdding] = useState(false);
+
+  // Changes build on the most recently requested query, so quick successive changes never overwrite each other.
+  const latestQuery = useRef(query);
+  const urlKey = searchParams.toString();
+  useEffect(() => {
+    const fromUrl = parseCustomersQuery(new URLSearchParams(urlKey));
+    // The URL changed without us (back/forward, a link): show its search text.
+    if ((fromUrl.search ?? '') !== (latestQuery.current.search ?? '')) setSearchText(fromUrl.search ?? '');
+    latestQuery.current = fromUrl;
+  }, [urlKey]);
+
+  const updateQuery = (changes: Partial<ListCustomersQuery>, resetPage = true) => {
+    const next: ListCustomersQuery = { ...latestQuery.current, ...changes, ...(resetPage ? { page: 1 } : {}) };
+    latestQuery.current = next;
+    setSearchParams(toCustomersSearchParams(next), { replace: true });
+  };
+
+  useEffect(() => {
+    const trimmed = searchText.trim();
+    if (trimmed === (latestQuery.current.search ?? '')) return;
+    const timer = window.setTimeout(() => updateQuery({ search: trimmed || undefined }), SEARCH_DEBOUNCE_MS);
+    return () => window.clearTimeout(timer);
+  }, [searchText]);
+
+  const columns: DataTableColumn<CustomerDto>[] = [
+    {
+      key: 'name',
+      header: 'Customer',
+      sortable: true,
+      render: (customer) => (
+        <Link to={`/customers/${customer.id}`} className="font-medium text-slate-900 hover:text-emerald-700">
+          {customer.name}
+        </Link>
+      ),
+    },
+    {
+      key: 'mobile',
+      header: 'Mobile',
+      render: (customer) => (customer.mobile ? formatMobileNumber(customer.mobile) : NO_VALUE),
+    },
+    { key: 'email', header: 'Email', render: (customer) => customer.email ?? NO_VALUE },
+    { key: 'status', header: 'Status', render: (customer) => <CustomerStatusBadge status={customer.status} /> },
+    {
+      key: 'createdAt',
+      header: 'Added',
+      sortable: true,
+      defaultDirection: 'desc',
+      render: (customer) => formatDate(customer.createdAt),
+    },
+    {
+      key: 'actions',
+      header: 'Actions',
+      align: 'right',
+      pinned: true,
+      render: (customer) => (
+        <Link
+          to={`/customers/${customer.id}`}
+          className="inline-flex h-8 items-center rounded-lg px-3 text-xs font-medium text-emerald-700 hover:bg-emerald-50 focus-visible:outline-2 focus-visible:outline-emerald-600"
+          aria-label={`View ${customer.name}`}
+        >
+          View
+        </Link>
+      ),
+    },
+  ];
+
+  const sort: DataTableSort = { key: query.sortBy, direction: query.sortOrder };
+  const searching = Boolean(query.search);
+  const emptyTitle = searching
+    ? 'No customers match your search'
+    : query.status === 'archived'
+      ? 'No archived customers'
+      : 'No customers yet';
+  const emptyDescription = searching
+    ? query.status === 'all'
+      ? 'Try a different name or number.'
+      : 'Try a different name or number, or include all customers.'
+    : query.status === 'archived'
+      ? 'Customers you archive are kept here with their history.'
+      : canCreate
+        ? 'Add your first customer, or add them while creating a booking.'
+        : 'Customers your team adds will be listed here.';
+
   return (
     <>
       <PageHeader
         title="Customers"
-        description="Your customers, their booking history and customer-specific pricing."
+        description="The people who book your grounds. Archived customers keep their details and history."
         actions={
-          <UnavailableAction label="Add customer" icon={Plus} reason="Customer management is coming soon" />
+          canCreate ? (
+            <Button onClick={() => setAdding(true)}>
+              <Plus className="size-4" aria-hidden="true" />
+              Add customer
+            </Button>
+          ) : undefined
         }
       />
-      <div className="mb-4">
-        <SearchInput label="Search customers" placeholder="Search by name or phone" />
+
+      <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center">
+        <SearchInput
+          label="Search customers"
+          placeholder="Search by name or mobile"
+          value={searchText}
+          onChange={(event) => setSearchText(event.target.value)}
+        />
+        <Select
+          aria-label="Filter by status"
+          className="sm:w-52"
+          value={query.status}
+          onChange={(event) => {
+            const status = CUSTOMER_STATUS_FILTERS.find((value) => value === event.target.value);
+            if (status) updateQuery({ status });
+          }}
+        >
+          {CUSTOMER_STATUS_FILTERS.map((status) => (
+            <option key={status} value={status}>
+              {STATUS_FILTER_LABELS[status]}
+            </option>
+          ))}
+        </Select>
       </div>
+
       <DataTable
         label="Customers"
-        columns={COLUMNS}
-        rows={[]}
-        getRowId={(row) => row.id}
+        columns={columns}
+        rows={customers.data?.items ?? []}
+        getRowId={(customer) => customer.id}
+        isLoading={customers.isPending}
+        error={customers.error}
+        onRetry={() => void customers.refetch()}
+        sort={sort}
+        onSortChange={(next) => updateQuery({ sortBy: next.key as CustomerSortField, sortOrder: next.direction })}
         emptyState={
           <EmptyState
             icon={Users}
-            title="No customers yet"
-            description="Customers are added when you create bookings or add them manually."
+            title={emptyTitle}
+            description={emptyDescription}
+            action={
+              searching && query.status !== 'all' ? (
+                <Button variant="secondary" size="sm" onClick={() => updateQuery({ status: 'all' })}>
+                  Search all customers
+                </Button>
+              ) : undefined
+            }
           />
         }
+      />
+      {customers.data && (
+        <Pagination
+          meta={customers.data.meta}
+          disabled={customers.isFetching}
+          onPageChange={(page) => updateQuery({ page }, false)}
+        />
+      )}
+
+      <CustomerFormDialog
+        open={adding}
+        customer={null}
+        onClose={() => setAdding(false)}
+        onSaved={(customer) => void navigate(`/customers/${customer.id}`)}
       />
     </>
   );

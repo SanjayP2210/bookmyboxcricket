@@ -1,5 +1,9 @@
 import { Router } from 'express';
 import { authRouter } from '../modules/auth/auth.routes.js';
+import { bookingImportsRouter } from '../modules/booking-imports/booking-imports.routes.js';
+import { bookingsRouter } from '../modules/bookings/bookings.routes.js';
+import { customersRouter } from '../modules/customers/customers.routes.js';
+import { facilitiesRouter } from '../modules/facilities/facilities.routes.js';
 import { healthRouter } from '../modules/health/health.routes.js';
 import { platformRouter } from '../modules/platform/platform.routes.js';
 
@@ -9,3 +13,8 @@ export const apiV1Router: Router = Router();
 apiV1Router.use('/health', healthRouter);
 apiV1Router.use('/auth', authRouter);
 apiV1Router.use('/platform', platformRouter);
+apiV1Router.use('/booking-imports', bookingImportsRouter);
+// Business modules: scoped to the session's active business.
+apiV1Router.use('/facilities', facilitiesRouter);
+apiV1Router.use('/customers', customersRouter);
+apiV1Router.use('/bookings', bookingsRouter);

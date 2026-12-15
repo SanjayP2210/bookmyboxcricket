@@ -2,6 +2,7 @@ import {
   API_V1_PREFIX,
   CSRF_HEADER,
   type ApiErrorDetail,
+  type ApiErrorResponse,
   type ApiResponse,
   type ErrorCode,
   type PaginationMeta,
@@ -39,43 +40,76 @@ type HttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
 
 interface RequestOptions {
   method?: HttpMethod;
+  /** Sent as JSON. */
   body?: unknown;
+  /** Sent as the raw request body (instead of `body`), with its own Content-Type and any extra headers. */
+  upload?: { file: Blob; headers?: Record<string, string> };
   signal?: AbortSignal;
 }
 
-async function request<TData>(path: string, options: RequestOptions): Promise<{ data: TData; meta?: PaginationMeta }> {
-  const { method = 'GET', body, signal } = options;
-  let response: Response;
+async function send(path: string, options: RequestOptions): Promise<Response> {
+  const { method = 'GET', body, upload, signal } = options;
+  let content: { headers: Record<string, string>; body: BodyInit } | null = null;
+  if (upload) {
+    content = {
+      headers: { 'Content-Type': upload.file.type || 'application/octet-stream', ...upload.headers },
+      body: upload.file,
+    };
+  } else if (body !== undefined) {
+    content = { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) };
+  }
 
   try {
-    response = await fetch(`${API_BASE_URL}${path}`, {
+    return await fetch(`${API_BASE_URL}${path}`, {
       method,
       signal: signal ?? null,
       credentials: 'same-origin',
       headers: {
         Accept: 'application/json',
-        ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+        ...content?.headers,
         ...(method !== 'GET' && csrfToken ? { [CSRF_HEADER]: csrfToken } : {}),
       },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      ...(content ? { body: content.body } : {}),
     });
   } catch (error) {
     if (error instanceof DOMException && error.name === 'AbortError') throw error;
     throw new ApiClientError(0, 'NETWORK_ERROR', 'Unable to reach the server. Check your connection.');
   }
+}
 
+function toClientError(status: number, payload: unknown): ApiClientError {
+  if (payload && typeof payload === 'object' && 'success' in payload && payload.success === false && 'error' in payload) {
+    const { code, message, details } = (payload as ApiErrorResponse).error;
+    return new ApiClientError(status, code, message, details);
+  }
+  return new ApiClientError(status, 'INVALID_RESPONSE', 'The server returned an unexpected response.');
+}
+
+async function request<TData>(path: string, options: RequestOptions): Promise<{ data: TData; meta?: PaginationMeta }> {
+  const response = await send(path, options);
   const payload = (await response.json().catch(() => null)) as ApiResponse<TData> | null;
 
   if (!payload || typeof payload !== 'object' || !('success' in payload)) {
     throw new ApiClientError(response.status, 'INVALID_RESPONSE', 'The server returned an unexpected response.');
   }
 
-  if (!payload.success) {
-    const { code, message, details } = payload.error;
-    throw new ApiClientError(response.status, code, message, details);
-  }
+  if (!payload.success) throw toClientError(response.status, payload);
 
   return payload.meta ? { data: payload.data, meta: payload.meta } : { data: payload.data };
+}
+
+export interface DownloadedFile {
+  blob: Blob;
+  /** From the Content-Disposition header, when the server sends one. */
+  fileName: string | null;
+}
+
+/** Downloads a file endpoint. Errors still arrive as the JSON envelope and throw ApiClientError. */
+export async function apiDownload(path: string, options: Pick<RequestOptions, 'signal'> = {}): Promise<DownloadedFile> {
+  const response = await send(path, options);
+  if (!response.ok) throw toClientError(response.status, await response.json().catch(() => null));
+  const disposition = response.headers.get('Content-Disposition') ?? '';
+  return { blob: await response.blob(), fileName: /filename="([^"]+)"/.exec(disposition)?.[1] ?? null };
 }
 
 /** Calls the API and unwraps the standard response envelope. Throws ApiClientError on any failure. */

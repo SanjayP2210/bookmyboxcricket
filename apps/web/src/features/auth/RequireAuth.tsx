@@ -10,10 +10,12 @@ import { useSession } from './use-session';
 interface RequireAuthProps {
   /** Also require this permission. This only shapes navigation: the API enforces access on every request. */
   permission?: Permission;
+  /** Where to send users without the permission. Defaults to their home (the platform or the business app). */
+  redirectTo?: string;
   children: ReactNode;
 }
 
-export function RequireAuth({ permission, children }: RequireAuthProps) {
+export function RequireAuth({ permission, redirectTo, children }: RequireAuthProps) {
   const session = useSession();
   const location = useLocation();
 
@@ -40,7 +42,7 @@ export function RequireAuth({ permission, children }: RequireAuthProps) {
 
   const { user } = session.data;
   if (permission && !hasPermission(user.permissions, permission)) {
-    return <Navigate to={getHomePath(user)} replace />;
+    return <Navigate to={redirectTo ?? getHomePath(user)} replace />;
   }
 
   return children;

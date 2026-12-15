@@ -12,6 +12,27 @@ export const AUDIT_ACTIONS = [
   'user.disabled',
   'user.reactivated',
   'user.password_link_issued',
+  'business.created',
+  'business.updated',
+  'business.suspended',
+  'business.reactivated',
+  'membership.created',
+  'membership.updated',
+  'facility.created',
+  'facility.updated',
+  'facility.status_changed',
+  'customer.created',
+  'customer.updated',
+  'customer.archived',
+  'customer.reactivated',
+  'booking.created',
+  'booking.updated',
+  'booking.rescheduled',
+  'booking.status_changed',
+  'booking.cancelled',
+  'payment.recorded',
+  'payment.refunded',
+  'payment.voided',
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
@@ -22,12 +43,13 @@ export interface AuditLogDto {
   /** Null when the action was not performed by a signed-in user (e.g. bootstrap or a password-reset request). */
   actor: UserRef | null;
   target: UserRef | null;
+  /** The business the action concerns, if any. */
+  business: { id: string; name: string } | null;
   createdAt: string;
 }
 
 export interface PlatformDashboard {
-  /** Null until the Businesses module exists: there is no business data to count yet. */
-  totalBusinesses: number | null;
+  totalBusinesses: number;
   totalUsers: number;
   activeUsers: number;
   disabledUsers: number;

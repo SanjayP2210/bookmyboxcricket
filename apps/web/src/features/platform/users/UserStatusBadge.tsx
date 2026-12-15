@@ -6,6 +6,3 @@ export function UserStatusBadge({ user }: { user: Pick<UserDto, 'status' | 'pass
   if (!user.passwordSet) return <Badge tone="warning">Invitation pending</Badge>;
   return <Badge tone="success">{USER_STATUS_LABELS.active}</Badge>;
 }
-
-/** Platform-level accounts are not linked to a business; business memberships come with the Businesses module. */
-export const PLATFORM_ACCOUNT_BUSINESS_LABEL = 'Platform (no business)';
