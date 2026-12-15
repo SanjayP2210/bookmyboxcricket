@@ -7,7 +7,15 @@ import {
 } from '@bookmyboxcricket/shared';
 import mongoose from 'mongoose';
 import { describe, expect, it } from 'vitest';
-import { createTestUser, expectData, TestAgent, useTestApp } from '../../test/helpers.js';
+import type { BusinessRole } from '@bookmyboxcricket/shared';
+import {
+  createTestBusiness,
+  createTestUser,
+  expectData,
+  signedInBusinessUser,
+  TestAgent,
+  useTestApp,
+} from '../../test/helpers.js';
 import { buildXlsxTemplate } from './booking-imports.templates.js';
 import { parseXlsx } from './file-parsers/xlsx-reader.js';
 
@@ -17,11 +25,10 @@ const XLSX_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.s
 const HEADER_LINE = BOOKING_IMPORT_COLUMNS.map((column) => column.header).join(',');
 const encode = (text: string) => new TextEncoder().encode(text);
 
-async function signedIn(platformRole: 'PLATFORM_SUPER_ADMIN' | null = 'PLATFORM_SUPER_ADMIN') {
-  const email = platformRole ? 'admin@example.com' : 'staff@example.com';
-  await createTestUser({ email, platformRole });
-  const agent = new TestAgent(baseUrl);
-  expectData(await agent.login(email));
+/** A signed-in member of a business (a Business Owner unless given), so that business is active. */
+async function signedIn(role: BusinessRole = 'BUSINESS_OWNER') {
+  const business = await createTestBusiness();
+  const { agent } = await signedInBusinessUser(baseUrl, business, role);
   return agent;
 }
 
@@ -63,10 +70,28 @@ describe('booking import access control', () => {
     });
   });
 
-  it('is open to any signed-in user, since it reads and writes no business data', async () => {
-    const agent = await signedIn(null);
-    const csv = `${HEADER_LINE}\n2026-12-13,Box 1,Asha,,20:00,22:00,,,,\n`;
-    expect(previewOf(await upload(agent, encode(csv))).summary?.validRows).toBe(1);
+  it('is for business owners and admins only', async () => {
+    const csv = encode(`${HEADER_LINE}\n2026-12-13,Box 1,Asha,,20:00,22:00,,,,\n`);
+    const business = await createTestBusiness();
+    for (const role of ['BUSINESS_OWNER', 'BUSINESS_ADMIN'] as const) {
+      const { agent } = await signedInBusinessUser(baseUrl, business, role);
+      expect(previewOf(await upload(agent, csv)).summary?.validRows).toBe(1);
+      expect((await agent.fetchRaw('GET', '/booking-imports/templates/csv')).status).toBe(200);
+    }
+    for (const role of ['FACILITY_MANAGER', 'STAFF'] as const) {
+      const { agent } = await signedInBusinessUser(baseUrl, business, role);
+      expect(errorOf(await upload(agent, csv))).toMatchObject({ status: 403, code: 'FORBIDDEN' });
+      expect((await agent.fetchRaw('GET', '/booking-imports/templates/csv')).status).toBe(403);
+    }
+  });
+
+  it('needs an active business: platform roles alone do not grant it', async () => {
+    await createTestUser({ email: 'admin@example.com' });
+    const admin = new TestAgent(baseUrl);
+    expectData(await admin.login('admin@example.com'));
+    const csv = encode(`${HEADER_LINE}\n`);
+    expect(errorOf(await upload(admin, csv))).toMatchObject({ status: 403, code: 'NO_ACTIVE_BUSINESS' });
+    expect((await admin.fetchRaw('GET', '/booking-imports/templates/xlsx')).status).toBe(403);
   });
 });
 
@@ -197,11 +222,21 @@ describe('POST /booking-imports/preview', () => {
 
   it('saves no booking, customer or payment data', async () => {
     const agent = await signedIn();
-    const before = (await mongoose.connection.db?.listCollections().toArray())?.map((collection) => collection.name).sort();
+    // Document counts of every collection, except the per-user preview rate limit the request itself consumes.
+    const snapshot = async () => {
+      const collections = (await mongoose.connection.db?.listCollections().toArray()) ?? [];
+      const counts: Record<string, number> = {};
+      for (const { name } of collections) {
+        if (name !== 'rate_limits') counts[name] = await mongoose.connection.collection(name).countDocuments();
+      }
+      return counts;
+    };
+    const before = await snapshot();
     previewOf(await upload(agent, buildXlsxTemplate(), { fileName: 'template.xlsx', type: XLSX_TYPE }));
-    const after = (await mongoose.connection.db?.listCollections().toArray())?.map((collection) => collection.name).sort();
+    const after = await snapshot();
     expect(after).toEqual(before);
-    expect(after?.some((name) => /booking|customer|payment|import/i.test(name))).toBe(false);
+    for (const name of ['customers', 'bookings', 'payments']) expect(after[name] ?? 0).toBe(0);
+    expect(Object.keys(after).some((name) => /import/i.test(name))).toBe(false);
   });
 
   it('rate-limits previews per user', async () => {

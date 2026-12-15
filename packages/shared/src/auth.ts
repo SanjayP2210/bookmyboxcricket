@@ -13,23 +13,52 @@ export const PLATFORM_ROLE_LABELS: Record<PlatformRole, string> = {
 };
 
 /**
- * Business roles will be held per business through a membership (a user may belong to several businesses).
- * Memberships and their permissions are not implemented yet, and a business role never implies platform access.
+ * Business roles are held per business through a membership (a user may belong to several businesses). They grant
+ * permissions only inside the business the session has selected, and never imply platform access.
  */
 export const BUSINESS_ROLES = ['BUSINESS_OWNER', 'BUSINESS_ADMIN', 'FACILITY_MANAGER', 'STAFF'] as const;
 
 export type BusinessRole = (typeof BUSINESS_ROLES)[number];
 
+export const BUSINESS_ROLE_LABELS: Record<BusinessRole, string> = {
+  BUSINESS_OWNER: 'Business Owner',
+  BUSINESS_ADMIN: 'Business Admin',
+  FACILITY_MANAGER: 'Facility Manager',
+  STAFF: 'Staff',
+};
+
 /** Permissions for operating the platform. Only platform roles grant them. */
-export const PLATFORM_PERMISSIONS = ['platform.dashboard.read', 'platform.users.read', 'platform.users.manage'] as const;
+export const PLATFORM_PERMISSIONS = [
+  'platform.dashboard.read',
+  'platform.users.read',
+  'platform.users.manage',
+  'platform.businesses.read',
+  'platform.businesses.manage',
+] as const;
 
 export type PlatformPermission = (typeof PLATFORM_PERMISSIONS)[number];
 
 /**
- * Permissions inside one business. Only business roles (through a membership) will grant them; platform roles do not.
- * Not granted to anyone yet: memberships are not implemented.
+ * Permissions inside one business. Only business roles (through an active membership in the session's active
+ * business) grant them; platform roles do not.
  */
-export const BUSINESS_PERMISSIONS = ['bookings.import'] as const;
+export const BUSINESS_PERMISSIONS = [
+  'facilities.read',
+  'facilities.manage',
+  'customers.read',
+  /** Adding a customer (Staff may, e.g. while creating a booking). Editing and archiving need customers.manage. */
+  'customers.create',
+  'customers.manage',
+  'bookings.read',
+  /** Includes the initial price and an advance payment. Changing the price afterwards needs bookings.update. */
+  'bookings.create',
+  'bookings.update',
+  'bookings.cancel',
+  'bookings.import',
+  'payments.record',
+  /** Refunds and voiding payments. */
+  'payments.refund',
+] as const;
 
 export type BusinessPermission = (typeof BUSINESS_PERMISSIONS)[number];
 
@@ -42,12 +71,29 @@ export const PLATFORM_ROLE_PERMISSIONS: Record<PlatformRole, readonly PlatformPe
   PLATFORM_SUPER_ADMIN: PLATFORM_PERMISSIONS,
 };
 
-/** Approved 2026-12-14: importing bookings is for business owners and business admins only. */
+const FULL_BUSINESS_ACCESS = BUSINESS_PERMISSIONS;
+
+/**
+ * Approved 2026-12-14. Owners and admins: everything. Facility managers: facilities (read), customers and bookings,
+ * not importing. Staff: view, create bookings (with the initial price and an advance) and quick-add customers; no
+ * price changes, cancellations or refunds.
+ */
 export const BUSINESS_ROLE_PERMISSIONS: Record<BusinessRole, readonly BusinessPermission[]> = {
-  BUSINESS_OWNER: ['bookings.import'],
-  BUSINESS_ADMIN: ['bookings.import'],
-  FACILITY_MANAGER: [],
-  STAFF: [],
+  BUSINESS_OWNER: FULL_BUSINESS_ACCESS,
+  BUSINESS_ADMIN: FULL_BUSINESS_ACCESS,
+  FACILITY_MANAGER: [
+    'facilities.read',
+    'customers.read',
+    'customers.create',
+    'customers.manage',
+    'bookings.read',
+    'bookings.create',
+    'bookings.update',
+    'bookings.cancel',
+    'payments.record',
+    'payments.refund',
+  ],
+  STAFF: ['facilities.read', 'customers.read', 'customers.create', 'bookings.read', 'bookings.create', 'payments.record'],
 };
 
 export function getBusinessPermissions(role: BusinessRole | null): BusinessPermission[] {
@@ -131,11 +177,37 @@ export interface AuthUser {
   lastLoginAt: string | null;
 }
 
+/** A business the signed-in user can switch to: an active membership in an active business. */
+export interface BusinessAccess {
+  id: string;
+  name: string;
+  role: BusinessRole;
+}
+
+/** The business the session is working in. Chosen on the server; business data is scoped to it. */
+export interface ActiveBusiness extends BusinessAccess {
+  /** IANA timezone in which the business's dates and times are interpreted. */
+  timezone: string;
+  currency: string;
+  bookingTimeStepMinutes: number;
+}
+
 export interface AuthSession {
+  /** `permissions` combine the platform role with the active business's role. */
   user: AuthUser;
   /** Sent back in the X-CSRF-Token header on state-changing requests. Kept in memory only. */
   csrfToken: string;
+  /** Null when no business is selected: either the user has none, or they must choose one of several. */
+  activeBusiness: ActiveBusiness | null;
+  /** Every business the user can switch to, by name. */
+  businesses: BusinessAccess[];
 }
+
+export const switchBusinessSchema = z.strictObject({
+  businessId: z.string().regex(/^[a-f\d]{24}$/i, 'Select a business'),
+});
+
+export type SwitchBusinessInput = z.infer<typeof switchBusinessSchema>;
 
 export const CSRF_HEADER = 'X-CSRF-Token';
 

@@ -1,5 +1,6 @@
 import type { PlatformDashboard } from '@bookmyboxcricket/shared';
 import { listRecentAuditLogs } from '../audit-logs/audit-logs.service.js';
+import { Business } from '../businesses/businesses.model.js';
 import { toUserDto, USER_POPULATE, type UserLean } from '../users/users.mapper.js';
 import { User } from '../users/users.model.js';
 
@@ -7,7 +8,8 @@ const RECENT_USERS_LIMIT = 5;
 const RECENT_ACTIVITY_LIMIT = 10;
 
 export async function getPlatformDashboard(): Promise<PlatformDashboard> {
-  const [totalUsers, activeUsers, disabledUsers, recentUsers, recentActivity] = await Promise.all([
+  const [totalBusinesses, totalUsers, activeUsers, disabledUsers, recentUsers, recentActivity] = await Promise.all([
+    Business.countDocuments(),
     User.countDocuments(),
     User.countDocuments({ status: 'active' }),
     User.countDocuments({ status: 'disabled' }),
@@ -16,8 +18,7 @@ export async function getPlatformDashboard(): Promise<PlatformDashboard> {
   ]);
 
   return {
-    // Businesses are not modelled yet: report "unknown", never a made-up zero.
-    totalBusinesses: null,
+    totalBusinesses,
     totalUsers,
     activeUsers,
     disabledUsers,

@@ -18,6 +18,23 @@ export function formatDateTime(iso: string | null): string {
   return iso ? dateTimeFormatter.format(new Date(iso)) : NO_VALUE;
 }
 
+const localDateFormatter = new Intl.DateTimeFormat(undefined, {
+  weekday: 'short',
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+  timeZone: 'UTC',
+});
+
+/**
+ * A calendar date (YYYY-MM-DD, already in the business's timezone) as "Mon, 15 Jun 2026". Formatted in UTC so the
+ * browser's own timezone never shifts it to another day.
+ */
+export function formatLocalDate(date: string): string {
+  const [year = 0, month = 1, day = 1] = date.split('-').map(Number);
+  return localDateFormatter.format(new Date(Date.UTC(year, month - 1, day)));
+}
+
 const UNITS: Array<[Intl.RelativeTimeFormatUnit, number]> = [
   ['year', 365 * 24 * 3600],
   ['month', 30 * 24 * 3600],

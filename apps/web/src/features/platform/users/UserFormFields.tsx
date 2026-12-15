@@ -4,16 +4,18 @@ import {
   USER_STATUS_LABELS,
   USER_STATUSES,
   type createUserSchema,
+  type optionalPlatformRoleSchema,
 } from '@bookmyboxcricket/shared';
 import type { FieldErrors, UseFormRegister } from 'react-hook-form';
 import type { z } from 'zod';
 import { FormField } from '@/components/ui/FormField';
 import { Input, Select } from '@/components/ui/Input';
 import { describedBy } from '@/lib/form-errors';
-import { PLATFORM_ACCOUNT_BUSINESS_LABEL } from './UserStatusBadge';
 
-/** Raw form values, validated by the shared user schemas. */
-export type UserFormValues = z.input<typeof createUserSchema>;
+/** Raw form values, validated by the shared user schemas. Editing allows "no platform role" (business users). */
+export type UserFormValues = Omit<z.input<typeof createUserSchema>, 'platformRole'> & {
+  platformRole: z.input<typeof optionalPlatformRoleSchema>;
+};
 
 interface UserFormFieldsProps {
   register: UseFormRegister<UserFormValues>;
@@ -58,23 +60,27 @@ export function UserFormFields({ register, errors, mode, isSelf = false }: UserF
         id="platformRole"
         label="Role"
         error={errors.platformRole?.message}
-        hint={isSelf ? 'You cannot change your own role.' : undefined}
+        hint={
+          isSelf
+            ? 'You cannot change your own role.'
+            : mode === 'edit'
+              ? 'Business access is managed on each business’s Members list.'
+              : undefined
+        }
       >
-        <Select id="platformRole" disabled={isSelf} {...a11y('platformRole', isSelf)} {...register('platformRole')}>
+        <Select
+          id="platformRole"
+          disabled={isSelf}
+          {...a11y('platformRole', isSelf || mode === 'edit')}
+          {...register('platformRole')}
+        >
+          {mode === 'edit' && <option value="">No platform access</option>}
           {PLATFORM_ROLES.map((role) => (
             <option key={role} value={role}>
               {PLATFORM_ROLE_LABELS[role]}
             </option>
           ))}
         </Select>
-      </FormField>
-
-      <FormField
-        id="business"
-        label="Business"
-        hint="Platform accounts are not linked to a business. Business users arrive with the Businesses module."
-      >
-        <Input id="business" value={PLATFORM_ACCOUNT_BUSINESS_LABEL} readOnly disabled aria-describedby="business-hint" />
       </FormField>
 
       {mode === 'create' && (

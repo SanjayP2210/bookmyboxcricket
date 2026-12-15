@@ -8,6 +8,11 @@ export interface SessionRecord {
   csrfToken: string;
   /** "Remember me": the cookie outlives the browser session. */
   persistent: boolean;
+  /**
+   * The business this session works in, chosen on the server (at sign-in, or by switching to a business the user is
+   * an active member of). Re-checked against an active membership and business on every request.
+   */
+  activeTenantId: Types.ObjectId | null;
   expiresAt: Date;
   ip: string | null;
   userAgent: string | null;
@@ -20,6 +25,7 @@ const sessionSchema = new Schema<SessionRecord>(
     tokenHash: { type: String, required: true },
     csrfToken: { type: String, required: true },
     persistent: { type: Boolean, required: true },
+    activeTenantId: { type: Schema.Types.ObjectId, ref: 'Business', default: null },
     expiresAt: { type: Date, required: true },
     ip: { type: String, default: null },
     userAgent: { type: String, default: null },

@@ -1,0 +1,192 @@
+import { z } from 'zod';
+import { BUSINESS_ROLES, emailSchema, type BusinessRole } from './auth.js';
+import { SORT_ORDERS, type PasswordLink, type UserRef } from './users.js';
+
+/**
+ * A business (tenant) on the platform. Created and managed by Platform Super Admins only in Release 1; business
+ * users reach it through memberships.
+ */
+export const BUSINESS_STATUSES = ['active', 'suspended'] as const;
+
+export type BusinessStatus = (typeof BUSINESS_STATUSES)[number];
+
+export const BUSINESS_STATUS_LABELS: Record<BusinessStatus, string> = {
+  active: 'Active',
+  suspended: 'Suspended',
+};
+
+export const MEMBERSHIP_STATUSES = ['active', 'disabled'] as const;
+
+export type MembershipStatus = (typeof MEMBERSHIP_STATUSES)[number];
+
+export const MEMBERSHIP_STATUS_LABELS: Record<MembershipStatus, string> = {
+  active: 'Active',
+  disabled: 'Removed',
+};
+
+export const CURRENCIES = ['INR'] as const;
+
+export type Currency = (typeof CURRENCIES)[number];
+
+/** Values a new business starts with. Each business keeps its own copy, so these are defaults, not policy. */
+export const NEW_BUSINESS_DEFAULTS = {
+  timezone: 'Asia/Kolkata',
+  currency: 'INR',
+  bookingTimeStepMinutes: 30,
+} as const satisfies { timezone: string; currency: Currency; bookingTimeStepMinutes: number };
+
+/**
+ * A timezone name the runtime accepts, with its letter case corrected where the runtime lists it ("asia/dubai" →
+ * "Asia/Dubai"); null when unknown. Names are otherwise kept as given: runtimes report some current IANA names by
+ * legacy aliases (ICU says "Asia/Calcutta" for "Asia/Kolkata"), and the current name must not be swapped for those.
+ */
+export function canonicalTimeZone(value: string): string | null {
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: value });
+  } catch {
+    return null;
+  }
+  const lower = value.toLowerCase();
+  return Intl.supportedValuesOf('timeZone').find((zone) => zone.toLowerCase() === lower) ?? value;
+}
+
+export const timeZoneSchema = z
+  .string()
+  .trim()
+  .min(1, 'Select a timezone')
+  .max(64, 'Select a timezone')
+  .transform((value, ctx) => {
+    const canonical = canonicalTimeZone(value);
+    if (!canonical) {
+      ctx.addIssue({ code: 'custom', message: 'Select a valid timezone' });
+      return z.NEVER;
+    }
+    return canonical;
+  });
+
+const businessNameSchema = z.string().trim().min(2, 'Enter the business name').max(120, 'Use at most 120 characters');
+
+/** Strict: a tenant ID or any other field the client tries to set is refused. */
+export const createBusinessSchema = z.strictObject({
+  name: businessNameSchema,
+  timezone: timeZoneSchema.default(NEW_BUSINESS_DEFAULTS.timezone),
+});
+
+export type CreateBusinessInput = z.infer<typeof createBusinessSchema>;
+
+export const updateBusinessSchema = z
+  .strictObject({
+    name: businessNameSchema.optional(),
+    timezone: timeZoneSchema.optional(),
+  })
+  .refine((input) => Object.values(input).some((value) => value !== undefined), 'Provide at least one field to update');
+
+export type UpdateBusinessInput = z.infer<typeof updateBusinessSchema>;
+
+const optionalReasonSchema = z
+  .string()
+  .trim()
+  .max(500, 'Use at most 500 characters')
+  .optional()
+  .transform((value) => (value === '' ? undefined : value));
+
+export const updateBusinessStatusSchema = z.strictObject({
+  status: z.enum(BUSINESS_STATUSES),
+  reason: optionalReasonSchema,
+});
+
+export type UpdateBusinessStatusInput = z.infer<typeof updateBusinessStatusSchema>;
+
+export const BUSINESS_SORT_FIELDS = ['name', 'createdAt'] as const;
+
+export type BusinessSortField = (typeof BUSINESS_SORT_FIELDS)[number];
+
+export const BUSINESSES_MAX_PAGE_SIZE = 100;
+
+export const listBusinessesQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(BUSINESSES_MAX_PAGE_SIZE).default(20),
+  search: z
+    .string()
+    .trim()
+    .max(100)
+    .optional()
+    .transform((value) => (value === '' ? undefined : value)),
+  status: z.enum(BUSINESS_STATUSES).optional(),
+  sortBy: z.enum(BUSINESS_SORT_FIELDS).default('createdAt'),
+  sortOrder: z.enum(SORT_ORDERS).default('desc'),
+});
+
+export type ListBusinessesQuery = z.infer<typeof listBusinessesQuerySchema>;
+
+export interface BusinessDto {
+  id: string;
+  name: string;
+  status: BusinessStatus;
+  timezone: string;
+  currency: Currency;
+  bookingTimeStepMinutes: number;
+  /** Active memberships. */
+  memberCount: number;
+  createdAt: string;
+  updatedAt: string;
+  createdBy: UserRef | null;
+  suspendedAt: string | null;
+  suspendedBy: UserRef | null;
+  suspendedReason: string | null;
+}
+
+// ── Members ────────────────────────────────────────────────────
+
+const optionalNameSchema = z
+  .string()
+  .trim()
+  .max(100, 'Use at most 100 characters')
+  .optional()
+  .transform((value) => (value === '' ? undefined : value))
+  .refine((value) => value === undefined || value.length >= 2, 'Enter the full name');
+
+/**
+ * Adds a person to a business. An existing account (matched by email) is linked; otherwise a new account without
+ * platform access is created, which needs a full name, and a one-time link is issued for them to set a password.
+ */
+export const addMemberSchema = z.strictObject({
+  email: emailSchema,
+  fullName: optionalNameSchema,
+  role: z.enum(BUSINESS_ROLES, 'Select a role'),
+});
+
+export type AddMemberInput = z.infer<typeof addMemberSchema>;
+
+export const updateMemberSchema = z
+  .strictObject({
+    role: z.enum(BUSINESS_ROLES, 'Select a role').optional(),
+    status: z.enum(MEMBERSHIP_STATUSES).optional(),
+  })
+  .refine((input) => input.role !== undefined || input.status !== undefined, 'Provide a role or a status');
+
+export type UpdateMemberInput = z.infer<typeof updateMemberSchema>;
+
+export interface MemberUser extends UserRef {
+  status: 'active' | 'disabled';
+  passwordSet: boolean;
+}
+
+export interface MembershipDto {
+  id: string;
+  businessId: string;
+  user: MemberUser;
+  role: BusinessRole;
+  status: MembershipStatus;
+  createdAt: string;
+  updatedAt: string;
+  createdBy: UserRef | null;
+}
+
+export interface AddMemberResult {
+  membership: MembershipDto;
+  /** True when a new account was created for this person. */
+  userCreated: boolean;
+  /** A one-time password link for a newly created account; null for existing accounts. */
+  passwordLink: PasswordLink | null;
+}

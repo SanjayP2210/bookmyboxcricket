@@ -4,11 +4,17 @@ import type {
   ForgotPasswordInput,
   LoginInput,
   ResetPasswordInput,
+  SwitchBusinessInput,
 } from '@bookmyboxcricket/shared';
 import { AppError } from '../../utils/app-error.js';
 import { hashPassword, verifyPassword } from '../../utils/password.js';
 import type { RequestContext } from '../../utils/request-context.js';
 import { recordAudit } from '../audit-logs/audit-logs.service.js';
+import {
+  defaultBusinessId,
+  listAccessibleBusinesses,
+  resolveTenantContext,
+} from '../memberships/memberships.service.js';
 import { consumePasswordToken, revokePasswordTokens } from '../password-tokens/password-tokens.service.js';
 import { consumeRateLimits, resetRateLimit } from '../rate-limits/rate-limits.service.js';
 import {
@@ -17,6 +23,7 @@ import {
   revokeSession,
   revokeSessionByToken,
   revokeUserSessions,
+  setSessionActiveTenant,
   type CreatedSession,
 } from '../sessions/sessions.service.js';
 import { toAuthUser } from '../users/users.mapper.js';
@@ -58,28 +65,30 @@ export async function login(
   if (user.status !== 'active') throw AppError.accountDisabled();
 
   await resetRateLimit(emailKey);
-  const session = await createSession(user._id, input.rememberMe, context);
+  const businesses = await listAccessibleBusinesses(user._id);
+  const defaultTenantId = defaultBusinessId(businesses);
+  const tenant = defaultTenantId ? await resolveTenantContext(user._id, defaultTenantId) : null;
+  const session = await createSession(user._id, input.rememberMe, context, tenant?.tenantId ?? null);
   if (previousToken) await revokeSessionByToken(previousToken);
   const lastLoginAt = new Date();
   await User.updateOne({ _id: user._id }, { $set: { lastLoginAt } });
   await recordAudit({ action: 'auth.login', actorId: user._id, targetUserId: user._id, context });
 
+  const authUser = toAuthUser(
+    { _id: user._id, fullName: user.fullName, email: user.email, platformRole: user.platformRole, lastLoginAt },
+    tenant?.business.role ?? null,
+  );
   return {
     session,
-    auth: {
-      user: toAuthUser({
-        _id: user._id,
-        fullName: user.fullName,
-        email: user.email,
-        platformRole: user.platformRole,
-        lastLoginAt,
-      }),
-      csrfToken: session.csrfToken,
-    },
+    auth: { user: authUser, csrfToken: session.csrfToken, activeBusiness: tenant?.business ?? null, businesses },
   };
 }
 
-/** Resolves a session cookie to the signed-in user. Sessions of disabled or deleted users are revoked. */
+/**
+ * Resolves a session cookie to the signed-in user and, if the session has an active business, the tenant context.
+ * Sessions of disabled or deleted users are revoked. A business whose membership or status is no longer active
+ * simply yields no tenant: the user stays signed in without business access.
+ */
 export async function authenticateSessionToken(token: string): Promise<AuthContext | null> {
   const session = await findActiveSession(token);
   if (!session) return null;
@@ -90,7 +99,37 @@ export async function authenticateSessionToken(token: string): Promise<AuthConte
     return null;
   }
 
-  return { sessionId: session.id, csrfToken: session.csrfToken, user: toAuthUser(user) };
+  const tenant = session.activeTenantId ? await resolveTenantContext(user._id, session.activeTenantId) : null;
+  return {
+    sessionId: session.id,
+    csrfToken: session.csrfToken,
+    user: toAuthUser(user, tenant?.business.role ?? null),
+    tenant,
+  };
+}
+
+/** The session as the web app sees it: the user, the active business and the businesses they can switch to. */
+export async function describeSession(auth: AuthContext): Promise<AuthSession> {
+  return {
+    user: auth.user,
+    csrfToken: auth.csrfToken,
+    activeBusiness: auth.tenant?.business ?? null,
+    businesses: await listAccessibleBusinesses(auth.user.id),
+  };
+}
+
+/**
+ * Makes another business the session's active business. The ID only selects among the user's own active
+ * memberships: without one, the request is refused and the session is left unchanged.
+ */
+export async function switchActiveBusiness(auth: AuthContext, input: SwitchBusinessInput): Promise<AuthSession> {
+  const tenant = await resolveTenantContext(auth.user.id, input.businessId);
+  if (!tenant) throw AppError.forbidden('You do not have access to this business');
+
+  await setSessionActiveTenant(auth.sessionId, tenant.tenantId);
+  const user = await User.findById(auth.user.id);
+  if (!user) throw AppError.unauthorized();
+  return describeSession({ ...auth, user: toAuthUser(user, tenant.business.role), tenant });
 }
 
 export async function logout(auth: AuthContext, context: RequestContext): Promise<void> {

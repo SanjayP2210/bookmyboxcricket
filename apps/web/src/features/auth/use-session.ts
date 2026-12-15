@@ -5,6 +5,7 @@ import type {
   LoginInput,
   MessageResult,
   ResetPasswordInput,
+  SwitchBusinessInput,
 } from '@bookmyboxcricket/shared';
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { ApiClientError, apiRequest, setCsrfToken } from '@/lib/api-client';
@@ -65,6 +66,19 @@ export function useLogout() {
       // If the server could not be reached the session may still be live, so keep the user signed in and say so.
       if (!(error instanceof ApiClientError) || error.code !== 'NETWORK_ERROR') signOutLocally();
     },
+  });
+}
+
+/**
+ * Switches the session's business on the server. Cached data belongs to the previous business, so it is dropped
+ * just like on an account change.
+ */
+export function useSwitchBusiness() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: SwitchBusinessInput) =>
+      apiRequest<AuthSession>('/auth/active-business', { method: 'POST', body: input }),
+    onSuccess: (session) => setAccount(queryClient, session),
   });
 }
 
