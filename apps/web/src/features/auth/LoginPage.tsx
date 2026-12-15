@@ -59,7 +59,7 @@ export function LoginPage() {
 
   return (
     <>
-      <AuthHeading title="Sign in" description="Sign in to manage BookMyBoxCricket." />
+      <AuthHeading title="Sign in" description="Sign in to manage BookMyBox." />
       {login.isError && <Alert tone="error" className="mb-4">{loginErrorMessage(login.error)}</Alert>}
 
       <form onSubmit={(event) => void onSubmit(event)} noValidate className="space-y-4">

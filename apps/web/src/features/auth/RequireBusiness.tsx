@@ -1,8 +1,9 @@
 import { BUSINESS_ROLE_LABELS, hasPermission, type BusinessAccess } from '@bookmyboxcricket/shared';
-import { Box, Building2, ChevronRight } from 'lucide-react';
+import { Building2, ChevronRight } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import { Alert } from '@/components/ui/Alert';
+import { BrandLogo } from '@/components/ui/BrandLogo';
 import { getErrorMessage } from '@/lib/api-client';
 import { SignOutButton } from './SignOutButton';
 import { useSession, useSwitchBusiness } from './use-session';
@@ -22,12 +23,7 @@ export function RequireBusiness({ children }: { children: ReactNode }) {
 function ScreenFrame({ children }: { children: ReactNode }) {
   return (
     <div className="flex min-h-dvh flex-col items-center justify-center bg-slate-50 px-4 py-10">
-      <div className="mb-6 flex items-center gap-2.5">
-        <div className="flex size-9 items-center justify-center rounded-lg bg-emerald-600 text-white">
-          <Box className="size-5" aria-hidden="true" />
-        </div>
-        <span className="text-lg font-semibold tracking-tight text-slate-900">BookMyBoxCricket</span>
-      </div>
+      <BrandLogo className="mb-6 h-18 sm:h-20" />
       <main className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-6 shadow-sm sm:p-8">{children}</main>
     </div>
   );
