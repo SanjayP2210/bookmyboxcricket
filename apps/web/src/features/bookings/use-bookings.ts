@@ -40,10 +40,11 @@ export function useBookings(query: ListBookingsQuery, options: { enabled?: boole
   });
 }
 
-export function useBookingSchedule(date: string) {
+export function useBookingSchedule(date: string, options: { enabled?: boolean } = {}) {
   return useQuery({
     queryKey: bookingKeys.schedule(date),
     queryFn: ({ signal }) => apiRequest<BookingDto[]>(`/bookings/schedule${toQueryString({ date })}`, { signal }),
+    enabled: options.enabled ?? true,
   });
 }
 

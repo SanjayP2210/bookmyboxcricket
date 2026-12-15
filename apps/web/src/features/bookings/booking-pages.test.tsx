@@ -85,6 +85,7 @@ function stubApi(role: BusinessRole, handle: (url: string, init?: RequestInit) =
     if (url.endsWith('/auth/me')) return ok(sessionFor(role));
     if (url.includes('/facilities')) return ok([facility]);
     if (url.includes('/customers')) return page([customer]);
+    if (url.includes('/bookings/schedule')) return ok([]);
     return jsonResponse(404, { success: false, error: { code: 'NOT_FOUND', message: 'Not found' } });
   });
   vi.stubGlobal('fetch', fetchMock);
@@ -95,7 +96,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe('New booking', () => {
+describe('Booking calendar (new booking)', () => {
   const renderCreate = () =>
     renderRoutes(
       [
@@ -105,48 +106,131 @@ describe('New booking', () => {
       '/bookings/new',
     );
 
-  async function fillForm(endTime: string) {
-    fireEvent.change(await screen.findByLabelText('Date'), { target: { value: '2030-06-15' } });
-    fireEvent.change(screen.getByLabelText('Start'), { target: { value: '22:00' } });
-    fireEvent.change(screen.getByLabelText('End'), { target: { value: endTime } });
-    fireEvent.click(await screen.findByRole('button', { name: /Priya Sharma/ }));
-    fireEvent.change(screen.getByLabelText('Price (₹)'), { target: { value: '1,500.50' } });
+  const boxB: FacilityDto = { ...facility, id: 'f2', name: 'Box B' };
+  // 20:00–22:00 IST on Box A.
+  const evening = bookingWith({
+    id: 'bk7',
+    reference: 'BK-000007',
+    startAt: '2030-06-15T14:30:00.000Z',
+    endAt: '2030-06-15T16:30:00.000Z',
+    local: { date: '2030-06-15', startTime: '20:00', endTime: '22:00', endsNextDay: false },
+  });
+
+  const isCreate = (url: string, init?: RequestInit) => url.endsWith('/bookings') && init?.method === 'POST';
+  const slot = (name: string) => screen.getByRole('button', { name: `${name}, available` });
+
+  async function goToDate() {
+    fireEvent.change(await screen.findByLabelText('Go to date'), { target: { value: '2030-06-15' } });
+    await screen.findByRole('button', { name: '17:00 to 17:30, available' });
   }
 
-  it('sends the slot, the customer and the price in paise, with an advance', async () => {
-    const fetchMock = stubApi('STAFF', (url, init) => (url.endsWith('/bookings') && init?.method === 'POST' ? ok(bookingWith()) : undefined));
-    renderCreate();
-    await fillForm('01:00');
-    expect(screen.getByText('Ends the next day.')).toBeTruthy();
-    fireEvent.click(screen.getByLabelText('Advance received now'));
-    fireEvent.change(screen.getByLabelText('Advance (₹)'), { target: { value: '500' } });
-    fireEvent.change(screen.getByLabelText('Method'), { target: { value: 'upi' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Create booking' }));
+  async function pickCustomer() {
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Find a customer' }), { target: { value: 'Priya' } });
+    fireEvent.click(await screen.findByRole('button', { name: /Priya Sharma/ }));
+  }
 
-    expect(await screen.findByText('Booking page')).toBeTruthy();
-    const call = fetchMock.mock.calls.find(([url, init]) => url.endsWith('/bookings') && init?.method === 'POST');
+  it('shows facilities and the day’s bookings; booked slots cannot be picked', async () => {
+    stubApi('STAFF', (url) => {
+      if (url.includes('/facilities')) return ok([facility, boxB]);
+      if (url.includes('/bookings/schedule?date=2030-06-15')) return ok([evening]);
+      return undefined;
+    });
+    renderCreate();
+    await goToDate();
+    expect(screen.getByRole('button', { name: 'Box A', pressed: true })).toBeTruthy();
+    expect(screen.getAllByText('Booked · BK-000007')).toHaveLength(4);
+    expect(screen.queryByRole('button', { name: /^20:00 to 20:30/ })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Box B' }));
+    expect(screen.queryByText('Booked · BK-000007')).toBeNull();
+    expect(slot('20:00 to 20:30')).toBeTruthy();
+  });
+
+  it('fills the times from the calendar and sends the booking with an advance, then resets', async () => {
+    const fetchMock = stubApi('STAFF', (url, init) => {
+      if (url.includes('/bookings/schedule?date=2030-06-15')) return ok([evening]);
+      if (isCreate(url, init)) return jsonResponse(201, { success: true, data: bookingWith() });
+      return undefined;
+    });
+    renderCreate();
+    await goToDate();
+    fireEvent.click(slot('18:00 to 18:30'));
+    fireEvent.click(slot('19:30 to 20:00'));
+    expect((screen.getByLabelText('Start') as HTMLSelectElement).value).toBe('18:00');
+    expect((screen.getByLabelText('End') as HTMLSelectElement).value).toBe('20:00');
+    expect(screen.getByText('2 h')).toBeTruthy();
+
+    await pickCustomer();
+    fireEvent.change(screen.getByLabelText('Price (₹)'), { target: { value: '1,500.50' } });
+    fireEvent.change(screen.getByLabelText('Advance (₹)'), { target: { value: '500' } });
+    fireEvent.change(screen.getByLabelText('Advance method'), { target: { value: 'upi' } });
+    expect(within(screen.getByLabelText('Price summary')).getByText('₹1,000.50')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Create Booking' }));
+
+    expect(await screen.findByText('BK-000001 booked')).toBeTruthy();
+    const call = fetchMock.mock.calls.find(([url, init]) => isCreate(url, init));
     expect(JSON.parse(String(call?.[1]?.body))).toEqual({
       facilityId: 'f1',
       customerId: 'c1',
       date: '2030-06-15',
-      startTime: '22:00',
-      endTime: '01:00',
+      startTime: '18:00',
+      endTime: '20:00',
       pricePaise: 150_050,
       notes: null,
       advance: { amountPaise: 50_000, method: 'upi' },
     });
+    // The form is cleared and the day's availability is fetched again.
+    expect((screen.getByLabelText('Start') as HTMLSelectElement).value).toBe('');
+    expect((screen.getByLabelText('Price (₹)') as HTMLInputElement).value).toBe('');
+    await waitFor(() =>
+      expect(fetchMock.mock.calls.filter(([url]) => url.includes('/bookings/schedule?date=2030-06-15')).length).toBeGreaterThan(1),
+    );
   });
 
-  it('explains a taken slot', async () => {
-    const message = 'This facility is already booked 21:00–23:00 on 2030-06-15 (BK-000007).';
+  it('books past midnight with no advance and a free price', async () => {
+    const fetchMock = stubApi('STAFF', (url, init) => (isCreate(url, init) ? ok(bookingWith()) : url.includes('/bookings/schedule') ? ok([]) : undefined));
+    renderCreate();
+    await goToDate();
+    fireEvent.click(slot('22:00 to 22:30'));
+    fireEvent.change(screen.getByLabelText('End'), { target: { value: '01:00' } });
+    expect(screen.getByText(/Ends the next day/)).toBeTruthy();
+    await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => url.includes('/bookings/schedule?date=2030-06-16'))).toBe(true));
+    await pickCustomer();
+    fireEvent.change(screen.getByLabelText('Price (₹)'), { target: { value: '0' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create Booking' }));
+    await screen.findByText('BK-000001 booked');
+    const call = fetchMock.mock.calls.find(([url, init]) => isCreate(url, init));
+    expect(JSON.parse(String(call?.[1]?.body))).toMatchObject({ startTime: '22:00', endTime: '01:00', pricePaise: 0 });
+    expect(JSON.parse(String(call?.[1]?.body))).not.toHaveProperty('advance');
+  });
+
+  it('refuses times that overlap a known booking before sending', async () => {
+    const fetchMock = stubApi('STAFF', (url) => (url.includes('/bookings/schedule?date=2030-06-15') ? ok([evening]) : undefined));
+    renderCreate();
+    await goToDate();
+    fireEvent.click(slot('19:00 to 19:30'));
+    fireEvent.change(screen.getByLabelText('End'), { target: { value: '21:00' } });
+    expect(screen.getByText('Overlaps BK-000007 (20:00–22:00)')).toBeTruthy();
+    await pickCustomer();
+    fireEvent.change(screen.getByLabelText('Price (₹)'), { target: { value: '100' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create Booking' }));
+    expect(await screen.findByText(/Overlaps BK-000007 \(20:00–22:00, Priya Sharma\)/)).toBeTruthy();
+    expect(fetchMock.mock.calls.some(([url, init]) => isCreate(url, init))).toBe(false);
+  });
+
+  it('explains a slot taken meanwhile', async () => {
+    const message = 'This facility is already booked 21:00–23:00 on 2030-06-15 (BK-000009).';
     stubApi('BUSINESS_OWNER', (url, init) =>
-      url.endsWith('/bookings') && init?.method === 'POST'
+      isCreate(url, init)
         ? jsonResponse(409, { success: false, error: { code: 'BOOKING_CONFLICT', message, details: [{ path: 'startTime', message }] } })
         : undefined,
     );
     renderCreate();
-    await fillForm('23:30');
-    fireEvent.click(screen.getByRole('button', { name: 'Create booking' }));
+    await goToDate();
+    fireEvent.click(slot('22:00 to 22:30'));
+    await pickCustomer();
+    fireEvent.change(screen.getByLabelText('Price (₹)'), { target: { value: '100' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create Booking' }));
     expect(await screen.findByText('That time is taken')).toBeTruthy();
     expect(screen.getAllByText(message).length).toBeGreaterThan(0);
   });
@@ -167,21 +251,20 @@ describe('New booking', () => {
 
     expect(await screen.findByText('Rahul Verma')).toBeTruthy();
     expect(fetchMock.mock.calls.some(([url, init]) => url.endsWith('/customers') && init?.method === 'POST')).toBe(true);
-    expect(fetchMock.mock.calls.some(([url, init]) => url.endsWith('/bookings') && init?.method === 'POST')).toBe(false);
-    expect(screen.queryByText('Select a start time')).toBeNull();
+    expect(fetchMock.mock.calls.some(([url, init]) => isCreate(url, init))).toBe(false);
   });
 
-  it('requires a customer and checks the advance against the price', async () => {
+  it('requires a customer and a time, and checks the advance against the price', async () => {
     const fetchMock = stubApi('STAFF');
     renderCreate();
-    fireEvent.change(await screen.findByLabelText('Start'), { target: { value: '20:00' } });
-    fireEvent.change(screen.getByLabelText('End'), { target: { value: '22:00' } });
+    await goToDate();
     fireEvent.change(screen.getByLabelText('Price (₹)'), { target: { value: '100' } });
-    fireEvent.click(screen.getByLabelText('Advance received now'));
     fireEvent.change(screen.getByLabelText('Advance (₹)'), { target: { value: '200' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Create booking' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Create Booking' }));
     expect(await screen.findByText('The advance cannot be more than the price')).toBeTruthy();
-    expect(fetchMock.mock.calls.some(([url, init]) => url.endsWith('/bookings') && init?.method === 'POST')).toBe(false);
+    expect(screen.getByText('Select or add a customer')).toBeTruthy();
+    expect(screen.getByText('Pick a free slot on the calendar, or choose the start and end')).toBeTruthy();
+    expect(fetchMock.mock.calls.some(([url, init]) => isCreate(url, init))).toBe(false);
   });
 });
 

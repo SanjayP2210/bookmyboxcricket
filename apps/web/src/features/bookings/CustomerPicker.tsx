@@ -60,9 +60,10 @@ export function CustomerPicker({ value, onChange, error }: CustomerPickerProps) 
   }
 
   const results = customers.data?.items ?? [];
+  const typing = text.trim() !== '';
   return (
-    <div>
-      <div className="flex flex-col gap-2 sm:flex-row">
+    <div className="@container">
+      <div className="flex flex-col gap-2 @md:flex-row">
         <SearchInput
           label="Find a customer"
           placeholder="Search by name or mobile"
@@ -80,8 +81,10 @@ export function CustomerPicker({ value, onChange, error }: CustomerPickerProps) 
       </div>
       {error && <p className="mt-1.5 text-xs font-medium text-red-600">{error}</p>}
 
-      <div className="mt-2 rounded-lg border border-slate-200" aria-live="polite">
-        {customers.isPending ? (
+      <div className={typing ? 'mt-2 rounded-lg border border-slate-200' : 'sr-only'} aria-live="polite">
+        {!typing ? (
+          <p>Type a name or mobile number to find a customer.</p>
+        ) : search !== text.trim() || customers.isPending ? (
           <div className="flex items-center gap-2 px-4 py-3 text-sm text-slate-500">
             <Spinner className="size-4" /> Searching…
           </div>

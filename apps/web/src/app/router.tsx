@@ -159,7 +159,7 @@ export const router = createBrowserRouter([
             <BookingCreatePage />
           </RequireAuth>
         ),
-        handle: title('New booking'),
+        handle: title('Booking calendar'),
       },
       {
         path: 'bookings/import',
