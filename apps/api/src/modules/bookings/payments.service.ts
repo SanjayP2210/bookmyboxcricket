@@ -1,21 +1,28 @@
 import {
   formatPaise,
+  localDayRange,
+  paymentTypeFilter,
   summarizePayments,
   type BookingDetailDto,
+  type ListPaymentsQuery,
+  type PaginationMeta,
+  type PaymentListItemDto,
   type RecordPaymentInput,
   type RecordRefundInput,
   type VoidPaymentInput,
 } from '@bookmyboxcricket/shared';
-import { Types, type ClientSession } from 'mongoose';
+import { Types, type ClientSession, type QueryFilter } from 'mongoose';
 import { AppError } from '../../utils/app-error.js';
 import type { RequestContext } from '../../utils/request-context.js';
 import { runInTransaction } from '../../utils/transaction.js';
 import { recordAudit } from '../audit-logs/audit-logs.service.js';
 import type { TenantContext } from '../auth/auth.types.js';
+import { findCustomerIdsMatching } from '../customers/customers.service.js';
+import { PAYMENT_LIST_POPULATE, toPaymentListItemDto, type PaymentListLean } from './bookings.mapper.js';
 import { Booking } from './bookings.model.js';
 import { recordPaymentInSession, resolveReceivedAt } from './booking-transactions.js';
-import { getBooking } from './bookings.service.js';
-import { Payment } from './payments.model.js';
+import { escapeRegExp, getBooking } from './bookings.service.js';
+import { Payment, type PaymentRecord } from './payments.model.js';
 
 /**
  * Payment records of a booking (approved 2026-12-15). Each change writes the payment record and the booking's
@@ -181,4 +188,70 @@ export async function voidPayment(
     );
   });
   return getBooking(tenant, bookingId);
+}
+
+// ── Listing ────────────────────────────────────────────────────
+
+const SEARCH_BOOKING_LIMIT = 500;
+
+/** Payment records of the business, newest first by default. Read-only; voided records are included unless filtered. */
+export async function listPayments(
+  tenant: TenantContext,
+  query: ListPaymentsQuery,
+): Promise<{ items: PaymentListItemDto[]; meta: PaginationMeta }> {
+  const timeZone = tenant.business.timezone;
+  const conditions: QueryFilter<PaymentRecord>[] = [{ tenantId: tenant.tenantId }];
+  if (query.from) conditions.push({ receivedAt: { $gte: localDayRange(query.from, timeZone).start } });
+  if (query.to) conditions.push({ receivedAt: { $lt: localDayRange(query.to, timeZone).end } });
+  if (query.method) conditions.push({ method: query.method });
+  if (query.status) conditions.push({ status: query.status });
+  if (query.type) conditions.push(paymentTypeFilter(query.type));
+  if (query.search) {
+    const [customerIds, bookings] = await Promise.all([
+      findCustomerIdsMatching(tenant.tenantId, query.search),
+      Booking.find({ tenantId: tenant.tenantId, reference: new RegExp(escapeRegExp(query.search.toUpperCase())) })
+        .select('_id')
+        .limit(SEARCH_BOOKING_LIMIT)
+        .lean(),
+    ]);
+    conditions.push({
+      $or: [{ bookingId: { $in: bookings.map((booking) => booking._id) } }, { customerId: { $in: customerIds } }],
+    });
+  }
+  const filter: QueryFilter<PaymentRecord> = { $and: conditions };
+
+  const direction = query.sortOrder === 'asc' ? 1 : -1;
+  const sort: Record<string, 1 | -1> =
+    query.sortBy === 'amount'
+      ? { amountPaise: direction, receivedAt: -1, _id: -1 }
+      : { receivedAt: direction, createdAt: direction, _id: direction };
+
+  const [totalItems, payments] = await Promise.all([
+    Payment.countDocuments(filter),
+    Payment.find(filter)
+      .sort(sort)
+      .skip((query.page - 1) * query.pageSize)
+      .limit(query.pageSize)
+      .populate(PAYMENT_LIST_POPULATE)
+      .lean<PaymentListLean[]>(),
+  ]);
+  return {
+    items: payments.map((payment) => toPaymentListItemDto(payment, timeZone)),
+    meta: {
+      page: query.page,
+      pageSize: query.pageSize,
+      totalItems,
+      totalPages: Math.max(1, Math.ceil(totalItems / query.pageSize)),
+    },
+  };
+}
+
+/** The most recently recorded payment records of the business, voided ones included. */
+export async function listRecentPayments(tenant: TenantContext, limit: number): Promise<PaymentListItemDto[]> {
+  const payments = await Payment.find({ tenantId: tenant.tenantId })
+    .sort({ createdAt: -1, _id: -1 })
+    .limit(limit)
+    .populate(PAYMENT_LIST_POPULATE)
+    .lean<PaymentListLean[]>();
+  return payments.map((payment) => toPaymentListItemDto(payment, tenant.business.timezone));
 }

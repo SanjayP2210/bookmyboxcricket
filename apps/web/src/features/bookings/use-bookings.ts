@@ -12,6 +12,8 @@ import type {
   VoidPaymentInput,
 } from '@bookmyboxcricket/shared';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { dashboardKeys } from '@/features/dashboard/use-dashboard';
+import { paymentKeys } from '@/features/payments/use-payments';
 import { apiRequest, apiRequestPage, toQueryString } from '@/lib/api-client';
 
 /**
@@ -51,13 +53,15 @@ export function useBooking(id: string) {
   });
 }
 
-/** Every booking change returns the booking: store it, and refresh lists and schedules. */
+/** Every booking change returns the booking: store it, and refresh lists, schedules, payments and the dashboard. */
 function useBookingChanged() {
   const queryClient = useQueryClient();
   return (booking: BookingDetailDto) => {
     queryClient.setQueryData(bookingKeys.detail(booking.id), booking);
     void queryClient.invalidateQueries({ queryKey: bookingKeys.lists });
     void queryClient.invalidateQueries({ queryKey: ['bookings', 'schedule'] });
+    void queryClient.invalidateQueries({ queryKey: paymentKeys.all });
+    void queryClient.invalidateQueries({ queryKey: dashboardKeys.all });
   };
 }
 

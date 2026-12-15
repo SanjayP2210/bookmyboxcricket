@@ -55,6 +55,8 @@ export const BUSINESS_PERMISSIONS = [
   'bookings.update',
   'bookings.cancel',
   'bookings.import',
+  /** The payments list and money figures (collections, dues). Not Staff. */
+  'payments.read',
   'payments.record',
   /** Refunds and voiding payments. */
   'payments.refund',
@@ -74,9 +76,9 @@ export const PLATFORM_ROLE_PERMISSIONS: Record<PlatformRole, readonly PlatformPe
 const FULL_BUSINESS_ACCESS = BUSINESS_PERMISSIONS;
 
 /**
- * Approved 2026-12-14. Owners and admins: everything. Facility managers: facilities (read), customers and bookings,
- * not importing. Staff: view, create bookings (with the initial price and an advance) and quick-add customers; no
- * price changes, cancellations or refunds.
+ * Approved 2026-12-14. Owners and admins: everything. Facility managers: facilities (read), customers, bookings and
+ * payments, not importing. Staff: view, create bookings (with the initial price and an advance) and quick-add
+ * customers; no price changes, cancellations or refunds, and (approved 2026-12-15) no payments list or money figures.
  */
 export const BUSINESS_ROLE_PERMISSIONS: Record<BusinessRole, readonly BusinessPermission[]> = {
   BUSINESS_OWNER: FULL_BUSINESS_ACCESS,
@@ -90,6 +92,7 @@ export const BUSINESS_ROLE_PERMISSIONS: Record<BusinessRole, readonly BusinessPe
     'bookings.create',
     'bookings.update',
     'bookings.cancel',
+    'payments.read',
     'payments.record',
     'payments.refund',
   ],

@@ -170,7 +170,15 @@ export const router = createBrowserRouter([
       { path: 'customers', element: <CustomersPage />, handle: title('Customers') },
       { path: 'customers/:id', element: <CustomerDetailPage />, handle: title('Customer') },
       { path: 'facilities', element: <FacilitiesPage />, handle: title('Facilities') },
-      { path: 'payments', element: <PaymentsPage />, handle: title('Payments') },
+      {
+        path: 'payments',
+        element: (
+          <RequireAuth permission="payments.read" redirectTo="/">
+            <PaymentsPage />
+          </RequireAuth>
+        ),
+        handle: title('Payments'),
+      },
       { path: 'reports', element: <ReportsPage />, handle: title('Reports') },
       { path: 'settings', element: <SettingsPage />, handle: title('Settings') },
       { path: '*', element: <NotFoundPage />, handle: title('Page not found') },

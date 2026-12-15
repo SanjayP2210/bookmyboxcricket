@@ -19,21 +19,21 @@ function formatDay(isoDate: string): string {
   return dayFormatter.format(new Date(`${isoDate}T00:00:00`));
 }
 
-/** Single-series revenue trend. Renders an empty state until real data is supplied. */
+/** Single-series daily collections trend. Renders an empty state until real data is supplied. */
 export function RevenueTrendChart({ data }: { data: RevenuePoint[] }) {
   if (data.length === 0) {
     return (
       <EmptyState
         icon={ChartColumn}
-        title="No revenue data yet"
-        description="Daily revenue will appear here once bookings and payments are recorded."
+        title="No collections in this period"
+        description="Payments and refunds received in this period will appear here."
         className="h-72"
       />
     );
   }
 
   return (
-    <div className="h-72" role="img" aria-label="Daily revenue trend">
+    <div className="h-72" role="img" aria-label="Daily collections trend">
       <ResponsiveContainer width="100%" height="100%">
         <AreaChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: 8 }}>
           <defs>
@@ -60,7 +60,7 @@ export function RevenueTrendChart({ data }: { data: RevenuePoint[] }) {
           />
           <Tooltip
             cursor={{ stroke: AXIS_COLOR, strokeDasharray: '3 3' }}
-            formatter={(value) => [formatPaise(Number(value)), 'Revenue']}
+            formatter={(value) => [formatPaise(Number(value)), 'Net collected']}
             labelFormatter={(label) => formatDay(String(label))}
             contentStyle={{ borderRadius: 8, borderColor: GRID_COLOR, fontSize: 12 }}
           />

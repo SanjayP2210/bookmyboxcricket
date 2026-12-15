@@ -56,7 +56,7 @@ npm run bootstrap:super-admin     # the first Platform Super Admin
 Remove-Item Env:MONGODB_URI
 ```
 
-The bootstrap command prints the target host and database and asks for confirmation before prompting for the name, email and password. It refuses if a Super Admin already exists. Everyone else is then created from **User Management** in the app. Run `npm run db:indexes` again whenever a release adds indexes; it only creates missing ones. The booking import release adds the `booking_import_batches` and `booking_import_rows` collections and an import index on `bookings` (see [docs/booking-import.md](./docs/booking-import.md)).
+The bootstrap command prints the target host and database and asks for confirmation before prompting for the name, email and password. It refuses if a Super Admin already exists. Everyone else is then created from **User Management** in the app. Run `npm run db:indexes` again whenever a release adds indexes; it only creates missing ones. The booking import release adds the `booking_import_batches` and `booking_import_rows` collections and an import index on `bookings` (see [docs/booking-import.md](./docs/booking-import.md)). The payments and dashboard release adds listing indexes on `payments` and `bookings` (see [docs/payments-dashboard.md](./docs/payments-dashboard.md)).
 
 If every Super Admin is ever locked out (for example, all disabled), recovery is a manual database operation: there is deliberately no HTTP route that can create or restore a Super Admin.
 

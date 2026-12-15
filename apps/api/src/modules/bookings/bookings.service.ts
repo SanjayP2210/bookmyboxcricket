@@ -34,6 +34,7 @@ import {
   type PaymentLean,
 } from './bookings.mapper.js';
 import { Booking, type BookingRecord } from './bookings.model.js';
+import { NET_PAID_EXPR } from './payment-expressions.js';
 import {
   assertSlotFree,
   createBookingInSession,
@@ -53,7 +54,7 @@ const SCHEDULE_LIMIT = 500;
 
 const fieldError = (path: string, message: string) => AppError.validation([{ path, message }], message);
 
-function escapeRegExp(value: string): string {
+export function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
@@ -110,21 +111,19 @@ export async function getBooking(tenant: TenantContext, id: string): Promise<Boo
   return { ...toBookingDto(booking, timeZone), payments: payments.map((payment) => toPaymentDto(payment, timeZone)) };
 }
 
-const NET_PAID = { $subtract: ['$paidPaise', '$refundedPaise'] };
-
 /** Payment status as a query. Cancelled bookings are "retained" or "none"; others unpaid, partial or paid. */
 function paymentStatusFilter(status: PaymentStatus): QueryFilter<BookingRecord> {
   switch (status) {
     case 'unpaid':
-      return { status: { $ne: 'cancelled' }, $expr: { $and: [{ $lte: [NET_PAID, 0] }, { $gt: ['$pricePaise', 0] }] } };
+      return { status: { $ne: 'cancelled' }, $expr: { $and: [{ $lte: [NET_PAID_EXPR, 0] }, { $gt: ['$pricePaise', 0] }] } };
     case 'partial':
-      return { status: { $ne: 'cancelled' }, $expr: { $and: [{ $gt: [NET_PAID, 0] }, { $lt: [NET_PAID, '$pricePaise'] }] } };
+      return { status: { $ne: 'cancelled' }, $expr: { $and: [{ $gt: [NET_PAID_EXPR, 0] }, { $lt: [NET_PAID_EXPR, '$pricePaise'] }] } };
     case 'paid':
-      return { status: { $ne: 'cancelled' }, $expr: { $gte: [NET_PAID, '$pricePaise'] } };
+      return { status: { $ne: 'cancelled' }, $expr: { $gte: [NET_PAID_EXPR, '$pricePaise'] } };
     case 'retained':
-      return { status: 'cancelled', $expr: { $gt: [NET_PAID, 0] } };
+      return { status: 'cancelled', $expr: { $gt: [NET_PAID_EXPR, 0] } };
     case 'none':
-      return { status: 'cancelled', $expr: { $lte: [NET_PAID, 0] } };
+      return { status: 'cancelled', $expr: { $lte: [NET_PAID_EXPR, 0] } };
   }
 }
 

@@ -3,7 +3,9 @@ import {
   summarizePayments,
   toLocalDateTime,
   type BookingDto,
+  paymentTypeOf,
   type PaymentDto,
+  type PaymentListItemDto,
 } from '@bookmyboxcricket/shared';
 import type { PopulateOptions, Types } from 'mongoose';
 import { toUserRef, USER_REF_FIELDS, type PopulatedUserRef } from '../users/users.mapper.js';
@@ -72,7 +74,7 @@ export type PaymentLean = Omit<PaymentRecord, 'recordedBy' | 'voidedBy'> & {
   voidedBy: PopulatedUserRef;
 };
 
-export function toPaymentDto(payment: PaymentLean, timeZone: string): PaymentDto {
+export function toPaymentDto(payment: Omit<PaymentLean, 'bookingId' | 'customerId'>, timeZone: string): PaymentDto {
   return {
     id: payment._id.toString(),
     kind: payment.kind,
@@ -87,5 +89,39 @@ export function toPaymentDto(payment: PaymentLean, timeZone: string): PaymentDto
     voidedAt: toIso(payment.voidedAt),
     voidedBy: toUserRef(payment.voidedBy),
     voidReason: payment.voidReason ?? null,
+  };
+}
+
+/** A payment record with its booking (and the booking's facility) and customer, for the payments list. */
+export const PAYMENT_LIST_POPULATE: PopulateOptions[] = [
+  ...PAYMENT_POPULATE,
+  { path: 'bookingId', select: 'reference status facilityId', populate: { path: 'facilityId', select: 'name' } },
+  { path: 'customerId', select: 'name mobile' },
+];
+
+export type PaymentListLean = Omit<PaymentLean, 'bookingId' | 'customerId'> & {
+  bookingId: {
+    _id: Types.ObjectId;
+    reference: string;
+    status: BookingRecord['status'];
+    facilityId: { _id: Types.ObjectId; name: string } | null;
+  } | null;
+  customerId: { _id: Types.ObjectId; name: string; mobile: string | null } | null;
+};
+
+export function toPaymentListItemDto(payment: PaymentListLean, timeZone: string): PaymentListItemDto {
+  const { bookingId: booking, customerId: customer } = payment;
+  const facility = booking?.facilityId ?? null;
+  return {
+    ...toPaymentDto(payment, timeZone),
+    type: paymentTypeOf(payment),
+    // Bookings, facilities and customers are never deleted; the fallbacks only guard against inconsistent data.
+    booking: booking
+      ? { id: booking._id.toString(), reference: booking.reference, status: booking.status }
+      : { id: '', reference: 'Unknown booking', status: 'confirmed' },
+    customer: customer
+      ? { id: customer._id.toString(), name: customer.name, mobile: customer.mobile ?? null }
+      : { id: '', name: 'Unknown customer', mobile: null },
+    facility: facility ? { id: facility._id.toString(), name: facility.name } : { id: '', name: 'Unknown facility' },
   };
 }
