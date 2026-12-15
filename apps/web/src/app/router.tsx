@@ -61,6 +61,12 @@ const BookingDetailPage = lazy(() =>
 const BookingImportPage = lazy(() =>
   import('@/features/bookings/import/BookingImportPage').then((m) => ({ default: m.BookingImportPage })),
 );
+const BookingImportsPage = lazy(() =>
+  import('@/features/bookings/import/BookingImportsPage').then((m) => ({ default: m.BookingImportsPage })),
+);
+const BookingImportDetailPage = lazy(() =>
+  import('@/features/bookings/import/BookingImportDetailPage').then((m) => ({ default: m.BookingImportDetailPage })),
+);
 const SchedulePage = lazy(() => import('@/features/schedule/SchedulePage').then((m) => ({ default: m.SchedulePage })));
 const CustomersPage = lazy(() =>
   import('@/features/customers/CustomersPage').then((m) => ({ default: m.CustomersPage })),
@@ -140,6 +146,24 @@ export const router = createBrowserRouter([
           </RequireAuth>
         ),
         handle: title('Import Bookings'),
+      },
+      {
+        path: 'bookings/imports',
+        element: (
+          <RequireAuth permission="bookings.import" redirectTo="/bookings">
+            <BookingImportsPage />
+          </RequireAuth>
+        ),
+        handle: title('Import History'),
+      },
+      {
+        path: 'bookings/imports/:id',
+        element: (
+          <RequireAuth permission="bookings.import" redirectTo="/bookings">
+            <BookingImportDetailPage />
+          </RequireAuth>
+        ),
+        handle: title('Import'),
       },
       { path: 'bookings/:id', element: <BookingDetailPage />, handle: title('Booking') },
       { path: 'schedule', element: <SchedulePage />, handle: title('Daily Schedule') },

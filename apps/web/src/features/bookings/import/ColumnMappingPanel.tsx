@@ -22,6 +22,8 @@ interface ColumnMappingPanelProps {
   onChange: (mapping: BookingImportColumnMapping) => void;
   onBack: () => void;
   onContinue: () => void;
+  /** The rows are being checked by the API. */
+  isChecking?: boolean;
 }
 
 const NOT_IN_FILE = '';
@@ -30,7 +32,15 @@ const headerLabel = (headers: string[], column: number) => headers[column]?.trim
 const fieldList = (fields: BookingImportField[]) =>
   fields.map((field) => BOOKING_IMPORT_COLUMN_BY_FIELD[field].header).join(', ');
 
-export function ColumnMappingPanel({ sheet, mapping, suggestedMapping, onChange, onBack, onContinue }: ColumnMappingPanelProps) {
+export function ColumnMappingPanel({
+  sheet,
+  mapping,
+  suggestedMapping,
+  onChange,
+  onBack,
+  onContinue,
+  isChecking = false,
+}: ColumnMappingPanelProps) {
   const review = reviewBookingImportMapping(mapping, sheet.headers);
   const firstRow = sheet.rows[0];
   const isSuggested = JSON.stringify(mapping) === JSON.stringify(suggestedMapping);
@@ -130,8 +140,8 @@ export function ColumnMappingPanel({ sheet, mapping, suggestedMapping, onChange,
           <ArrowLeft className="size-4" aria-hidden="true" />
           Choose another file
         </Button>
-        <Button onClick={onContinue} disabled={!review.isComplete}>
-          Review rows
+        <Button onClick={onContinue} disabled={!review.isComplete || isChecking}>
+          {isChecking ? 'Checking rows…' : 'Review rows'}
           <ArrowRight className="size-4" aria-hidden="true" />
         </Button>
       </div>

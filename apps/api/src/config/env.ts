@@ -41,6 +41,10 @@ const envSchema = z
      * client IP feeds login rate limiting, so never enable it when clients can reach the API directly.
      */
     TRUST_PROXY: booleanFlag,
+    /** Most spreadsheet rows one import request processes (each row is its own transaction). */
+    BOOKING_IMPORT_BATCH_SIZE: z.coerce.number().int().min(1).max(500).default(100),
+    /** An import request stops starting new rows after this long, to stay within serverless time limits. */
+    BOOKING_IMPORT_TIME_BUDGET_MS: z.coerce.number().int().min(1000).max(300_000).default(8000),
     /**
      * Comma-separated extra browser origins allowed to call the API cross-origin. The admin app is served from
      * the same origin as the API (Vercel routes `/api/*` to this service), so production needs none by default.

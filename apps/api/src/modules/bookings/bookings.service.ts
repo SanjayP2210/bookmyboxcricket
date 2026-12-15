@@ -1,5 +1,4 @@
 import {
-  describeSlot,
   formatPaise,
   hasPermission,
   localDayRange,
@@ -25,9 +24,7 @@ import type { RequestContext } from '../../utils/request-context.js';
 import { runInTransaction } from '../../utils/transaction.js';
 import { recordAudit } from '../audit-logs/audit-logs.service.js';
 import type { TenantContext } from '../auth/auth.types.js';
-import { Customer } from '../customers/customers.model.js';
 import { findCustomerIdsMatching } from '../customers/customers.service.js';
-import { Facility } from '../facilities/facilities.model.js';
 import {
   BOOKING_POPULATE,
   PAYMENT_POPULATE,
@@ -37,7 +34,13 @@ import {
   type PaymentLean,
 } from './bookings.mapper.js';
 import { Booking, type BookingRecord } from './bookings.model.js';
-import { Counter, nextSequence } from './counters.model.js';
+import {
+  assertSlotFree,
+  createBookingInSession,
+  ensureBookingCounter,
+  lockFacility,
+  recordPaymentInSession,
+} from './booking-transactions.js';
 import { Payment } from './payments.model.js';
 
 /**
@@ -46,19 +49,12 @@ import { Payment } from './payments.model.js';
  * `runInTransaction` and `lockFacility` for how double bookings are prevented under concurrency.
  */
 
-const REFERENCE_PREFIX = 'BK-';
-const REFERENCE_DIGITS = 6;
 const SCHEDULE_LIMIT = 500;
 
 const fieldError = (path: string, message: string) => AppError.validation([{ path, message }], message);
 
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
-
-/** BK-000042. Past 999999 the number simply grows (BK-1000000). */
-export function formatBookingReference(sequence: number): string {
-  return `${REFERENCE_PREFIX}${String(sequence).padStart(REFERENCE_DIGITS, '0')}`;
 }
 
 /** The slot's UTC start and end under the business's timezone and time step, or a field error. */
@@ -69,65 +65,6 @@ function resolveSlot(tenant: TenantContext, slot: LocalSlot) {
   });
   if (!result.ok) throw fieldError(result.field, result.message);
   return result;
-}
-
-// ── Concurrency ────────────────────────────────────────────────
-
-/**
- * Takes the facility's booking lock for this transaction by writing to it. A concurrent transaction booking the same
- * facility then hits a write conflict and is retried after this one commits, when its overlap check sees this
- * transaction's booking. Also checks the facility belongs to the business and takes bookings.
- */
-async function lockFacility(tenantId: Types.ObjectId, facilityId: Types.ObjectId | string, session: ClientSession) {
-  const facility = await Facility.findOneAndUpdate(
-    { _id: facilityId, tenantId },
-    { $inc: { bookingLock: 1 } },
-    { session, projection: { status: 1 } },
-  ).lean();
-  if (!facility) throw AppError.notFound('Facility not found');
-  if (facility.status !== 'active') {
-    throw fieldError('facilityId', 'This facility is inactive and takes no bookings. Choose an active facility.');
-  }
-}
-
-/** Refuses a slot that overlaps another slot-holding booking of the facility. Touching ends do not overlap. */
-async function assertSlotFree(
-  tenant: TenantContext,
-  facilityId: Types.ObjectId | string,
-  slot: { startAt: Date; endAt: Date },
-  session: ClientSession,
-  exceptBookingId?: Types.ObjectId,
-) {
-  const clash = await Booking.findOne({
-    tenantId: tenant.tenantId,
-    facilityId,
-    status: { $in: SLOT_HOLDING_STATUSES },
-    startAt: { $lt: slot.endAt },
-    endAt: { $gt: slot.startAt },
-    ...(exceptBookingId ? { _id: { $ne: exceptBookingId } } : {}),
-  })
-    .select('reference startAt endAt')
-    .session(session)
-    .lean();
-  if (!clash) return;
-
-  const taken = describeSlot(clash.startAt, clash.endAt, tenant.business.timezone);
-  const message = `This facility is already booked ${taken.startTime}–${taken.endTime}${
-    taken.endsNextDay ? ' (next day)' : ''
-  } on ${taken.date} (${clash.reference}).`;
-  throw new AppError(409, 'BOOKING_CONFLICT', message, [{ path: 'startTime', message }]);
-}
-
-/**
- * Creates the business's booking counter if needed, outside any transaction: two transactions both inserting the
- * first counter would fail on the unique index instead of retrying.
- */
-async function ensureBookingCounter(tenantId: Types.ObjectId) {
-  try {
-    await Counter.updateOne({ tenantId, key: 'booking' }, { $setOnInsert: { seq: 0 } }, { upsert: true });
-  } catch (error) {
-    if (!(error instanceof Error && 'code' in error && error.code === 11000)) throw error;
-  }
 }
 
 /** Loads a booking of the business inside a transaction, or 404. */
@@ -269,76 +206,31 @@ export async function createBooking(
   }
   const slot = resolveSlot(tenant, input);
   await ensureBookingCounter(tenant.tenantId);
-  const actorId = new Types.ObjectId(actor.id);
-  const now = new Date();
 
   const bookingId = await runInTransaction(async (session) => {
-    const customer = await Customer.findOne({ _id: input.customerId, tenantId: tenant.tenantId })
-      .select('name mobile status')
-      .session(session)
-      .lean();
-    if (!customer) throw AppError.notFound('Customer not found');
-    if (customer.status !== 'active') {
-      throw fieldError('customerId', 'This customer is archived. Reactivate them before booking.');
-    }
-
-    await lockFacility(tenant.tenantId, input.facilityId, session);
-    await assertSlotFree(tenant, input.facilityId, slot, session);
-    const reference = formatBookingReference(await nextSequence(tenant.tenantId, 'booking', session));
-
-    const [booking] = await Booking.create(
-      [
-        {
-          tenantId: tenant.tenantId,
-          reference,
-          facilityId: input.facilityId,
-          customerId: customer._id,
-          customerSnapshot: { name: customer.name, mobile: customer.mobile ?? null },
-          startAt: slot.startAt,
-          endAt: slot.endAt,
-          status: 'confirmed',
-          pricePaise: input.pricePaise,
-          paidPaise: input.advance?.amountPaise ?? 0,
-          refundedPaise: 0,
-          source: 'manual',
-          notes: input.notes,
-          createdBy: actorId,
-          updatedBy: actorId,
-        },
-      ],
-      { session },
+    const booking = await createBookingInSession(
+      tenant,
+      actor.id,
+      {
+        facilityId: input.facilityId,
+        customerId: input.customerId,
+        startAt: slot.startAt,
+        endAt: slot.endAt,
+        pricePaise: input.pricePaise,
+        notes: input.notes,
+      },
+      context,
+      session,
     );
-    if (!booking) throw new Error('The booking was not created');
-    await audit(tenant, actor.id, 'booking.created', booking._id, { reference }, context, session);
-
     if (input.advance) {
-      const [payment] = await Payment.create(
-        [
-          {
-            tenantId: tenant.tenantId,
-            bookingId: booking._id,
-            customerId: customer._id,
-            kind: 'payment',
-            isAdvance: true,
-            method: input.advance.method,
-            amountPaise: input.advance.amountPaise,
-            receivedAt: now,
-            recordedBy: actorId,
-          },
-        ],
-        { session },
-      );
-      if (!payment) throw new Error('The advance was not recorded');
-      await recordAudit({
-        action: 'payment.recorded',
-        actorId: actor.id,
-        tenantId: tenant.tenantId,
-        businessScoped: true,
-        target: { type: 'payment', id: payment._id },
-        details: { bookingId: booking._id, amountPaise: payment.amountPaise, method: payment.method, isAdvance: true },
+      await recordPaymentInSession(
+        tenant,
+        actor.id,
+        booking._id,
+        { amountPaise: input.advance.amountPaise, method: input.advance.method, isAdvance: true, notes: null },
         context,
         session,
-      });
+      );
     }
     return booking._id;
   });

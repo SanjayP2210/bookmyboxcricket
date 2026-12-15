@@ -1,6 +1,5 @@
-import type { PreparedBookingRow } from '@bookmyboxcricket/shared';
 import { describe, expect, it } from 'vitest';
-import { checkImportFile, errorReportFileName, filterPreparedRows, formatDuration } from './import-helpers';
+import { checkImportFile, checkRowState, errorReportFileName, filterCheckRows, formatDuration, newIdempotencyKey } from './import-helpers';
 
 describe('checkImportFile', () => {
   it('accepts .xlsx and .csv files within the size limit', () => {
@@ -24,14 +23,28 @@ describe('formatDuration', () => {
   });
 });
 
-describe('filterPreparedRows', () => {
-  const row = (rowNumber: number, status: PreparedBookingRow['status']) => ({ rowNumber, status }) as PreparedBookingRow;
-  const rows = [row(2, 'valid'), row(3, 'invalid'), row(4, 'warning')];
+describe('filterCheckRows', () => {
+  const row = (rowNumber: number, status: 'ready' | 'invalid', warnings = 0) => ({
+    rowNumber,
+    status,
+    issues: Array.from({ length: warnings }, () => ({ field: null, code: 'customer_match' as const, severity: 'warning' as const, message: 'x' })),
+  });
+  const rows = [row(2, 'ready'), row(3, 'invalid'), row(4, 'ready', 1)];
 
-  it('filters by status', () => {
-    expect(filterPreparedRows(rows, 'all').map((r) => r.rowNumber)).toEqual([2, 3, 4]);
-    expect(filterPreparedRows(rows, 'invalid').map((r) => r.rowNumber)).toEqual([3]);
-    expect(filterPreparedRows(rows, 'warning').map((r) => r.rowNumber)).toEqual([4]);
+  it('filters by what will happen to each row', () => {
+    expect(filterCheckRows(rows, 'all').map((r) => r.rowNumber)).toEqual([2, 3, 4]);
+    expect(filterCheckRows(rows, 'invalid').map((r) => r.rowNumber)).toEqual([3]);
+    expect(filterCheckRows(rows, 'warning').map((r) => r.rowNumber)).toEqual([4]);
+    expect(filterCheckRows(rows, 'ready').map((r) => r.rowNumber)).toEqual([2]);
+    expect(rows.map(checkRowState)).toEqual(['ready', 'invalid', 'warning']);
+  });
+});
+
+describe('newIdempotencyKey', () => {
+  it('is unique and accepted by the API', () => {
+    const [a, b] = [newIdempotencyKey(), newIdempotencyKey()];
+    expect(a).not.toBe(b);
+    expect(a).toMatch(/^[A-Za-z0-9_-]{16,100}$/);
   });
 });
 

@@ -9,8 +9,8 @@ export function PreviewNotice() {
       <p className="mx-auto flex max-w-7xl items-start gap-2 text-xs text-amber-900 sm:items-center sm:text-sm">
         <Info className="mt-0.5 size-4 shrink-0 sm:mt-0" aria-hidden="true" />
         <span>
-          <strong className="font-semibold">Preview.</strong> Facilities, customers, bookings and payments are live. Reports
-          and importing are not yet.
+          <strong className="font-semibold">Preview.</strong> Facilities, customers, bookings, payments and
+          booking imports are live. Reports are not yet.
         </span>
       </p>
     </div>

@@ -26,7 +26,7 @@ describe('column mapping', () => {
     const review = reviewBookingImportMapping(mapping, ['notes', 'END TIME', 'start_time', 'Booking Date', 'Ground Name', 'Customer  Name', 'Extra']);
     expect(review.isComplete).toBe(true);
     expect(review.unmatchedColumns).toEqual([6]);
-    expect(review.missingOptional).toEqual(['mobileNumber', 'advance', 'cash', 'online']);
+    expect(review.missingOptional).toEqual(['mobileNumber', 'advance', 'cash', 'online', 'price']);
   });
 
   it('reports missing required columns when headers differ', () => {
@@ -71,6 +71,7 @@ describe('validateBookingImportRows', () => {
       amounts: { advance: 30000, cash: 0, online: 100000 },
       totalRecordedPaise: 130000,
       notes: 'Old booking',
+      pricePaise: null,
     });
     expect(summary).toMatchObject({
       totalRows: 3,

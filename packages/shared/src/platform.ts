@@ -33,6 +33,8 @@ export const AUDIT_ACTIONS = [
   'payment.recorded',
   'payment.refunded',
   'payment.voided',
+  'booking_import.created',
+  'booking_import.completed',
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
