@@ -60,6 +60,8 @@ export const BUSINESS_PERMISSIONS = [
   'payments.record',
   /** Refunds and voiding payments. */
   'payments.refund',
+  /** The reports: collections, bookings, outstanding dues and customers. Not Staff. */
+  'reports.read',
 ] as const;
 
 export type BusinessPermission = (typeof BUSINESS_PERMISSIONS)[number];
@@ -79,6 +81,7 @@ const FULL_BUSINESS_ACCESS = BUSINESS_PERMISSIONS;
  * Approved 2026-12-14. Owners and admins: everything. Facility managers: facilities (read), customers, bookings and
  * payments, not importing. Staff: view, create bookings (with the initial price and an advance) and quick-add
  * customers; no price changes, cancellations or refunds, and (approved 2026-12-15) no payments list or money figures.
+ * Reports (`reports.read`): owners, admins and facility managers, not Staff.
  */
 export const BUSINESS_ROLE_PERMISSIONS: Record<BusinessRole, readonly BusinessPermission[]> = {
   BUSINESS_OWNER: FULL_BUSINESS_ACCESS,
@@ -95,6 +98,7 @@ export const BUSINESS_ROLE_PERMISSIONS: Record<BusinessRole, readonly BusinessPe
     'payments.read',
     'payments.record',
     'payments.refund',
+    'reports.read',
   ],
   STAFF: ['facilities.read', 'customers.read', 'customers.create', 'bookings.read', 'bookings.create', 'payments.record'],
 };

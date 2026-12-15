@@ -14,6 +14,7 @@ import type {
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { dashboardKeys } from '@/features/dashboard/use-dashboard';
 import { paymentKeys } from '@/features/payments/use-payments';
+import { reportKeys } from '@/features/reports/use-reports';
 import { apiRequest, apiRequestPage, toQueryString } from '@/lib/api-client';
 
 /**
@@ -53,7 +54,7 @@ export function useBooking(id: string) {
   });
 }
 
-/** Every booking change returns the booking: store it, and refresh lists, schedules, payments and the dashboard. */
+/** Every booking change returns the booking: store it, and refresh lists, schedules, payments, the dashboard and reports. */
 function useBookingChanged() {
   const queryClient = useQueryClient();
   return (booking: BookingDetailDto) => {
@@ -62,6 +63,7 @@ function useBookingChanged() {
     void queryClient.invalidateQueries({ queryKey: ['bookings', 'schedule'] });
     void queryClient.invalidateQueries({ queryKey: paymentKeys.all });
     void queryClient.invalidateQueries({ queryKey: dashboardKeys.all });
+    void queryClient.invalidateQueries({ queryKey: reportKeys.all });
   };
 }
 

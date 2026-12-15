@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   formatPaise,
   isValidPaise,
+  paiseToDecimalString,
   paiseToRupees,
   parseRupeesToPaise,
   rupeesToPaise,
@@ -66,5 +67,19 @@ describe('paise helpers', () => {
   it('formats INR with Indian digit grouping', () => {
     expect(formatPaise(12345678)).toBe('₹1,23,456.78');
     expect(formatPaise(120000, { showDecimals: false })).toBe('₹1,200');
+  });
+});
+
+describe('paiseToDecimalString', () => {
+  it('writes exact rupees with two decimals', () => {
+    expect(paiseToDecimalString(0)).toBe('0.00');
+    expect(paiseToDecimalString(5)).toBe('0.05');
+    expect(paiseToDecimalString(150_050)).toBe('1500.50');
+    expect(paiseToDecimalString(-20_000)).toBe('-200.00');
+    expect(paiseToDecimalString(1_00_00_000_00)).toBe('10000000.00');
+  });
+
+  it('rejects non-integer paise', () => {
+    expect(() => paiseToDecimalString(1.5)).toThrow(RangeError);
   });
 });

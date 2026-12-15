@@ -23,7 +23,6 @@ import { RevenueTrendChart } from '@/components/charts/RevenueTrendChart';
 import { Card } from '@/components/ui/Card';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
-import { Input, Select } from '@/components/ui/Input';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { PageLoader } from '@/components/ui/Spinner';
 import { StatCard } from '@/components/ui/StatCard';
@@ -33,14 +32,8 @@ import { BookingReferenceLink, PaymentAmount, PaymentTypeLabel } from '@/feature
 import { SystemStatusCard } from '@/features/system/SystemStatusCard';
 import { getErrorMessage } from '@/lib/api-client';
 import { formatLocalDate } from '@/lib/format';
-import {
-  DASHBOARD_PERIOD_LABELS,
-  DASHBOARD_PERIODS,
-  parseDashboardPeriod,
-  presetRange,
-  toDashboardSearchParams,
-  type ResolvedPeriod,
-} from './dashboard-period';
+import { parseDashboardPeriod, toDashboardSearchParams, type ResolvedPeriod } from './dashboard-period';
+import { describePeriod, PeriodPicker } from './PeriodPicker';
 import { useDashboard } from './use-dashboard';
 
 const SETUP_STEPS = [
@@ -57,11 +50,6 @@ export function DashboardPage() {
   return <Dashboard today={todayInTimeZone(business.timezone)} />;
 }
 
-function describePeriod({ period, from, to }: ResolvedPeriod): string {
-  if (period !== 'custom') return DASHBOARD_PERIOD_LABELS[period].toLowerCase();
-  return from === to ? formatLocalDate(from) : `${formatLocalDate(from)} – ${formatLocalDate(to)}`;
-}
-
 const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;
 
 function Dashboard({ today }: { today: string }) {
@@ -72,16 +60,6 @@ function Dashboard({ today }: { today: string }) {
   const canSeeMoney = hasPermission(session?.user.permissions ?? [], 'payments.read');
 
   const setPeriod = (next: ResolvedPeriod) => setSearchParams(toDashboardSearchParams(next), { replace: true });
-  const changePreset = (value: string) => {
-    const period = DASHBOARD_PERIODS.find((p) => p === value);
-    if (!period) return;
-    setPeriod(period === 'custom' ? { ...resolved, period } : presetRange(period, today));
-  };
-  const changeCustom = (changes: Partial<Pick<ResolvedPeriod, 'from' | 'to'>>) => {
-    const next = { ...resolved, ...changes, period: 'custom' as const };
-    if (next.from && next.to && next.from <= next.to) setPeriod(next);
-  };
-
   const periodText = describePeriod(resolved);
 
   return (
@@ -89,41 +67,7 @@ function Dashboard({ today }: { today: string }) {
       <PageHeader
         title="Dashboard"
         description={canSeeMoney ? 'Bookings, collections and dues for your business.' : 'Bookings for your business.'}
-        actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="w-40">
-              <Select aria-label="Period" value={resolved.period} onChange={(event) => changePreset(event.target.value)}>
-                {DASHBOARD_PERIODS.map((period) => (
-                  <option key={period} value={period}>
-                    {DASHBOARD_PERIOD_LABELS[period]}
-                  </option>
-                ))}
-              </Select>
-            </div>
-            {resolved.period === 'custom' && (
-              <>
-                <div className="w-40">
-                  <Input
-                    type="date"
-                    aria-label="From date"
-                    value={resolved.from}
-                    max={resolved.to}
-                    onChange={(event) => changeCustom({ from: event.target.value })}
-                  />
-                </div>
-                <div className="w-40">
-                  <Input
-                    type="date"
-                    aria-label="To date"
-                    value={resolved.to}
-                    min={resolved.from}
-                    onChange={(event) => changeCustom({ to: event.target.value })}
-                  />
-                </div>
-              </>
-            )}
-          </div>
-        }
+        actions={<PeriodPicker value={resolved} today={today} onChange={setPeriod} />}
       />
 
       {dashboard.isPending ? (

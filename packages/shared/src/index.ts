@@ -11,5 +11,6 @@ export * from './money.js';
 export * from './payments.js';
 export * from './phone.js';
 export * from './platform.js';
+export * from './reports.js';
 export * from './sports.js';
 export * from './users.js';

@@ -27,6 +27,13 @@ describe('filterNavigation', () => {
     expect(labels(getBusinessPermissions('STAFF'))).not.toContain('Payments');
   });
 
+  it('shows Reports to owners, admins and facility managers, not Staff', () => {
+    for (const role of ['BUSINESS_OWNER', 'BUSINESS_ADMIN', 'FACILITY_MANAGER'] as const) {
+      expect(labels(getBusinessPermissions(role))).toContain('Reports');
+    }
+    expect(labels(getBusinessPermissions('STAFF'))).not.toContain('Reports');
+  });
+
   it('drops sections left without items', () => {
     const gated = { label: 'Facilities', path: '/facilities', icon: LandPlot, permission: 'facilities.read' as const };
     const navigation = { sections: [{ title: 'Only gated', items: [gated] }], footerItems: [] };
