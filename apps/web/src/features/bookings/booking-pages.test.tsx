@@ -236,6 +236,30 @@ describe('Booking calendar (new booking)', () => {
     expect(screen.getAllByText(message).length).toBeGreaterThan(0);
   });
 
+  it('clears messages about the times once another slot is picked on the calendar', async () => {
+    const message = 'This facility is already booked 21:00–23:00 on 2030-06-15 (BK-000009).';
+    stubApi('BUSINESS_OWNER', (url, init) =>
+      isCreate(url, init)
+        ? jsonResponse(409, { success: false, error: { code: 'BOOKING_CONFLICT', message, details: [{ path: 'startTime', message }] } })
+        : undefined,
+    );
+    renderCreate();
+    await goToDate();
+    fireEvent.click(screen.getByRole('button', { name: 'Create Booking' }));
+    expect(await screen.findByText('Pick a free slot on the calendar, or choose the start and end')).toBeTruthy();
+    fireEvent.click(slot('22:00 to 22:30'));
+    expect(screen.queryByText('Pick a free slot on the calendar, or choose the start and end')).toBeNull();
+    expect(screen.getByText('30 min')).toBeTruthy();
+
+    await pickCustomer();
+    fireEvent.change(screen.getByLabelText('Price (₹)'), { target: { value: '100' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create Booking' }));
+    expect(await screen.findByText('That time is taken')).toBeTruthy();
+    fireEvent.click(slot('23:30 to 00:00'));
+    await waitFor(() => expect(screen.queryByText('That time is taken')).toBeNull());
+    expect(screen.queryByText(message)).toBeNull();
+  });
+
   it('quick-adds a customer without submitting the booking, then selects them', async () => {
     const rahul = { ...customer, id: 'c2', name: 'Rahul Verma', mobile: '+447911123456' };
     const fetchMock = stubApi('STAFF', (url, init) =>

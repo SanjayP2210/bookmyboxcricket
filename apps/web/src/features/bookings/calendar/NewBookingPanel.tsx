@@ -14,7 +14,7 @@ import {
 } from '@bookmyboxcricket/shared';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { CalendarClock } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { useForm } from 'react-hook-form';
 import { Link } from 'react-router';
 import { z } from 'zod';
@@ -101,11 +101,11 @@ export function NewBookingPanel({ facility, date, rules, selected, onSelect, con
   const advanceText = watch('advance');
   const advancePreview = previewPaise(advanceText);
 
-  const pickTimes = (next: BookingSlot | null) => {
+  // Once other times are picked, here or on the calendar, messages about the last ones no longer apply.
+  useEffect(() => {
     setTimeError(undefined);
-    createBooking.reset();
-    onSelect(next);
-  };
+    if (createBooking.isError) createBooking.reset();
+  }, [selected]);
 
   /** Checks what the form schema cannot see: the customer and the chosen times. */
   function checkSelection(): boolean {
@@ -225,7 +225,7 @@ export function NewBookingPanel({ facility, date, rules, selected, onSelect, con
                 value={selected?.startTime ?? ''}
                 aria-invalid={Boolean(timeError)}
                 aria-describedby={describedBy('slot-time', { error: Boolean(timeError) })}
-                onChange={(event) => pickTimes(timesFromStart(rules, event.target.value, selected))}
+                onChange={(event) => onSelect(timesFromStart(rules, event.target.value, selected))}
               >
                 <option value="">Select</option>
                 {starts.map(({ startTime }) => (
@@ -242,7 +242,7 @@ export function NewBookingPanel({ facility, date, rules, selected, onSelect, con
                 value={selected?.endTime ?? ''}
                 aria-invalid={Boolean(timeError)}
                 aria-describedby={describedBy('slot-time', { hint: endsNextDay && !timeError, error: Boolean(timeError) })}
-                onChange={(event) => pickTimes(ends.find((option) => option.endTime === event.target.value) ?? null)}
+                onChange={(event) => onSelect(ends.find((option) => option.endTime === event.target.value) ?? null)}
               >
                 <option value="">{selected ? 'Select' : 'Pick a start'}</option>
                 {ends.map(({ endTime }) => (
