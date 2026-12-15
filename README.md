@@ -144,4 +144,8 @@ The web app and the API deploy as two services of one Vercel project, on one dom
 
 Business owners and admins import past and upcoming bookings from Excel or CSV under **Import Bookings**. See [docs/booking-import.md](./docs/booking-import.md) for the spreadsheet format, the rules applied to each row, permissions and how processing works.
 
+## Payments and dashboard
+
+**Payments** lists every payment, advance and refund across a business's bookings, with filters, search, sorting and paging (`GET /payments`, needs `payments.read`: Owner, Admin, Facility Manager). The **Dashboard** shows booking counts, collections, outstanding dues, upcoming collections and recent activity for a chosen period (`GET /dashboard`). Staff see the booking figures only. See [docs/payments-dashboard.md](./docs/payments-dashboard.md) for the definitions and the indexes this release adds.
+
 See [`CLAUDE.md`](./CLAUDE.md) for architecture rules and conventions.

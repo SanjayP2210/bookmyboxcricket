@@ -49,6 +49,7 @@ const PERMISSION_LABELS: Record<Permission, string> = {
   'bookings.update': 'Reschedule bookings, change prices and mark completed or no-show',
   'bookings.cancel': 'Cancel bookings',
   'bookings.import': 'Import historical bookings',
+  'payments.read': 'View payments, collections and dues',
   'payments.record': 'Record payments, including advances',
   'payments.refund': 'Record refunds and void payments',
 };
