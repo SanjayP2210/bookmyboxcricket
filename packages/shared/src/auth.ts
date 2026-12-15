@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { BookingIntervalMinutes } from './businesses.js';
 
 /**
  * Platform roles operate the BookMyBoxCricket platform itself. They are held on the user record and are never granted
@@ -62,6 +63,8 @@ export const BUSINESS_PERMISSIONS = [
   'payments.refund',
   /** The reports: collections, bookings, outstanding dues and customers. Not Staff. */
   'reports.read',
+  /** Changing the business's settings, such as its booking interval. Owners and Admins; every member may read them. */
+  'settings.manage',
 ] as const;
 
 export type BusinessPermission = (typeof BUSINESS_PERMISSIONS)[number];
@@ -196,7 +199,8 @@ export interface ActiveBusiness extends BusinessAccess {
   /** IANA timezone in which the business's dates and times are interpreted. */
   timezone: string;
   currency: string;
-  bookingTimeStepMinutes: number;
+  /** The business's booking interval: one value for all of its facilities. */
+  bookingTimeStepMinutes: BookingIntervalMinutes;
 }
 
 export interface AuthSession {

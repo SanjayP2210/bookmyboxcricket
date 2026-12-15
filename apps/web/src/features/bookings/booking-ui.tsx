@@ -1,5 +1,7 @@
 import {
   BOOKING_STATUS_LABELS,
+  endTimeOptions,
+  formatBookingInterval,
   formatPaise,
   parseRupeesToPaise,
   PAYMENT_STATUS_LABELS,
@@ -111,9 +113,15 @@ export interface SlotFormValues {
   endTime: string;
 }
 
+/** The options, plus the current value when it is not one of them (e.g. a booking made under an earlier interval). */
+function withCurrent(options: string[], value: string): string[] {
+  return value === '' || options.includes(value) ? options : [value, ...options];
+}
+
 /**
- * Date and start/end times in the business's time steps, in its timezone. An end at or before the start means the
- * booking ends the next day, and says so.
+ * Date and start/end times in the business's timezone: starts on 30-minute marks, ends a whole number of the
+ * business's booking interval later. An end at or before the start means the booking ends the next day, and says so.
+ * A stored time that no longer fits stays selectable so the form shows it; the API then explains what to change.
  */
 export function SlotFields<TValues extends SlotFormValues>({
   register,
@@ -128,7 +136,8 @@ export function SlotFields<TValues extends SlotFormValues>({
   stepMinutes: number;
   timeZone: string;
 }) {
-  const options = timeOptions(stepMinutes);
+  const startOptions = withCurrent(timeOptions(), values.startTime);
+  const endOptions = withCurrent(endTimeOptions(values.startTime, stepMinutes), values.endTime);
   const endsNextDay = values.startTime !== '' && values.endTime !== '' && values.endTime < values.startTime;
   // react-hook-form's register is typed per form; these three fields exist on every slot form.
   const field = (name: keyof SlotFormValues) => register(name as Parameters<UseFormRegister<TValues>>[0]);
@@ -145,7 +154,7 @@ export function SlotFields<TValues extends SlotFormValues>({
       <FormField id="slot-startTime" label="Start" error={errors.startTime?.message}>
         <Select id="slot-startTime" {...a11y('startTime')} {...field('startTime')}>
           <option value="">Select</option>
-          {options.map((time) => (
+          {startOptions.map((time) => (
             <option key={time} value={time}>
               {time}
             </option>
@@ -156,11 +165,11 @@ export function SlotFields<TValues extends SlotFormValues>({
         id="slot-endTime"
         label="End"
         error={errors.endTime?.message}
-        hint={endsNextDay ? 'Ends the next day.' : undefined}
+        hint={`${endsNextDay ? 'Ends the next day. ' : ''}Multiples of ${formatBookingInterval(stepMinutes)}.`}
       >
-        <Select id="slot-endTime" {...a11y('endTime', endsNextDay && !errors.endTime)} {...field('endTime')}>
+        <Select id="slot-endTime" {...a11y('endTime', !errors.endTime)} {...field('endTime')}>
           <option value="">Select</option>
-          {options.map((time) => (
+          {endOptions.map((time) => (
             <option key={time} value={time}>
               {time}
             </option>

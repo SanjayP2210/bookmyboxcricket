@@ -1,4 +1,4 @@
-import { addDaysToIsoDate, todayInTimeZone, type FacilityDto } from '@bookmyboxcricket/shared';
+import { addDaysToIsoDate, todayInTimeZone, type FacilityDto, type SlotRules } from '@bookmyboxcricket/shared';
 import { ArrowLeft, CalendarDays, LandPlot } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { Link } from 'react-router';
@@ -12,10 +12,11 @@ import { getErrorMessage } from '@/lib/api-client';
 import {
   buildDaySlots,
   findConflict,
-  groupIntoSections,
+  mergeSchedules,
   nextSelection,
   selectionFromTimes,
   selectionToTimes,
+  slotsReachNextDay,
   type DaySlot,
 } from './calendar/availability';
 import { AvailabilityGrid, AvailabilityLegend } from './calendar/AvailabilityGrid';
@@ -77,7 +78,12 @@ export function BookingCreatePage() {
           />
         </Card>
       ) : (
-        <BookingWorkspace facilities={active} timeZone={business.timezone} stepMinutes={business.bookingTimeStepMinutes} />
+        // Another business, or a changed interval, starts over: the times picked may not fit it.
+        <BookingWorkspace
+          key={`${business.id}/${business.bookingTimeStepMinutes}`}
+          facilities={active}
+          rules={{ timeZone: business.timezone, stepMinutes: business.bookingTimeStepMinutes }}
+        />
       );
   }
 
@@ -89,15 +95,8 @@ export function BookingCreatePage() {
   );
 }
 
-function BookingWorkspace({
-  facilities,
-  timeZone,
-  stepMinutes,
-}: {
-  facilities: FacilityDto[];
-  timeZone: string;
-  stepMinutes: number;
-}) {
+function BookingWorkspace({ facilities, rules }: { facilities: FacilityDto[]; rules: SlotRules }) {
+  const { timeZone } = rules;
   const today = todayInTimeZone(timeZone);
   const [facilityId, setFacilityId] = useState(facilities[0]?.id ?? '');
   const [date, setDate] = useState(today);
@@ -108,13 +107,13 @@ function BookingWorkspace({
   const selection = selectionFromTimes(times.startTime, times.endTime);
   const endsNextDay = selection !== null && selection.end > 24 * 60;
   const schedule = useBookingSchedule(date);
-  // A range past midnight is also checked against the next day's bookings.
-  const nextDaySchedule = useBookingSchedule(addDaysToIsoDate(date, 1), { enabled: endsNextDay });
+  // A slot or a range past midnight is also checked against the next day's bookings.
+  const slotsEndNextDay = slotsReachNextDay(rules.stepMinutes);
+  const needsNextDay = slotsEndNextDay || endsNextDay;
+  const nextDaySchedule = useBookingSchedule(addDaysToIsoDate(date, 1), { enabled: needsNextDay });
 
-  const slots: DaySlot[] = schedule.data
-    ? buildDaySlots({ date, timeZone, stepMinutes, facilityId, bookings: schedule.data })
-    : [];
-  const known = [...(schedule.data ?? []), ...(endsNextDay ? (nextDaySchedule.data ?? []) : [])];
+  const known = mergeSchedules(schedule.data ?? [], needsNextDay ? (nextDaySchedule.data ?? []) : []);
+  const slots: DaySlot[] = schedule.data ? buildDaySlots({ date, rules, facilityId, bookings: known }) : [];
   const conflict = selection && schedule.data ? findConflict({ date, selection, timeZone, facilityId, bookings: known }) : null;
 
   // Changing the facility or the day starts the selection again.
@@ -131,13 +130,16 @@ function BookingWorkspace({
     setTimes(next ? selectionToTimes(next) : NO_TIMES);
   };
 
+  // The calendar needs the next day too when its last slots run past midnight.
+  const shown = slotsEndNextDay ? [schedule, nextDaySchedule] : [schedule];
+  const failed = shown.find((query) => query.isError);
   let availability;
-  if (schedule.isPending) {
+  if (failed) {
+    availability = <ErrorState message={getErrorMessage(failed.error)} onRetry={() => void failed.refetch()} />;
+  } else if (shown.some((query) => query.isPending)) {
     availability = <PageLoader label="Loading availability…" />;
-  } else if (schedule.isError) {
-    availability = <ErrorState message={getErrorMessage(schedule.error)} onRetry={() => void schedule.refetch()} />;
   } else {
-    availability = <AvailabilityGrid sections={groupIntoSections(slots)} selection={selection} onSelect={selectSlot} />;
+    availability = <AvailabilityGrid date={date} slots={slots} selection={selection} onSelect={selectSlot} />;
   }
 
   return (
@@ -163,8 +165,7 @@ function BookingWorkspace({
         <NewBookingPanel
           facility={facility}
           date={date}
-          timeZone={timeZone}
-          stepMinutes={stepMinutes}
+          rules={rules}
           times={times}
           onTimesChange={setTimes}
           conflict={conflict}

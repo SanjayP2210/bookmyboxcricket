@@ -3,7 +3,11 @@ import { TZDate } from '@date-fns/tz';
 /**
  * Booking times. Instants are stored in UTC; people enter and read them as wall-clock times in the business's
  * timezone. Rules (approved 2026-12-15):
- * - Start and end fall on the business's time step (30 minutes by default), in local time.
+ * - Start and end fall on 30-minute marks (:00 or :30), in local time, and the booking lasts a whole number of the
+ *   business's booking interval (30 minutes by default; 60, 90, 120, 150 or 180). With 90: 10:00–11:30 or
+ *   10:00–13:00, not 10:00–11:00.
+ * - The interval is counted from the booking's own start, never from midnight or another fixed time. With 90, 10:30–12:00
+ *   and 11:00–12:30 are as valid as 10:00–11:30.
  * - An end at or before the start means the booking ends the next day (22:00 → 01:00 is 3 hours), as in imports.
  *   Equal times are rejected: a 0- or 24-hour booking is ambiguous. So a booking lasts less than 24 hours.
  * - Past dates are allowed.
@@ -15,6 +19,12 @@ export const TIME_OF_DAY_PATTERN = /^([01]\d|2[0-3]):([0-5]\d)$/;
 
 const MS_PER_MINUTE = 60_000;
 const MINUTES_PER_DAY = 24 * 60;
+
+/**
+ * The marks booking times fall on: a booking may start on any of them, whatever the business's interval. A platform
+ * granularity (the shortest interval a business can choose), not a business setting.
+ */
+export const BOOKING_TIME_MARK_MINUTES = 30;
 
 /** True for a real calendar date written as YYYY-MM-DD. */
 export function isIsoDate(value: string): boolean {
@@ -30,6 +40,16 @@ export function isIsoDate(value: string): boolean {
 export function timeToMinutes(time: string): number | null {
   const match = TIME_OF_DAY_PATTERN.exec(time);
   return match ? Number(match[1]) * 60 + Number(match[2]) : null;
+}
+
+/** "30 minutes", "1 hour", "1 hour 30 minutes", "2 hours". */
+export function formatBookingInterval(minutes: number): string {
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  const parts: string[] = [];
+  if (hours > 0) parts.push(`${hours} ${hours === 1 ? 'hour' : 'hours'}`);
+  if (rest > 0 || hours === 0) parts.push(`${rest} ${rest === 1 ? 'minute' : 'minutes'}`);
+  return parts.join(' ');
 }
 
 export function minutesToTime(minutes: number): string {
@@ -86,8 +106,10 @@ export interface LocalSlot {
   endTime: string;
 }
 
+/** The rules for one business. The calendar, the API and imports all use these, so they always agree. */
 export interface SlotRules {
   timeZone: string;
+  /** The business's booking interval. A booking lasts a whole number of these. */
   stepMinutes: number;
 }
 
@@ -103,15 +125,26 @@ export function localSlotToUtc(slot: LocalSlot, rules: SlotRules): SlotResult {
   const endMinutes = timeToMinutes(slot.endTime);
   if (endMinutes === null) return { ok: false, field: 'endTime', message: 'Enter the end time as HH:mm' };
 
-  const step = rules.stepMinutes;
-  if (startMinutes % step !== 0) {
-    return { ok: false, field: 'startTime', message: `Start times are in ${step}-minute steps, e.g. 20:00 or 20:30` };
+  if (startMinutes % BOOKING_TIME_MARK_MINUTES !== 0) {
+    return { ok: false, field: 'startTime', message: 'Start times are on the hour or half hour, e.g. 20:00 or 20:30' };
   }
-  if (endMinutes % step !== 0) {
-    return { ok: false, field: 'endTime', message: `End times are in ${step}-minute steps, e.g. 22:00 or 22:30` };
+  if (endMinutes % BOOKING_TIME_MARK_MINUTES !== 0) {
+    return { ok: false, field: 'endTime', message: 'End times are on the hour or half hour, e.g. 22:00 or 22:30' };
   }
   if (startMinutes === endMinutes) {
     return { ok: false, field: 'endTime', message: 'The end time must differ from the start time' };
+  }
+  // The length as read on the clock, which is what people choose (and what imports give).
+  const interval = rules.stepMinutes;
+  const clockMinutes = endMinutes > startMinutes ? endMinutes - startMinutes : endMinutes + MINUTES_PER_DAY - startMinutes;
+  if (clockMinutes % interval !== 0) {
+    return {
+      ok: false,
+      field: 'endTime',
+      message:
+        `Bookings last a multiple of ${formatBookingInterval(interval)} (the business's booking interval), ` +
+        `e.g. ${slot.startTime}–${minutesToTime(startMinutes + interval)} or ${slot.startTime}–${minutesToTime(startMinutes + 2 * interval)}`,
+    };
   }
 
   const endsNextDay = endMinutes < startMinutes;
@@ -141,9 +174,23 @@ export function describeSlot(startAt: Date | string, endAt: Date | string, timeZ
   return { date: start.date, startTime: start.time, endTime: end.time, endsNextDay: end.date !== start.date };
 }
 
-/** HH:mm times of a day in steps, for time pickers: 00:00, 00:30, … 23:30. */
-export function timeOptions(stepMinutes: number): string[] {
+/** Every time of day a booking can start: 00:00, 00:30, … 23:30. */
+export function timeOptions(): string[] {
   const options: string[] = [];
-  for (let minutes = 0; minutes < MINUTES_PER_DAY; minutes += stepMinutes) options.push(minutesToTime(minutes));
+  for (let minutes = 0; minutes < MINUTES_PER_DAY; minutes += BOOKING_TIME_MARK_MINUTES) options.push(minutesToTime(minutes));
+  return options;
+}
+
+/**
+ * End times a booking starting at `startTime` may have: one interval later, two, … while it stays under 24 hours.
+ * Ends past midnight come after the same-day ones. Empty without a valid start.
+ */
+export function endTimeOptions(startTime: string, intervalMinutes: number): string[] {
+  const start = timeToMinutes(startTime);
+  if (start === null || intervalMinutes <= 0) return [];
+  const options: string[] = [];
+  for (let length = intervalMinutes; length < MINUTES_PER_DAY; length += intervalMinutes) {
+    options.push(minutesToTime(start + length));
+  }
   return options;
 }

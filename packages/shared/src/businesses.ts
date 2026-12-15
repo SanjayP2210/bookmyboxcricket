@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { BUSINESS_ROLES, emailSchema, type BusinessRole } from './auth.js';
+import { formatBookingInterval } from './booking-time.js';
 import { SORT_ORDERS, type PasswordLink, type UserRef } from './users.js';
 
 /**
@@ -28,12 +29,48 @@ export const CURRENCIES = ['INR'] as const;
 
 export type Currency = (typeof CURRENCIES)[number];
 
+// ── Booking interval ───────────────────────────────────────────
+
+/**
+ * The booking intervals a business may choose (approved 2026-12-15). One interval per business, shared by all of its
+ * facilities. Bookings start on any 30-minute mark and last a whole number of intervals.
+ */
+export const BOOKING_INTERVAL_MINUTES = [30, 60, 90, 120, 150, 180] as const;
+
+export type BookingIntervalMinutes = (typeof BOOKING_INTERVAL_MINUTES)[number];
+
+export function isBookingInterval(value: unknown): value is BookingIntervalMinutes {
+  return typeof value === 'number' && (BOOKING_INTERVAL_MINUTES as readonly number[]).includes(value);
+}
+
+export const bookingIntervalSchema = z.literal(BOOKING_INTERVAL_MINUTES, {
+  error: `Choose one of: ${BOOKING_INTERVAL_MINUTES.map(formatBookingInterval).join(', ')}`,
+});
+
 /** Values a new business starts with. Each business keeps its own copy, so these are defaults, not policy. */
 export const NEW_BUSINESS_DEFAULTS = {
   timezone: 'Asia/Kolkata',
   currency: 'INR',
   bookingTimeStepMinutes: 30,
-} as const satisfies { timezone: string; currency: Currency; bookingTimeStepMinutes: number };
+} as const satisfies { timezone: string; currency: Currency; bookingTimeStepMinutes: BookingIntervalMinutes };
+
+/**
+ * A business's stored interval, or the default for a record saved before the setting existed (or holding a value no
+ * longer offered), so older businesses keep working at 30 minutes.
+ */
+export function resolveBookingInterval(value: unknown): BookingIntervalMinutes {
+  return isBookingInterval(value) ? value : NEW_BUSINESS_DEFAULTS.bookingTimeStepMinutes;
+}
+
+/** Settings a business's own Owners and Admins manage (`settings.manage`). Every member may read them. */
+export const updateBusinessSettingsSchema = z.strictObject({ bookingTimeStepMinutes: bookingIntervalSchema });
+
+export type UpdateBusinessSettingsInput = z.infer<typeof updateBusinessSettingsSchema>;
+
+export interface BusinessSettingsDto {
+  /** The booking interval, used by every facility of the business. */
+  bookingTimeStepMinutes: BookingIntervalMinutes;
+}
 
 /**
  * A timezone name the runtime accepts, with its letter case corrected where the runtime lists it ("asia/dubai" →
@@ -125,7 +162,7 @@ export interface BusinessDto {
   status: BusinessStatus;
   timezone: string;
   currency: Currency;
-  bookingTimeStepMinutes: number;
+  bookingTimeStepMinutes: BookingIntervalMinutes;
   /** Active memberships. */
   memberCount: number;
   createdAt: string;

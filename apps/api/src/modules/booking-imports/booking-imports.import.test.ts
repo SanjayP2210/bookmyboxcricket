@@ -653,3 +653,37 @@ describe('processing', () => {
     expect(errorOf(await s.agent.request('GET', '/booking-imports/not-an-id'))).toMatchObject({ status: 400 });
   }, SLOW);
 });
+
+describe('the business booking interval', () => {
+  it('checks and imports rows against the business interval, refusing misaligned rows with the reason', async () => {
+    const s = await setup();
+    expectData(await s.agent.request('PATCH', '/business-settings', { bookingTimeStepMinutes: 90 }));
+    const file = csv(
+      row({ start: '10:00', end: '11:30', price: '1000' }),
+      row({ start: '12:00', end: '13:00', price: '1000' }),
+      row({ start: '22:30', end: '01:30', ground: 'Box B', price: '1000' }),
+    );
+
+    const result = dataOf(await check(s, file));
+    expect(result.rows.map((r) => [r.status, r.issues.find((issue) => issue.severity === 'error')?.code ?? null])).toEqual([
+      ['ready', null],
+      ['invalid', 'invalid_slot'],
+      ['ready', null],
+    ]);
+    expect(result.rows[1]?.issues[0]?.message).toMatch(/multiple of 1 hour 30 minutes/);
+
+    const batch = await importFile(s, file);
+    const imported = await bookingsOf(s.business._id);
+    // Imported at their own times, never moved to fit.
+    expect(imported.map((booking) => [toLocalDateTime(booking.startAt, TZ).time, toLocalDateTime(booking.endAt, TZ).time])).toEqual([
+      ['10:00', '11:30'],
+      ['22:30', '01:30'],
+    ]);
+    const rows = await rowsOf(s.agent, batch.id);
+    expect(rows.find((r) => r.rowNumber === 3)?.errors.join(' ')).toMatch(/multiple of 1 hour 30 minutes/);
+
+    // The same misaligned row imports once the business is back on 30 minutes.
+    expectData(await s.agent.request('PATCH', '/business-settings', { bookingTimeStepMinutes: 30 }));
+    expect(dataOf(await check(s, csv(row({ start: '12:00', end: '13:00' })))).summary.readyRows).toBe(1);
+  }, SLOW);
+});

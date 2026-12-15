@@ -53,6 +53,7 @@ const PERMISSION_LABELS: Record<Permission, string> = {
   'payments.record': 'Record payments, including advances',
   'payments.refund': 'Record refunds and void payments',
   'reports.read': 'View reports: collections, bookings, outstanding dues and customers',
+  'settings.manage': 'Change business settings, such as the booking interval',
 };
 
 function RoleList<TRole extends string>({

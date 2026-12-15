@@ -170,8 +170,9 @@ export interface ImportBookingDraft {
 export type ImportBookingDraftResult = { ok: true; draft: ImportBookingDraft } | { ok: false; issues: BookingImportIssue[] };
 
 /**
- * Turns a parsed row into a booking draft under the business's timezone and time step, as of `now`. Rows that
- * failed parsing are refused; times off the business's time step are refused like a booking made in the app.
+ * Turns a parsed row into a booking draft under the business's timezone and booking interval, as of `now`. Rows that
+ * failed parsing are refused; times off the 30-minute marks, or lengths that are not a whole number of the business's
+ * interval, are refused like a booking made in the app (never moved to fit).
  */
 export function draftImportBooking(row: PreparedBookingRow, rules: SlotRules, now: Date): ImportBookingDraftResult {
   const { bookingDate, startTime, endTime } = row.values;

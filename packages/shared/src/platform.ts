@@ -16,6 +16,7 @@ export const AUDIT_ACTIONS = [
   'business.updated',
   'business.suspended',
   'business.reactivated',
+  'business.settings_updated',
   'membership.created',
   'membership.updated',
   'facility.created',
