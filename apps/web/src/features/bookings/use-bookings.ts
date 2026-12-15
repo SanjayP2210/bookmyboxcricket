@@ -12,6 +12,9 @@ import type {
   VoidPaymentInput,
 } from '@bookmyboxcricket/shared';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { dashboardKeys } from '@/features/dashboard/use-dashboard';
+import { paymentKeys } from '@/features/payments/use-payments';
+import { reportKeys } from '@/features/reports/use-reports';
 import { apiRequest, apiRequestPage, toQueryString } from '@/lib/api-client';
 
 /**
@@ -37,10 +40,11 @@ export function useBookings(query: ListBookingsQuery, options: { enabled?: boole
   });
 }
 
-export function useBookingSchedule(date: string) {
+export function useBookingSchedule(date: string, options: { enabled?: boolean } = {}) {
   return useQuery({
     queryKey: bookingKeys.schedule(date),
     queryFn: ({ signal }) => apiRequest<BookingDto[]>(`/bookings/schedule${toQueryString({ date })}`, { signal }),
+    enabled: options.enabled ?? true,
   });
 }
 
@@ -51,13 +55,16 @@ export function useBooking(id: string) {
   });
 }
 
-/** Every booking change returns the booking: store it, and refresh lists and schedules. */
+/** Every booking change returns the booking: store it, and refresh lists, schedules, payments, the dashboard and reports. */
 function useBookingChanged() {
   const queryClient = useQueryClient();
   return (booking: BookingDetailDto) => {
     queryClient.setQueryData(bookingKeys.detail(booking.id), booking);
     void queryClient.invalidateQueries({ queryKey: bookingKeys.lists });
     void queryClient.invalidateQueries({ queryKey: ['bookings', 'schedule'] });
+    void queryClient.invalidateQueries({ queryKey: paymentKeys.all });
+    void queryClient.invalidateQueries({ queryKey: dashboardKeys.all });
+    void queryClient.invalidateQueries({ queryKey: reportKeys.all });
   };
 }
 

@@ -76,6 +76,8 @@ bookingSchema.index({ tenantId: 1, reference: 1 }, { unique: true });
 bookingSchema.index({ tenantId: 1, facilityId: 1, status: 1, startAt: 1 });
 bookingSchema.index({ tenantId: 1, startAt: 1, _id: 1 });
 bookingSchema.index({ tenantId: 1, customerId: 1, startAt: -1 });
+// The dashboard's most recently created bookings.
+bookingSchema.index({ tenantId: 1, createdAt: -1, _id: -1 });
 // At most one booking per import row, whatever happens to the import's processing.
 bookingSchema.index(
   { tenantId: 1, importBatchId: 1, importRowNumber: 1 },

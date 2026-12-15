@@ -86,7 +86,9 @@ apps/
     config/        env validation (zod), MongoDB connection
     middleware/    error handler, 404, requireAuth / requirePermission (+ CSRF), requireDatabase
     modules/       one folder per domain: auth, users, sessions, password-tokens,
-                   audit-logs, rate-limits, platform (dashboard), health
+                   audit-logs, rate-limits, platform (dashboard), health,
+                   facilities, customers, bookings, payments, dashboard,
+                   booking-imports, reports
     routes/        v1 router mounting module routers
     scripts/       CLI: bootstrap-super-admin, sync-indexes
     utils/         AppError, sendSuccess, password hashing, tokens
@@ -104,7 +106,8 @@ apps/
 packages/
   shared/src/      api.ts (response envelope), auth.ts (roles, permissions, auth schemas),
                    users.ts (user schemas + DTOs), platform.ts (dashboard, audit),
-                   money.ts (paise), sports.ts
+                   money.ts (paise), sports.ts, bookings.ts, payments.ts,
+                   dashboard.ts, reports.ts (report queries + DTOs)
 ```
 
 ## Deployment
@@ -140,8 +143,20 @@ The web app and the API deploy as two services of one Vercel project, on one dom
 
 **Forgot password:** no email provider is configured yet. `/forgot-password` records the request in the activity feed and tells the user to ask their administrator, who issues a reset link. Adding email delivery needs a provider choice.
 
+## Booking slots
+
+Each business chooses one booking interval for all its grounds (30 minutes by default; 1 h, 1 h 30, 2 h, 2 h 30 or 3 h) and when the day's first slot starts (00:00 by default) under **Settings → Booking Configuration**. Owners and Admins can change them (`PATCH /business-settings`, `settings.manage`). Slots are back to back, each one interval long, and a booking takes one slot or several in a row. New bookings and reschedules follow them; existing bookings never change. See [docs/booking-interval.md](./docs/booking-interval.md).
+
 ## Booking import
 
 Business owners and admins import past and upcoming bookings from Excel or CSV under **Import Bookings**. See [docs/booking-import.md](./docs/booking-import.md) for the spreadsheet format, the rules applied to each row, permissions and how processing works.
+
+## Payments and dashboard
+
+**Payments** lists every payment, advance and refund across a business's bookings, with filters, search, sorting and paging (`GET /payments`, needs `payments.read`: Owner, Admin, Facility Manager). The **Dashboard** shows booking counts, collections, outstanding dues, upcoming collections and recent activity for a chosen period (`GET /dashboard`). Staff see the booking figures only. See [docs/payments-dashboard.md](./docs/payments-dashboard.md) for the definitions and the indexes this release adds.
+
+## Reports
+
+**Reports** has four read-only reports, each with a date range (or "as of now" for dues), filters and a CSV export: **Collections** (by date received, by day, facility and method), **Bookings** (by start date, by status, facility, weekday and starting hour, with booked value), **Outstanding dues** (started and upcoming balances, with ageing, linking to each booking) and **Customers** (unique, returning, and top customers by amount paid and bookings). They are served under `GET /reports/...` and need `reports.read`: Owner, Admin and Facility Manager, not Staff. Ground utilisation stays *Coming soon* until operating hours exist. No indexes are added. See [docs/reports.md](./docs/reports.md) for the definitions and endpoints.
 
 See [`CLAUDE.md`](./CLAUDE.md) for architecture rules and conventions.

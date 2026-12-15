@@ -3,7 +3,11 @@ import { TZDate } from '@date-fns/tz';
 /**
  * Booking times. Instants are stored in UTC; people enter and read them as wall-clock times in the business's
  * timezone. Rules (approved 2026-12-15):
- * - Start and end fall on the business's time step (30 minutes by default), in local time.
+ * - New bookings and reschedules take one or more of the business's slots in a row (`bookingSlots`). Slots are back to
+ *   back, each one booking interval long (30, 60, 90, 120, 150 or 180 minutes), counted from the business's first slot
+ *   time.
+ * - Imports are not held to the slots (`localSlotToUtc` alone): start and end fall on 30-minute marks and the booking
+ *   lasts a whole number of intervals, from any start.
  * - An end at or before the start means the booking ends the next day (22:00 → 01:00 is 3 hours), as in imports.
  *   Equal times are rejected: a 0- or 24-hour booking is ambiguous. So a booking lasts less than 24 hours.
  * - Past dates are allowed.
@@ -15,6 +19,12 @@ export const TIME_OF_DAY_PATTERN = /^([01]\d|2[0-3]):([0-5]\d)$/;
 
 const MS_PER_MINUTE = 60_000;
 const MINUTES_PER_DAY = 24 * 60;
+
+/**
+ * The marks every booking time falls on. A platform granularity (the shortest interval a business can choose), not the
+ * length of a slot: that is the business's interval.
+ */
+export const BOOKING_TIME_MARK_MINUTES = 30;
 
 /** True for a real calendar date written as YYYY-MM-DD. */
 export function isIsoDate(value: string): boolean {
@@ -30,6 +40,16 @@ export function isIsoDate(value: string): boolean {
 export function timeToMinutes(time: string): number | null {
   const match = TIME_OF_DAY_PATTERN.exec(time);
   return match ? Number(match[1]) * 60 + Number(match[2]) : null;
+}
+
+/** "30 minutes", "1 hour", "1 hour 30 minutes", "2 hours". */
+export function formatBookingInterval(minutes: number): string {
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  const parts: string[] = [];
+  if (hours > 0) parts.push(`${hours} ${hours === 1 ? 'hour' : 'hours'}`);
+  if (rest > 0 || hours === 0) parts.push(`${rest} ${rest === 1 ? 'minute' : 'minutes'}`);
+  return parts.join(' ');
 }
 
 export function minutesToTime(minutes: number): string {
@@ -86,16 +106,96 @@ export interface LocalSlot {
   endTime: string;
 }
 
+/** The rules every booking of a business meets, imported ones included. */
 export interface SlotRules {
   timeZone: string;
+  /** The business's booking interval. A booking lasts a whole number of these. */
   stepMinutes: number;
+}
+
+/** The rules for new bookings and reschedules. The calendar, the forms and the API all use these, so they agree. */
+export interface BookingSlotRules extends SlotRules {
+  /** When the business's first slot of the day starts, HH:mm. The other slots are counted from it. */
+  firstSlotTime: string;
+}
+
+/** A time a business can be booked, the same every day: one slot, or several in a row. */
+export interface BookingSlot {
+  /** Minutes after local midnight. The end is past 1440 when it is on the next day. */
+  startMinutes: number;
+  endMinutes: number;
+  startTime: string;
+  endTime: string;
 }
 
 export type SlotResult =
   | { ok: true; startAt: Date; endAt: Date; endsNextDay: boolean; durationMinutes: number }
   | { ok: false; field: keyof LocalSlot; message: string };
 
-/** Validates a local slot against the business's rules and returns its UTC start and end. */
+/**
+ * A business's slots, by start time: back to back from the first slot time for 24 hours, each one interval long. With
+ * 90 minutes from 10:00: 10:00–11:30, 11:30–13:00, … Slots after midnight are listed by the time they start. Only whole
+ * slots are offered, so when the interval does not divide 24 hours (150 minutes) the time left before the next day's
+ * first slot cannot be booked.
+ */
+export function bookingSlots({ stepMinutes, firstSlotTime }: Pick<BookingSlotRules, 'stepMinutes' | 'firstSlotTime'>): BookingSlot[] {
+  const first = timeToMinutes(firstSlotTime);
+  if (first === null || stepMinutes <= 0) return [];
+  return Array.from({ length: Math.floor(MINUTES_PER_DAY / stepMinutes) }, (_, index) => {
+    const startMinutes = (first + index * stepMinutes) % MINUTES_PER_DAY;
+    const endMinutes = startMinutes + stepMinutes;
+    return { startMinutes, endMinutes, startTime: minutesToTime(startMinutes), endTime: minutesToTime(endMinutes) };
+  }).sort((a, b) => a.startMinutes - b.startMinutes);
+}
+
+/**
+ * Every booking that can start at `startTime`, shortest first: the slot starting then, then that slot with the next one,
+ * and so on while each follows the last without a gap and the booking stays under 24 hours. Empty when no slot starts
+ * then.
+ */
+export function bookingSlotRuns(rules: Pick<BookingSlotRules, 'stepMinutes' | 'firstSlotTime'>, startTime: string): BookingSlot[] {
+  const byStart = new Map(bookingSlots(rules).map((slot) => [slot.startTime, slot]));
+  const first = byStart.get(startTime);
+  const runs: BookingSlot[] = [];
+  for (let last = first; first && last; last = byStart.get(last.endTime)) {
+    const length = (runs.length + 1) * rules.stepMinutes;
+    if (length >= MINUTES_PER_DAY) break;
+    runs.push({ ...first, endMinutes: first.startMinutes + length, endTime: last.endTime });
+  }
+  return runs;
+}
+
+/**
+ * Validates the times of a new or moved booking, which must be one or more of the business's slots in a row. Returns its
+ * UTC times.
+ */
+export function bookingSlotsToUtc(slot: LocalSlot, rules: BookingSlotRules): SlotResult {
+  if (slot.startTime === slot.endTime && timeToMinutes(slot.startTime) !== null) {
+    return { ok: false, field: 'endTime', message: 'A booking must be shorter than 24 hours and cannot end when it starts' };
+  }
+  const result = localSlotToUtc(slot, { timeZone: rules.timeZone, stepMinutes: BOOKING_TIME_MARK_MINUTES });
+  if (!result.ok) return result;
+
+  const length = formatBookingInterval(rules.stepMinutes);
+  const examples = (slots: BookingSlot[]) => slots.slice(0, 2).map(({ startTime, endTime }) => `${startTime}–${endTime}`).join(' or ');
+  const runs = bookingSlotRuns(rules, slot.startTime);
+  if (runs.length === 0) {
+    return {
+      ok: false,
+      field: 'startTime',
+      message: `No booking slot starts at ${slot.startTime}. Slots last ${length}, e.g. ${examples(bookingSlots(rules))}`,
+    };
+  }
+  if (!runs.some((run) => run.endTime === slot.endTime)) {
+    return { ok: false, field: 'endTime', message: `Bookings take whole slots of ${length}, e.g. ${examples(runs)}` };
+  }
+  return result;
+}
+
+/**
+ * Validates local times against the rules every booking meets and returns their UTC start and end. Imports use this;
+ * new bookings and reschedules use `bookingSlotsToUtc`, which also requires the business's slots.
+ */
 export function localSlotToUtc(slot: LocalSlot, rules: SlotRules): SlotResult {
   if (!isIsoDate(slot.date)) return { ok: false, field: 'date', message: 'Enter a valid date' };
   const startMinutes = timeToMinutes(slot.startTime);
@@ -103,15 +203,26 @@ export function localSlotToUtc(slot: LocalSlot, rules: SlotRules): SlotResult {
   const endMinutes = timeToMinutes(slot.endTime);
   if (endMinutes === null) return { ok: false, field: 'endTime', message: 'Enter the end time as HH:mm' };
 
-  const step = rules.stepMinutes;
-  if (startMinutes % step !== 0) {
-    return { ok: false, field: 'startTime', message: `Start times are in ${step}-minute steps, e.g. 20:00 or 20:30` };
+  if (startMinutes % BOOKING_TIME_MARK_MINUTES !== 0) {
+    return { ok: false, field: 'startTime', message: 'Start times are on the hour or half hour, e.g. 20:00 or 20:30' };
   }
-  if (endMinutes % step !== 0) {
-    return { ok: false, field: 'endTime', message: `End times are in ${step}-minute steps, e.g. 22:00 or 22:30` };
+  if (endMinutes % BOOKING_TIME_MARK_MINUTES !== 0) {
+    return { ok: false, field: 'endTime', message: 'End times are on the hour or half hour, e.g. 22:00 or 22:30' };
   }
   if (startMinutes === endMinutes) {
     return { ok: false, field: 'endTime', message: 'The end time must differ from the start time' };
+  }
+  // The length as read on the clock, which is what people choose (and what imports give).
+  const interval = rules.stepMinutes;
+  const clockMinutes = endMinutes > startMinutes ? endMinutes - startMinutes : endMinutes + MINUTES_PER_DAY - startMinutes;
+  if (clockMinutes % interval !== 0) {
+    return {
+      ok: false,
+      field: 'endTime',
+      message:
+        `Bookings last a multiple of ${formatBookingInterval(interval)} (the business's booking interval), ` +
+        `e.g. ${slot.startTime}–${minutesToTime(startMinutes + interval)} or ${slot.startTime}–${minutesToTime(startMinutes + 2 * interval)}`,
+    };
   }
 
   const endsNextDay = endMinutes < startMinutes;
@@ -141,9 +252,9 @@ export function describeSlot(startAt: Date | string, endAt: Date | string, timeZ
   return { date: start.date, startTime: start.time, endTime: end.time, endsNextDay: end.date !== start.date };
 }
 
-/** HH:mm times of a day in steps, for time pickers: 00:00, 00:30, … 23:30. */
-export function timeOptions(stepMinutes: number): string[] {
+/** The 30-minute marks of a day: 00:00, 00:30, … 23:30. A business chooses its first slot time from these. */
+export function timeOptions(): string[] {
   const options: string[] = [];
-  for (let minutes = 0; minutes < MINUTES_PER_DAY; minutes += stepMinutes) options.push(minutesToTime(minutes));
+  for (let minutes = 0; minutes < MINUTES_PER_DAY; minutes += BOOKING_TIME_MARK_MINUTES) options.push(minutesToTime(minutes));
   return options;
 }

@@ -24,7 +24,7 @@ Download the Excel or CSV template from **Import Bookings**. One booking per row
 | Ground Name | Yes | Text | Must match an **active** facility's name (case and extra spaces ignored). Unknown or inactive facilities reject the row; facilities are never created by an import. |
 | Customer Name | Yes | Text | See customer matching below. |
 | Mobile Number | No | 6–15 digits; `+` and country code outside India | Normalised like customer numbers (`+91 98765-43210` → `9876543210`). |
-| Start Time, End Time | Yes | 24-hour `HH:mm` | In the business's timezone and on its time step (30 minutes by default). An end at or before the start means the booking ends the next day. |
+| Start Time, End Time | Yes | 24-hour `HH:mm` | In the business's timezone, on the hour or half hour, and a whole number of the business's [booking interval](./booking-interval.md) long (30 minutes by default). Misaligned rows are refused with the reason, never moved. An end at or before the start means the booking ends the next day. |
 | Advance | No | Rupees, ≤ 2 decimals | Recorded as an **advance** payment, method **Other**. |
 | Cash | No | Rupees | Recorded as a payment, method **Cash**. |
 | Online | No | Rupees | Recorded as a payment, method **Other** (the real method is not known). |

@@ -1,14 +1,19 @@
 import {
   BOOKING_STATUS_LABELS,
+  bookingSlotRuns,
+  bookingSlots,
+  formatBookingInterval,
   formatPaise,
   parseRupeesToPaise,
   PAYMENT_STATUS_LABELS,
-  timeOptions,
   type ActiveBusiness,
   type BookingDto,
+  type BookingSlot,
+  type BookingSlotRules,
   type BookingStatus,
   type PaymentStatus,
 } from '@bookmyboxcricket/shared';
+import type { ChangeEvent } from 'react';
 import type { FieldErrors, UseFormRegister } from 'react-hook-form';
 import { z } from 'zod';
 import { Badge, type BadgeTone } from '@/components/ui/Badge';
@@ -17,6 +22,7 @@ import { Input, Select } from '@/components/ui/Input';
 import { useSession } from '@/features/auth/use-session';
 import { formatLocalDate } from '@/lib/format';
 import { describedBy } from '@/lib/form-errors';
+import { timesFromStart } from './calendar/availability';
 
 const BOOKING_STATUS_TONES: Record<BookingStatus, BadgeTone> = {
   confirmed: 'info',
@@ -77,6 +83,15 @@ export function useActiveBusiness(): ActiveBusiness | null {
   return useSession().data?.activeBusiness ?? null;
 }
 
+/** The business's rules for new bookings and reschedules. */
+export function slotRulesOf(business: ActiveBusiness): BookingSlotRules {
+  return {
+    timeZone: business.timezone,
+    stepMinutes: business.bookingTimeStepMinutes,
+    firstSlotTime: business.bookingFirstSlotTime,
+  };
+}
+
 /** A rupee amount typed by a person, converted exactly to integer paise (no floating point). */
 export function rupeesSchema({ allowZero, label }: { allowZero: boolean; label: string }) {
   return z
@@ -111,27 +126,41 @@ export interface SlotFormValues {
   endTime: string;
 }
 
+/** The options, plus the current value when it is not one of them (e.g. a booking made under earlier slots). */
+function withCurrent(options: string[], value: string): string[] {
+  return value === '' || options.includes(value) ? options : [value, ...options];
+}
+
 /**
- * Date and start/end times in the business's time steps, in its timezone. An end at or before the start means the
- * booking ends the next day, and says so.
+ * Date and start/end times in the business's timezone, taking one or more of its slots in a row. Choosing another start
+ * moves the end with it (`onTimesChange` sets both), so the booking keeps its length when the slots allow it. An end at
+ * or before the start means the booking ends the next day, and says so. A stored time that is no longer a slot's stays
+ * listed so the form shows it; the API then explains what to change.
  */
 export function SlotFields<TValues extends SlotFormValues>({
   register,
   errors,
   values,
-  stepMinutes,
-  timeZone,
+  rules,
+  onTimesChange,
 }: {
   register: UseFormRegister<TValues>;
   errors: FieldErrors<SlotFormValues>;
   values: SlotFormValues;
-  stepMinutes: number;
-  timeZone: string;
+  rules: BookingSlotRules;
+  onTimesChange: (times: BookingSlot) => void;
 }) {
-  const options = timeOptions(stepMinutes);
+  const startOptions = withCurrent(bookingSlots(rules).map((slot) => slot.startTime), values.startTime);
+  const endOptions = withCurrent(bookingSlotRuns(rules, values.startTime).map((run) => run.endTime), values.endTime);
   const endsNextDay = values.startTime !== '' && values.endTime !== '' && values.endTime < values.startTime;
   // react-hook-form's register is typed per form; these three fields exist on every slot form.
   const field = (name: keyof SlotFormValues) => register(name as Parameters<UseFormRegister<TValues>>[0]);
+  const startField = field('startTime');
+  const onStartChange = (event: ChangeEvent<HTMLSelectElement>) => {
+    const times = timesFromStart(rules, event.target.value, values.endTime === '' ? null : values);
+    if (times) onTimesChange(times);
+    else void startField.onChange(event);
+  };
   const a11y = (id: keyof SlotFormValues, hint = false) => ({
     'aria-invalid': Boolean(errors[id]),
     'aria-describedby': describedBy(`slot-${id}`, { hint, error: Boolean(errors[id]) }),
@@ -139,13 +168,13 @@ export function SlotFields<TValues extends SlotFormValues>({
 
   return (
     <div className="grid gap-4 sm:grid-cols-3">
-      <FormField id="slot-date" label="Date" error={errors.date?.message} hint={`Times are in ${timeZone.replaceAll('_', ' ')}.`}>
+      <FormField id="slot-date" label="Date" error={errors.date?.message} hint={`Times are in ${rules.timeZone.replaceAll('_', ' ')}.`}>
         <Input id="slot-date" type="date" {...a11y('date', !errors.date)} {...field('date')} />
       </FormField>
       <FormField id="slot-startTime" label="Start" error={errors.startTime?.message}>
-        <Select id="slot-startTime" {...a11y('startTime')} {...field('startTime')}>
+        <Select id="slot-startTime" {...a11y('startTime')} {...startField} value={values.startTime} onChange={onStartChange}>
           <option value="">Select</option>
-          {options.map((time) => (
+          {startOptions.map((time) => (
             <option key={time} value={time}>
               {time}
             </option>
@@ -156,11 +185,12 @@ export function SlotFields<TValues extends SlotFormValues>({
         id="slot-endTime"
         label="End"
         error={errors.endTime?.message}
-        hint={endsNextDay ? 'Ends the next day.' : undefined}
+        hint={`${endsNextDay ? 'Ends the next day. ' : ''}Slots last ${formatBookingInterval(rules.stepMinutes)}.`}
       >
-        <Select id="slot-endTime" {...a11y('endTime', endsNextDay && !errors.endTime)} {...field('endTime')}>
+        {/* Controlled: its options change with the start, so the browser cannot keep the value on its own. */}
+        <Select id="slot-endTime" {...a11y('endTime', !errors.endTime)} {...field('endTime')} value={values.endTime}>
           <option value="">Select</option>
-          {options.map((time) => (
+          {endOptions.map((time) => (
             <option key={time} value={time}>
               {time}
             </option>

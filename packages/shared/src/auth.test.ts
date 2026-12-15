@@ -39,8 +39,10 @@ describe('permissions', () => {
         'bookings.create',
         'bookings.update',
         'bookings.cancel',
+        'payments.read',
         'payments.record',
         'payments.refund',
+        'reports.read',
       ],
       STAFF: ['facilities.read', 'customers.read', 'customers.create', 'bookings.read', 'bookings.create', 'payments.record'],
     };
@@ -49,12 +51,14 @@ describe('permissions', () => {
     }
   });
 
-  it('keeps Staff from changing prices, cancelling, refunding and managing facilities or customers', () => {
+  it('keeps Staff from changing prices, cancelling, refunding, seeing payments or reports and managing facilities or customers', () => {
     const staff = getBusinessPermissions('STAFF');
     for (const permission of [
       'bookings.update',
       'bookings.cancel',
       'payments.refund',
+      'payments.read',
+      'reports.read',
       'facilities.manage',
       'customers.manage',
       'bookings.import',
