@@ -1,4 +1,5 @@
 import { parseRupeesToPaise, rupeesToPaise, type Paise } from '../money.js';
+import { MOBILE_NUMBER_FORMAT_MESSAGE, normalizeMobileNumber } from '../phone.js';
 
 /** A cell as read from a spreadsheet. XLSX cells keep their type; CSV cells are always strings. */
 export type BookingImportCell = string | number | boolean | null;
@@ -169,33 +170,21 @@ export function parseImportAmount(cell: BookingImportCell): ParseResult<Paise | 
 
 // ── Mobile numbers ─────────────────────────────────────────────
 
-const INDIAN_MOBILE_PATTERN = /^(?:\+91|91|0)?([6-9]\d{9})$/;
-/** International numbers: + and up to 15 digits (E.164). */
-const INTERNATIONAL_PATTERN = /^\+(\d{8,15})$/;
-/** Any other number (landlines, numbers saved without a country code). */
-const OTHER_NUMBER_PATTERN = /^\d{6,15}$/;
-const MOBILE_FORMAT_MESSAGE = 'Enter a phone number of 6 to 15 digits, e.g. 9876543210 or +44 7911 123456';
-
 /**
- * A phone number, or null when blank. Indian mobile numbers are normalised to their 10 digits, so "+91 98765 43210"
- * and "09876543210" are the same number. International numbers become "+" and digits ("00" counts as "+"); any
- * other number keeps its digits as written.
+ * A phone number from a cell, or null when blank, in the same normal form as customers' numbers
+ * (`normalizeMobileNumber`), so imported rows match existing customers.
  */
 export function parseImportMobileNumber(cell: BookingImportCell): ParseResult<string | null> {
   if (isBlankCell(cell)) return ok(null);
-  if (typeof cell === 'boolean') return fail(MOBILE_FORMAT_MESSAGE);
-  if (typeof cell === 'number' && !Number.isSafeInteger(cell)) return fail(MOBILE_FORMAT_MESSAGE);
+  if (typeof cell === 'boolean') return fail(MOBILE_NUMBER_FORMAT_MESSAGE);
+  if (typeof cell === 'number' && !Number.isSafeInteger(cell)) return fail(MOBILE_NUMBER_FORMAT_MESSAGE);
 
   const text = String(cell).trim();
   if (/^\d(?:\.\d+)?e\+?\d+$/i.test(text)) {
     return fail('The number was saved in scientific notation (e.g. 9.88E+09). Format the column as Text and re-enter it');
   }
-  const compact = text.replace(/[\s\-().]/g, '').replace(/^00/, '+');
-  const indian = INDIAN_MOBILE_PATTERN.exec(compact)?.[1];
-  if (indian) return ok(indian);
-  const international = INTERNATIONAL_PATTERN.exec(compact)?.[1];
-  if (international) return ok(`+${international}`);
-  return OTHER_NUMBER_PATTERN.test(compact) ? ok(compact) : fail(MOBILE_FORMAT_MESSAGE);
+  const normalized = normalizeMobileNumber(text);
+  return normalized === null ? fail(MOBILE_NUMBER_FORMAT_MESSAGE) : ok(normalized);
 }
 
 // ── Text ───────────────────────────────────────────────────────
