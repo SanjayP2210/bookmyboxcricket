@@ -1,4 +1,4 @@
-import { createUserSchema, type PasswordLink, type UserDto } from '@bookmyboxcricket/shared';
+import { createUserSchema, optionalPlatformRoleSchema, type PasswordLink, type UserDto } from '@bookmyboxcricket/shared';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Ban, KeyRound, RotateCcw, UserRound } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
@@ -23,7 +23,9 @@ import { UserFormFields, type UserFormValues } from './UserFormFields';
 import { UserStatusBadge } from './UserStatusBadge';
 import { UserStatusDialog } from './UserStatusDialog';
 
-const editSchema = createUserSchema.pick({ fullName: true, email: true, phone: true, platformRole: true });
+const editSchema = createUserSchema
+  .pick({ fullName: true, email: true, phone: true })
+  .extend({ platformRole: optionalPlatformRoleSchema });
 
 export function UserDetailPage() {
   const { id = '' } = useParams();
@@ -77,7 +79,8 @@ function toFormValues(user: UserDto): UserFormValues {
     fullName: user.fullName,
     email: user.email,
     phone: user.phone ?? '',
-    platformRole: user.platformRole ?? 'PLATFORM_SUPER_ADMIN',
+    // Business users have no platform role: never preselect one, or saving would grant it.
+    platformRole: user.platformRole ?? '',
   };
 }
 

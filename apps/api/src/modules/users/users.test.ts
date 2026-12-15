@@ -188,6 +188,23 @@ describe('PATCH /platform/users/:id', () => {
       'VALIDATION_ERROR',
     );
   });
+
+  it('can remove a platform role, and keeps a business user without one when other fields change', async () => {
+    const { agent } = await signedInSuperAdmin();
+    const admin = await createTestUser({ email: 'zara@example.com' });
+    const member = await createTestUser({ email: 'member@example.com', platformRole: null });
+
+    expect(expectData(await agent.request<UserDto>('PATCH', `/platform/users/${admin.id}`, { platformRole: '' })).platformRole).toBeNull();
+    const renamed = expectData(
+      await agent.request<UserDto>('PATCH', `/platform/users/${member.id}`, { fullName: 'Member Renamed', platformRole: null }),
+    );
+    expect(renamed).toMatchObject({ fullName: 'Member Renamed', platformRole: null });
+    expectError(
+      await agent.request('PATCH', `/platform/users/${member.id}`, { platformRole: 'BUSINESS_OWNER' }),
+      400,
+      'VALIDATION_ERROR',
+    );
+  });
 });
 
 describe('PATCH /platform/users/:id/status', () => {
@@ -239,13 +256,13 @@ describe('PATCH /platform/users/:id/status', () => {
 });
 
 describe('GET /platform/dashboard', () => {
-  it('reports real counts, recent users and activity, and no business count yet', async () => {
+  it('reports real counts, recent users and activity', async () => {
     const { agent } = await signedInSuperAdmin();
     expectData(await agent.request('POST', '/platform/users', newUser()));
     expectData(await agent.request('POST', '/platform/users', newUser({ email: 'off@example.com', status: 'disabled' })));
 
     const dashboard = expectData(await agent.request<PlatformDashboard>('GET', '/platform/dashboard'));
-    expect(dashboard).toMatchObject({ totalBusinesses: null, totalUsers: 3, activeUsers: 2, disabledUsers: 1 });
+    expect(dashboard).toMatchObject({ totalBusinesses: 0, totalUsers: 3, activeUsers: 2, disabledUsers: 1 });
     expect(dashboard.recentUsers[0]?.email).toBe('off@example.com');
     expect(dashboard.recentActivity.map((entry) => entry.action)).toEqual(['user.created', 'user.created', 'auth.login']);
     expect(dashboard.recentActivity[0]?.actor?.email).toBe('admin@example.com');

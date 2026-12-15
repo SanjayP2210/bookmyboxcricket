@@ -53,12 +53,22 @@ export const createUserSchema = z.strictObject({
 
 export type CreateUserInput = z.infer<typeof createUserSchema>;
 
+/**
+ * A platform role, or none: business users (who reach businesses through memberships) have no platform role.
+ * An empty string, as a form's "no platform access" option sends, means none.
+ */
+export const optionalPlatformRoleSchema = z.union([
+  platformRoleSchema,
+  z.literal('').transform(() => null),
+  z.null(),
+]);
+
 export const updateUserSchema = z
   .strictObject({
     fullName: fullNameSchema.optional(),
     email: emailSchema.optional(),
     phone: phoneSchema.optional(),
-    platformRole: platformRoleSchema.optional(),
+    platformRole: optionalPlatformRoleSchema.optional(),
   })
   .refine((input) => Object.values(input).some((value) => value !== undefined), 'Provide at least one field to update');
 

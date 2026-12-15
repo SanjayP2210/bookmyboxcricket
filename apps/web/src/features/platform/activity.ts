@@ -12,17 +12,71 @@ const ACTION_TEXT: Record<AuditAction, string> = {
   'user.disabled': 'disabled user',
   'user.reactivated': 'reactivated user',
   'user.password_link_issued': 'issued a password link for',
+  'business.created': 'created business',
+  'business.updated': 'updated business',
+  'business.suspended': 'suspended business',
+  'business.reactivated': 'reactivated business',
+  'membership.created': 'added',
+  'membership.updated': 'changed the access of',
+  'facility.created': 'added a facility to',
+  'facility.updated': 'updated a facility of',
+  'facility.status_changed': 'changed a facility status of',
+  'customer.created': 'added a customer to',
+  'customer.updated': 'updated a customer of',
+  'customer.archived': 'archived a customer of',
+  'customer.reactivated': 'reactivated a customer of',
+  'booking.created': 'made a booking in',
+  'booking.updated': 'updated a booking in',
+  'booking.rescheduled': 'rescheduled a booking in',
+  'booking.status_changed': 'changed a booking status in',
+  'booking.cancelled': 'cancelled a booking in',
+  'payment.recorded': 'recorded a payment in',
+  'payment.refunded': 'recorded a refund in',
+  'payment.voided': 'voided a payment in',
 };
 
 /** Self-actions read "Priya signed in"; actions on others read "Priya disabled user Zara". */
 const SELF_ACTIONS = new Set<AuditAction>(['auth.login', 'auth.logout', 'auth.password_set', 'auth.password_changed']);
 
+const BUSINESS_ACTIONS = new Set<AuditAction>([
+  'business.created',
+  'business.updated',
+  'business.suspended',
+  'business.reactivated',
+  'facility.created',
+  'facility.updated',
+  'facility.status_changed',
+  'customer.created',
+  'customer.updated',
+  'customer.archived',
+  'customer.reactivated',
+  'booking.created',
+  'booking.updated',
+  'booking.rescheduled',
+  'booking.status_changed',
+  'booking.cancelled',
+  'payment.recorded',
+  'payment.refunded',
+  'payment.voided',
+]);
+
+const MEMBERSHIP_ACTIONS = new Set<AuditAction>(['membership.created', 'membership.updated']);
+
 export function describeActivity(entry: AuditLogDto): string {
   const text = ACTION_TEXT[entry.action];
-  const actor = entry.actor?.fullName;
+  const actor = entry.actor?.fullName ?? 'Someone';
   const target = entry.target?.fullName ?? 'a deleted user';
+  const business = entry.business?.name ?? 'a business';
 
-  if (!actor) {
+  // "Priya created business Sixers Arena", "Priya added Zara to Sixers Arena".
+  if (BUSINESS_ACTIONS.has(entry.action)) return `${actor} ${text} ${business}`;
+  if (MEMBERSHIP_ACTIONS.has(entry.action)) {
+    return entry.action === 'membership.created'
+      ? `${actor} ${text} ${target} to ${business}`
+      : `${actor} ${text} ${target} in ${business}`;
+  }
+
+  if (!entry.actor) {
     return entry.target ? `${text} for ${target}` : text;
   }
   if (SELF_ACTIONS.has(entry.action)) return `${actor} ${text}`;

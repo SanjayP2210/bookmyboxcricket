@@ -1,4 +1,11 @@
-import { getPlatformPermissions, type AuthUser, type UserDto, type UserRef } from '@bookmyboxcricket/shared';
+import {
+  getBusinessPermissions,
+  getPlatformPermissions,
+  type AuthUser,
+  type BusinessRole,
+  type UserDto,
+  type UserRef,
+} from '@bookmyboxcricket/shared';
 import type { PopulateOptions, Types } from 'mongoose';
 import type { UserRecord } from './users.model.js';
 
@@ -49,15 +56,18 @@ type AuthUserSource = Pick<UserRecord, 'fullName' | 'email' | 'platformRole' | '
   _id: Types.ObjectId;
 };
 
-/** The signed-in user. Permissions are derived on the server from the stored role, never from the client. */
-export function toAuthUser(user: AuthUserSource): AuthUser {
+/**
+ * The signed-in user. Permissions are derived on the server, never from the client: the platform role's, plus the
+ * role in the session's active business (if any).
+ */
+export function toAuthUser(user: AuthUserSource, businessRole: BusinessRole | null = null): AuthUser {
   const platformRole = user.platformRole ?? null;
   return {
     id: user._id.toString(),
     fullName: user.fullName,
     email: user.email,
     platformRole,
-    permissions: getPlatformPermissions(platformRole),
+    permissions: [...getPlatformPermissions(platformRole), ...getBusinessPermissions(businessRole)],
     lastLoginAt: toIso(user.lastLoginAt ?? null),
   };
 }

@@ -13,8 +13,8 @@ export const PLATFORM_NAVIGATION: Navigation = {
     {
       title: 'Administration',
       items: [
-        { label: 'User Management', path: '/platform/users', icon: Users },
-        { label: 'Businesses', path: '/platform/businesses', icon: Building2 },
+        { label: 'User Management', path: '/platform/users', icon: Users, permission: 'platform.users.read' },
+        { label: 'Businesses', path: '/platform/businesses', icon: Building2, permission: 'platform.businesses.read' },
         { label: 'Roles & Permissions', path: '/platform/roles', icon: ShieldCheck },
         { label: 'Audit Logs', path: '/platform/audit-logs', icon: ScrollText },
       ],

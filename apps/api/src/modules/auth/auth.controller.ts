@@ -3,6 +3,7 @@ import {
   forgotPasswordSchema,
   loginSchema,
   resetPasswordSchema,
+  switchBusinessSchema,
   type AuthSession,
   type MessageResult,
 } from '@bookmyboxcricket/shared';
@@ -32,9 +33,13 @@ export const logout: RequestHandler = async (req, res) => {
   sendSuccess<MessageResult>(res, { message: 'Signed out' });
 };
 
-export const me: RequestHandler = (req, res) => {
-  const { user, csrfToken } = getAuth(req);
-  sendSuccess<AuthSession>(res, { user, csrfToken });
+export const me: RequestHandler = async (req, res) => {
+  sendSuccess<AuthSession>(res, await authService.describeSession(getAuth(req)));
+};
+
+export const switchBusiness: RequestHandler = async (req, res) => {
+  const input = switchBusinessSchema.parse(req.body);
+  sendSuccess<AuthSession>(res, await authService.switchActiveBusiness(getAuth(req), input));
 };
 
 export const forgotPassword: RequestHandler = async (req, res) => {

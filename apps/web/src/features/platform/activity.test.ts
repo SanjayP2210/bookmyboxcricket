@@ -9,6 +9,7 @@ const entry = (overrides: Partial<AuditLogDto>): AuditLogDto => ({
   action: 'auth.login',
   actor: priya,
   target: priya,
+  business: null,
   createdAt: new Date().toISOString(),
   ...overrides,
 });
@@ -22,6 +23,19 @@ describe('describeActivity', () => {
     );
     expect(describeActivity(entry({ action: 'platform.super_admin_bootstrapped', actor: null, target: priya }))).toBe(
       'First Super Admin account was created for Priya Sharma',
+    );
+  });
+
+  it('names the business for business and membership actions', () => {
+    const sixers = { id: 'b1', name: 'Sixers Arena' };
+    expect(describeActivity(entry({ action: 'business.created', target: null, business: sixers }))).toBe(
+      'Priya Sharma created business Sixers Arena',
+    );
+    expect(describeActivity(entry({ action: 'membership.created', target: zara, business: sixers }))).toBe(
+      'Priya Sharma added Zara Khan to Sixers Arena',
+    );
+    expect(describeActivity(entry({ action: 'membership.updated', target: zara, business: sixers }))).toBe(
+      'Priya Sharma changed the access of Zara Khan in Sixers Arena',
     );
   });
 });

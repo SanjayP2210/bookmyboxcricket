@@ -1,29 +1,17 @@
 import {
+  BUSINESS_ROLE_LABELS,
+  BUSINESS_ROLE_PERMISSIONS,
+  BUSINESS_ROLES,
   PLATFORM_ROLE_LABELS,
   PLATFORM_ROLE_PERMISSIONS,
   PLATFORM_ROLES,
-  type PlatformPermission,
+  type Permission,
 } from '@bookmyboxcricket/shared';
-import { Building2, Check, ScrollText } from 'lucide-react';
+import { Check, ScrollText } from 'lucide-react';
 import { Link } from 'react-router';
 import { Card } from '@/components/ui/Card';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { PageHeader } from '@/components/ui/PageHeader';
-
-export function BusinessesPage() {
-  return (
-    <>
-      <PageHeader title="Businesses" description="Box cricket businesses registered on the platform." />
-      <Card>
-        <EmptyState
-          icon={Building2}
-          title="Coming soon"
-          description="Business registration and management will be added in a later phase. No business data exists yet."
-        />
-      </Card>
-    </>
-  );
-}
 
 export function AuditLogsPage() {
   return (
@@ -45,11 +33,53 @@ export function AuditLogsPage() {
   );
 }
 
-const PERMISSION_LABELS: Record<PlatformPermission, string> = {
+const PERMISSION_LABELS: Record<Permission, string> = {
   'platform.dashboard.read': 'View the platform dashboard',
   'platform.users.read': 'View platform users',
   'platform.users.manage': 'Create, edit, disable and reset platform users',
+  'platform.businesses.read': 'View businesses and their members',
+  'platform.businesses.manage': 'Create, edit and suspend businesses; add and remove members',
+  'facilities.read': 'View facilities',
+  'facilities.manage': 'Add, edit and deactivate facilities',
+  'customers.read': 'View customers',
+  'customers.create': 'Add customers',
+  'customers.manage': 'Edit and archive customers',
+  'bookings.read': 'View bookings',
+  'bookings.create': 'Create bookings, with the initial price',
+  'bookings.update': 'Reschedule bookings, change prices and mark completed or no-show',
+  'bookings.cancel': 'Cancel bookings',
+  'bookings.import': 'Import historical bookings',
+  'payments.record': 'Record payments, including advances',
+  'payments.refund': 'Record refunds and void payments',
 };
+
+function RoleList<TRole extends string>({
+  roles,
+  labels,
+  permissions,
+}: {
+  roles: readonly TRole[];
+  labels: Record<TRole, string>;
+  permissions: Record<TRole, readonly Permission[]>;
+}) {
+  return (
+    <ul className="divide-y divide-slate-100">
+      {roles.map((role) => (
+        <li key={role} className="px-5 py-4">
+          <h3 className="text-sm font-semibold text-slate-900">{labels[role]}</h3>
+          <ul className="mt-2 space-y-1.5">
+            {permissions[role].map((permission) => (
+              <li key={permission} className="flex items-center gap-2 text-sm text-slate-600">
+                <Check className="size-4 shrink-0 text-emerald-600" aria-hidden="true" />
+                {PERMISSION_LABELS[permission]}
+              </li>
+            ))}
+          </ul>
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 /** Read-only view of the roles the API enforces. Custom roles are planned, not editable yet. */
 export function RolesPage() {
@@ -57,25 +87,20 @@ export function RolesPage() {
     <>
       <PageHeader
         title="Roles & Permissions"
-        description="Platform roles and what they allow. Editing roles is coming in a later phase."
+        description="What each role allows. Editing roles is coming in a later phase."
       />
-      <Card bodyClassName="p-0">
-        <ul className="divide-y divide-slate-100">
-          {PLATFORM_ROLES.map((role) => (
-            <li key={role} className="px-5 py-4">
-              <h2 className="text-sm font-semibold text-slate-900">{PLATFORM_ROLE_LABELS[role]}</h2>
-              <ul className="mt-2 space-y-1.5">
-                {PLATFORM_ROLE_PERMISSIONS[role].map((permission) => (
-                  <li key={permission} className="flex items-center gap-2 text-sm text-slate-600">
-                    <Check className="size-4 text-emerald-600" aria-hidden="true" />
-                    {PERMISSION_LABELS[permission]}
-                  </li>
-                ))}
-              </ul>
-            </li>
-          ))}
-        </ul>
-      </Card>
+      <div className="space-y-6">
+        <Card title="Platform roles" description="Held on the user account. They never grant access to a business's data." bodyClassName="p-0">
+          <RoleList roles={PLATFORM_ROLES} labels={PLATFORM_ROLE_LABELS} permissions={PLATFORM_ROLE_PERMISSIONS} />
+        </Card>
+        <Card
+          title="Business roles"
+          description="Held per business through a membership. They apply only inside that business and never grant platform access."
+          bodyClassName="p-0"
+        >
+          <RoleList roles={BUSINESS_ROLES} labels={BUSINESS_ROLE_LABELS} permissions={BUSINESS_ROLE_PERMISSIONS} />
+        </Card>
+      </div>
     </>
   );
 }

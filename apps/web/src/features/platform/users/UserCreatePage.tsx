@@ -1,8 +1,13 @@
-import { createUserSchema, type CreateUserResult } from '@bookmyboxcricket/shared';
+import {
+  createUserSchema,
+  optionalPlatformRoleSchema,
+  PLATFORM_ROLES,
+  type CreateUserResult,
+} from '@bookmyboxcricket/shared';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useForm } from 'react-hook-form';
 import { Link } from 'react-router';
-import type { z } from 'zod';
+import { z } from 'zod';
 import { Alert } from '@/components/ui/Alert';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
@@ -13,6 +18,11 @@ import { useCreateUser } from '../use-platform';
 import { BackToUsers } from './BackToUsers';
 import { PasswordLinkPanel } from './PasswordLinkPanel';
 import { UserFormFields, type UserFormValues } from './UserFormFields';
+
+/** The shared form fields allow "no platform role" (for edits); a new account must still get one. */
+const createFormSchema = createUserSchema.extend({
+  platformRole: optionalPlatformRoleSchema.pipe(z.enum(PLATFORM_ROLES, 'Select a role')),
+});
 
 const EMPTY_VALUES: UserFormValues = {
   fullName: '',
@@ -30,8 +40,8 @@ export function UserCreatePage() {
     reset,
     setError,
     formState: { errors },
-  } = useForm<UserFormValues, unknown, z.output<typeof createUserSchema>>({
-    resolver: zodResolver(createUserSchema),
+  } = useForm<UserFormValues, unknown, z.output<typeof createFormSchema>>({
+    resolver: zodResolver(createFormSchema),
     defaultValues: EMPTY_VALUES,
   });
 

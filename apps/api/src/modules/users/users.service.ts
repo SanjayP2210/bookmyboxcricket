@@ -111,6 +111,36 @@ export async function createUser(
   return { user: await getUser(user.id), passwordLink };
 }
 
+/**
+ * Creates an account for a new business member: no platform role, so it can reach only the businesses it is added to.
+ * Returns a one-time link for the person to set their password. The caller adds the membership.
+ */
+export async function createMemberAccount(
+  actorId: Types.ObjectId,
+  input: { fullName: string; email: string },
+  context: RequestContext,
+): Promise<{ userId: Types.ObjectId; passwordLink: PasswordLink }> {
+  if (await User.exists({ email: input.email })) throw AppError.conflict(DUPLICATE_EMAIL_MESSAGE);
+  const user = await User.create({
+    fullName: input.fullName,
+    email: input.email,
+    phone: null,
+    platformRole: null,
+    status: 'active',
+    createdBy: actorId,
+    updatedBy: actorId,
+  });
+  const passwordLink = await issuePasswordToken(user._id, 'invite', actorId);
+  await recordAudit({
+    action: 'user.created',
+    actorId,
+    targetUserId: user._id,
+    details: { platformRole: null, status: 'active', source: 'business_member' },
+    context,
+  });
+  return { userId: user._id, passwordLink };
+}
+
 export async function updateUser(
   actor: AuthUser,
   id: string,

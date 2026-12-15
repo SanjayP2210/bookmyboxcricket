@@ -5,28 +5,32 @@ import {
   CSRF_HEADER,
   type ApiResponse,
   type AuthSession,
+  type BusinessRole,
   type PlatformRole,
   type UserStatus,
 } from '@bookmyboxcricket/shared';
-import { MongoMemoryServer } from 'mongodb-memory-server';
-import mongoose from 'mongoose';
+import { MongoMemoryReplSet } from 'mongodb-memory-server';
+import mongoose, { type Types } from 'mongoose';
 import { afterAll, afterEach, beforeAll } from 'vitest';
 import { ensureIndexes } from '../config/indexes.js';
 import { createApp } from '../create-app.js';
+import { Business } from '../modules/businesses/businesses.model.js';
+import { Membership } from '../modules/memberships/memberships.model.js';
 import { User } from '../modules/users/users.model.js';
 import { hashPassword } from '../utils/password.js';
 
 /**
- * Runs the file's tests against a throwaway in-memory MongoDB and a real HTTP server.
+ * Runs the file's tests against a throwaway in-memory MongoDB and a real HTTP server. The database is a one-node
+ * replica set, as on Atlas, because bookings and payments are written in transactions.
  * Never connects to the database in MONGODB_URI.
  */
 export function useTestApp(): { baseUrl: () => string } {
-  let mongo: MongoMemoryServer | undefined;
+  let mongo: MongoMemoryReplSet | undefined;
   let server: Server | undefined;
   let url = '';
 
   beforeAll(async () => {
-    mongo = await MongoMemoryServer.create();
+    mongo = await MongoMemoryReplSet.create({ replSet: { count: 1 } });
     await mongoose.connect(mongo.getUri(), { dbName: 'bookmyboxcricket-test' });
     await ensureIndexes();
     server = createApp().listen(0);
@@ -68,6 +72,35 @@ export async function createTestUser(options: TestUserOptions = {}) {
     passwordHash: password === null ? null : await hashPassword(password),
     passwordSetAt: password === null ? null : new Date(),
   });
+}
+
+/** A business (tenant) with the defaults a new business gets. */
+export async function createTestBusiness(name = 'Sixers Arena', status: 'active' | 'suspended' = 'active') {
+  return Business.create({ name, status, timezone: 'Asia/Kolkata', currency: 'INR', bookingTimeStepMinutes: 30 });
+}
+
+export async function addTestMembership(
+  business: { _id: Types.ObjectId | string },
+  user: { _id: Types.ObjectId | string },
+  role: BusinessRole,
+  status: 'active' | 'disabled' = 'active',
+) {
+  return Membership.create({ tenantId: business._id, userId: user._id, role, status });
+}
+
+/** A signed-in business user with one membership, so the business is selected at sign-in. */
+export async function signedInBusinessUser(
+  baseUrl: () => string,
+  business: { _id: Types.ObjectId | string },
+  role: BusinessRole,
+  email = `${role.toLowerCase()}@example.com`,
+) {
+  const user = await createTestUser({ email, fullName: role, platformRole: null });
+  await addTestMembership(business, user, role);
+  const agent = new TestAgent(baseUrl);
+  const session = await agent.login(email);
+  if (!session.body.success) throw new Error(`Login failed: ${JSON.stringify(session.body)}`);
+  return { agent, user, session: session.body.data };
 }
 
 export interface TestResponse<TData> {

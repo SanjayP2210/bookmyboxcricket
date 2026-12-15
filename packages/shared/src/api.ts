@@ -6,8 +6,12 @@ export const ERROR_CODES = [
   'VALIDATION_ERROR',
   'UNAUTHORIZED',
   'FORBIDDEN',
+  /** Signed in, but no business is selected (none available, or one must be chosen first). */
+  'NO_ACTIVE_BUSINESS',
   'NOT_FOUND',
   'CONFLICT',
+  /** The facility already has a booking that overlaps the requested time. */
+  'BOOKING_CONFLICT',
   'INVALID_CREDENTIALS',
   'ACCOUNT_DISABLED',
   'RATE_LIMITED',
