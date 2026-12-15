@@ -58,7 +58,7 @@ export function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-/** The slot's UTC start and end under the business's timezone and time step, or a field error. */
+/** The slot's UTC start and end under the business's timezone and current booking interval, or a field error. */
 function resolveSlot(tenant: TenantContext, slot: LocalSlot) {
   const result = localSlotToUtc(slot, {
     timeZone: tenant.business.timezone,

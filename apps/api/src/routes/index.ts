@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { authRouter } from '../modules/auth/auth.routes.js';
 import { bookingImportsRouter } from '../modules/booking-imports/booking-imports.routes.js';
 import { bookingsRouter } from '../modules/bookings/bookings.routes.js';
+import { businessSettingsRouter } from '../modules/business-settings/business-settings.routes.js';
 import { customersRouter } from '../modules/customers/customers.routes.js';
 import { dashboardRouter } from '../modules/dashboard/dashboard.routes.js';
 import { facilitiesRouter } from '../modules/facilities/facilities.routes.js';
@@ -18,6 +19,7 @@ apiV1Router.use('/auth', authRouter);
 apiV1Router.use('/platform', platformRouter);
 apiV1Router.use('/booking-imports', bookingImportsRouter);
 // Business modules: scoped to the session's active business.
+apiV1Router.use('/business-settings', businessSettingsRouter);
 apiV1Router.use('/facilities', facilitiesRouter);
 apiV1Router.use('/customers', customersRouter);
 apiV1Router.use('/bookings', bookingsRouter);

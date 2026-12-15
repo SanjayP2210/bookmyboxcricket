@@ -1,10 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { switchBusinessSchema } from './auth.js';
+import { formatBookingInterval } from './booking-time.js';
 import {
   addMemberSchema,
+  BOOKING_INTERVAL_MINUTES,
   canonicalTimeZone,
   createBusinessSchema,
+  NEW_BUSINESS_DEFAULTS,
+  resolveBookingInterval,
   updateBusinessSchema,
+  updateBusinessSettingsSchema,
   updateMemberSchema,
 } from './businesses.js';
 import { createFacilitySchema, facilityNameKey, updateFacilitySchema } from './facilities.js';
@@ -59,5 +64,43 @@ describe('facility schemas', () => {
     expect(createFacilitySchema.safeParse({ name: 'Box', sport: 'box_cricket', tenantId: 'x' }).success).toBe(false);
     expect(updateFacilitySchema.safeParse({ status: 'inactive' }).success).toBe(false);
     expect(updateFacilitySchema.safeParse({}).success).toBe(false);
+  });
+});
+
+describe('booking interval', () => {
+  it('offers 30 minutes to 3 hours and defaults to 30', () => {
+    expect(BOOKING_INTERVAL_MINUTES).toEqual([30, 60, 90, 120, 150, 180]);
+    expect(NEW_BUSINESS_DEFAULTS.bookingTimeStepMinutes).toBe(30);
+    expect(BOOKING_INTERVAL_MINUTES.map(formatBookingInterval)).toEqual([
+      '30 minutes',
+      '1 hour',
+      '1 hour 30 minutes',
+      '2 hours',
+      '2 hours 30 minutes',
+      '3 hours',
+    ]);
+  });
+
+  it('reads a missing or unsupported stored value as the default', () => {
+    expect(resolveBookingInterval(undefined)).toBe(30);
+    expect(resolveBookingInterval(null)).toBe(30);
+    expect(resolveBookingInterval(15)).toBe(30);
+    expect(resolveBookingInterval(90)).toBe(90);
+  });
+
+  it('accepts only the supported values, and nothing else in the body', () => {
+    for (const minutes of BOOKING_INTERVAL_MINUTES) {
+      expect(updateBusinessSettingsSchema.parse({ bookingTimeStepMinutes: minutes })).toEqual({ bookingTimeStepMinutes: minutes });
+    }
+    for (const body of [
+      { bookingTimeStepMinutes: 45 },
+      { bookingTimeStepMinutes: 0 },
+      { bookingTimeStepMinutes: '60' },
+      { bookingTimeStepMinutes: 60.5 },
+      {},
+      { bookingTimeStepMinutes: 60, tenantId: '507f1f77bcf86cd799439011' },
+    ]) {
+      expect(updateBusinessSettingsSchema.safeParse(body).success).toBe(false);
+    }
   });
 });

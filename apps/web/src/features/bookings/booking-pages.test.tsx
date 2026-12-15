@@ -3,21 +3,23 @@ import {
   summarizePayments,
   type AuthSession,
   type BookingDetailDto,
+  type BookingIntervalMinutes,
   type BusinessRole,
   type CustomerDto,
   type FacilityDto,
 } from '@bookmyboxcricket/shared';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { UserMenu } from '@/features/auth/UserMenu';
 import { jsonResponse, renderRoutes } from '@/test/render';
 import { BookingCreatePage } from './BookingCreatePage';
 import { BookingDetailPage } from './BookingDetailPage';
 
-function sessionFor(role: BusinessRole): AuthSession {
+function sessionFor(role: BusinessRole, bookingTimeStepMinutes: BookingIntervalMinutes = 30): AuthSession {
   return {
     csrfToken: 'csrf',
     user: { id: 'u1', fullName: 'Test User', email: 'u@example.com', platformRole: null, permissions: getBusinessPermissions(role), lastLoginAt: null },
-    activeBusiness: { id: 'b1', name: 'Sixers Arena', role, timezone: 'Asia/Kolkata', currency: 'INR', bookingTimeStepMinutes: 30 },
+    activeBusiness: { id: 'b1', name: 'Sixers Arena', role, timezone: 'Asia/Kolkata', currency: 'INR', bookingTimeStepMinutes },
     businesses: [{ id: 'b1', name: 'Sixers Arena', role }],
   };
 }
@@ -118,6 +120,7 @@ describe('Booking calendar (new booking)', () => {
 
   const isCreate = (url: string, init?: RequestInit) => url.endsWith('/bookings') && init?.method === 'POST';
   const slot = (name: string) => screen.getByRole('button', { name: `${name}, available` });
+  const extendSlot = (name: string) => screen.getByRole('button', { name: `${name}, available, extends the booking` });
 
   async function goToDate() {
     fireEvent.change(await screen.findByLabelText('Go to date'), { target: { value: '2030-06-15' } });
@@ -138,7 +141,9 @@ describe('Booking calendar (new booking)', () => {
     renderCreate();
     await goToDate();
     expect(screen.getByRole('button', { name: 'Box A', pressed: true })).toBeTruthy();
-    expect(screen.getAllByText('Booked · BK-000007')).toHaveLength(4);
+    // Shown once, at its own times: 20:00–22:00 covers the end of the evening and the start of the night.
+    expect(screen.getAllByText('Booked · BK-000007')).toHaveLength(2);
+    expect(screen.getAllByText('20:00–22:00')).toHaveLength(2);
     expect(screen.queryByRole('button', { name: /^20:00 to 20:30/ })).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: 'Box B' }));
@@ -155,7 +160,8 @@ describe('Booking calendar (new booking)', () => {
     renderCreate();
     await goToDate();
     fireEvent.click(slot('18:00 to 18:30'));
-    fireEvent.click(slot('19:30 to 20:00'));
+    expect(screen.getByText('Extend to 20:00')).toBeTruthy();
+    fireEvent.click(extendSlot('19:30 to 20:00'));
     expect((screen.getByLabelText('Start') as HTMLSelectElement).value).toBe('18:00');
     expect((screen.getByLabelText('End') as HTMLSelectElement).value).toBe('20:00');
     expect(screen.getByText('2 h')).toBeTruthy();
@@ -268,6 +274,203 @@ describe('Booking calendar (new booking)', () => {
   });
 });
 
+describe('Booking calendar under the business interval', () => {
+  const DATE = '2030-06-15';
+  const boxB: FacilityDto = { ...facility, id: 'f2', name: 'Box B' };
+  const isCreate = (url: string, init?: RequestInit) => url.endsWith('/bookings') && init?.method === 'POST';
+  const slotName = (start: string, end: string) => `${start} to ${end}, available`;
+  const value = (label: string) => (screen.getByLabelText(label) as HTMLSelectElement).value;
+  const optionsOf = (label: string) =>
+    [...(screen.getByLabelText(label) as HTMLSelectElement).options].map((option) => option.value).filter(Boolean);
+  const freeSlots = () => screen.getAllByRole('button', { name: /^\d\d:\d\d to \d\d:\d\d, available/ });
+
+  // 20:00–22:00 IST on Box A.
+  const evening = bookingWith({
+    id: 'bk7',
+    reference: 'BK-000007',
+    startAt: '2030-06-15T14:30:00.000Z',
+    endAt: '2030-06-15T16:30:00.000Z',
+    local: { date: DATE, startTime: '20:00', endTime: '22:00', endsNextDay: false },
+  });
+
+  function renderCalendar(
+    interval: BookingIntervalMinutes,
+    schedules: Record<string, BookingDetailDto[]> = {},
+    handle: (url: string, init?: RequestInit) => Response | undefined = () => undefined,
+  ) {
+    const fetchMock = stubApi('STAFF', (url, init) => {
+      const handled = handle(url, init);
+      if (handled) return handled;
+      if (url.endsWith('/auth/me')) return ok(sessionFor('STAFF', interval));
+      if (url.includes('/facilities')) return ok([facility, boxB]);
+      const date = /\/bookings\/schedule\?date=(.+)$/.exec(url)?.[1];
+      return date ? ok(schedules[date] ?? []) : undefined;
+    });
+    renderRoutes(
+      [
+        { path: '/', element: <><UserMenu /><p>Dashboard</p></> },
+        { path: '/bookings/new', element: <><UserMenu /><BookingCreatePage /></> },
+      ],
+      '/bookings/new',
+    );
+    return fetchMock;
+  }
+
+  async function goToDate(firstSlot: string) {
+    fireEvent.change(await screen.findByLabelText('Go to date'), { target: { value: DATE } });
+    await screen.findByRole('button', { name: firstSlot });
+  }
+
+  it.each([
+    [30, '10:30', '11:00', '11:30'],
+    [60, '11:00', '11:30', '12:00'],
+    [90, '11:30', '12:00', '12:30'],
+    [120, '12:00', '12:30', '13:00'],
+    [150, '12:30', '13:00', '13:30'],
+    [180, '13:00', '13:30', '14:00'],
+  ] as const)(
+    'with %i minutes: 10:00, 10:30 and 11:00 can all be clicked, each one interval long',
+    async (interval, endFrom10, endFrom1030, endFrom11) => {
+      renderCalendar(interval);
+      await goToDate(slotName('10:00', endFrom10));
+      // One slot for every 30-minute start of the day.
+      expect(freeSlots()).toHaveLength(48);
+      // Latest first: an earlier slot always starts a new selection rather than extending this one.
+      for (const [start, end] of [['11:00', endFrom11], ['10:30', endFrom1030], ['10:00', endFrom10]] as const) {
+        fireEvent.click(screen.getByRole('button', { name: slotName(start, end) }));
+        expect([value('Start'), value('End')]).toEqual([start, end]);
+      }
+      // The start list offers every mark; the end list only whole intervals after the start.
+      expect(optionsOf('Start')).toHaveLength(48);
+      expect(optionsOf('End')).toHaveLength(Math.ceil((24 * 60) / interval) - 1);
+      expect(optionsOf('End')[0]).toBe(endFrom10);
+    },
+  );
+
+  it('sends a 90-minute booking from 10:30, and a longer one after extending', async () => {
+    const fetchMock = renderCalendar(90, {}, (url, init) =>
+      isCreate(url, init) ? jsonResponse(201, { success: true, data: bookingWith() }) : undefined,
+    );
+    await goToDate(slotName('10:00', '11:30'));
+    fireEvent.click(screen.getByRole('button', { name: slotName('10:30', '12:00') }));
+    // 11:00 is not a whole interval later, so it would start again; 12:00 extends.
+    expect(screen.getByRole('button', { name: slotName('11:00', '12:30') })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '12:00 to 13:30, available, extends the booking' }));
+    expect([value('Start'), value('End')]).toEqual(['10:30', '13:30']);
+    expect(screen.getByText('3 h')).toBeTruthy();
+
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Find a customer' }), { target: { value: 'Priya' } });
+    fireEvent.click(await screen.findByRole('button', { name: /Priya Sharma/ }));
+    fireEvent.change(screen.getByLabelText('Price (₹)'), { target: { value: '1500' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create Booking' }));
+    await screen.findByText('BK-000001 booked');
+    const call = fetchMock.mock.calls.find(([url, init]) => isCreate(url, init));
+    expect(JSON.parse(String(call?.[1]?.body))).toMatchObject({ date: DATE, startTime: '10:30', endTime: '13:30' });
+  });
+
+  it('changing the start keeps the length in whole intervals', async () => {
+    renderCalendar(90);
+    await goToDate(slotName('10:00', '11:30'));
+    fireEvent.change(screen.getByLabelText('Start'), { target: { value: '10:00' } });
+    expect(value('End')).toBe('11:30');
+    fireEvent.change(screen.getByLabelText('Start'), { target: { value: '10:30' } });
+    expect(value('End')).toBe('12:00');
+  });
+
+  it('offers no start that would run into a booking, and says how much time is free', async () => {
+    renderCalendar(90, { [DATE]: [evening] });
+    await goToDate(slotName('10:00', '11:30'));
+    // Touching the booking on either side is fine.
+    expect(screen.getByRole('button', { name: slotName('18:30', '20:00') })).toBeTruthy();
+    expect(screen.getByRole('button', { name: slotName('22:00', '23:30') })).toBeTruthy();
+    for (const start of ['19:00', '19:30', '20:00', '21:30']) {
+      expect(screen.queryByRole('button', { name: new RegExp(`^${start} to`) })).toBeNull();
+    }
+    expect(screen.getByText('Only 1 h free')).toBeTruthy();
+    expect(screen.getByText('Only 30 min free')).toBeTruthy();
+  });
+
+  it('keeps the interval and the day for every facility, and clears the selection', async () => {
+    renderCalendar(120, { [DATE]: [evening] });
+    await goToDate(slotName('10:00', '12:00'));
+    fireEvent.click(screen.getByRole('button', { name: slotName('10:00', '12:00') }));
+    fireEvent.click(screen.getByRole('button', { name: 'Box B' }));
+    expect(value('Start')).toBe('');
+    // Box A's booking does not block Box B; its slots are just as long.
+    expect(freeSlots()).toHaveLength(48);
+    expect(screen.getByRole('button', { name: slotName('20:00', '22:00') })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Box A' }));
+    expect(screen.queryByRole('button', { name: slotName('20:00', '22:00') })).toBeNull();
+  });
+
+  it('checks a slot past midnight against the next day’s bookings', async () => {
+    // 00:30–02:00 IST on the 16th.
+    const nextDay = bookingWith({
+      id: 'bk8',
+      reference: 'BK-000008',
+      startAt: '2030-06-15T19:00:00.000Z',
+      endAt: '2030-06-15T20:30:00.000Z',
+      local: { date: '2030-06-16', startTime: '00:30', endTime: '02:00', endsNextDay: false },
+    });
+    renderCalendar(90, { '2030-06-16': [nextDay] });
+    await goToDate(slotName('23:00', '00:30'));
+    expect(screen.queryByRole('button', { name: /^23:30 to/ })).toBeNull();
+    expect(screen.getByText('Only 1 h free')).toBeTruthy();
+    // It belongs to the next day, so it is not listed on this one.
+    expect(screen.queryByText('Booked · BK-000008')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: slotName('23:00', '00:30') }));
+    expect(screen.getByText(/1 h 30 min · Ends the next day/)).toBeTruthy();
+  });
+
+  it('shows a booking from the night before at its own times', async () => {
+    const overnight = bookingWith({
+      id: 'bk9',
+      reference: 'BK-000009',
+      startAt: '2030-06-14T17:30:00.000Z',
+      endAt: '2030-06-14T20:30:00.000Z',
+      local: { date: '2030-06-14', startTime: '23:00', endTime: '02:00', endsNextDay: true },
+    });
+    renderCalendar(60, { [DATE]: [overnight] });
+    await goToDate(slotName('02:00', '03:00'));
+    expect(screen.getByText('23:00–02:00')).toBeTruthy();
+    expect(screen.getByText('Previous day')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^01:30 to/ })).toBeNull();
+  });
+
+  it('follows the interval of the business switched to', async () => {
+    const businesses = [
+      { id: 'b1', name: 'Sixers Arena', role: 'STAFF' as const },
+      { id: 'b2', name: 'Night Box', role: 'STAFF' as const },
+    ];
+    const first: AuthSession = { ...sessionFor('STAFF', 60), businesses };
+    const second: AuthSession = { ...sessionFor('STAFF', 150), businesses };
+    if (second.activeBusiness) second.activeBusiness = { ...second.activeBusiness, id: 'b2', name: 'Night Box' };
+    let session = first;
+    stubApi('STAFF', (url, init) => {
+      if (url.endsWith('/auth/active-business') && init?.method === 'POST') session = second;
+      return url.includes('/auth/') ? ok(session) : undefined;
+    });
+    const { router } = renderRoutes(
+      [
+        { path: '/', element: <><UserMenu /><p>Dashboard</p></> },
+        { path: '/bookings/new', element: <><UserMenu /><BookingCreatePage /></> },
+      ],
+      '/bookings/new',
+    );
+    await goToDate(slotName('10:00', '11:00'));
+    fireEvent.click(screen.getByRole('button', { name: slotName('10:00', '11:00') }));
+
+    fireEvent.click(screen.getByRole('button', { name: /^Account menu/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Night Box' }));
+    await screen.findByText('Dashboard');
+    await router.navigate('/bookings/new');
+    await goToDate(slotName('10:00', '12:30'));
+    expect(value('Start')).toBe('');
+    expect(screen.queryByRole('button', { name: slotName('10:00', '11:00') })).toBeNull();
+    expect(screen.getByText(/multiples of 2 hours 30 minutes/)).toBeTruthy();
+  });
+});
+
 describe('Booking detail', () => {
   const renderDetail = () => renderRoutes([{ path: '/bookings/:id', element: <BookingDetailPage /> }], '/bookings/bk1');
 
@@ -290,6 +493,32 @@ describe('Booking detail', () => {
     }
     // Not started yet: it cannot be marked completed or no-show.
     expect(screen.queryByRole('button', { name: 'Mark completed' })).toBeNull();
+  });
+
+  it('reschedules to any 30-minute start for a whole number of the business’s intervals', async () => {
+    // A 3-hour booking (22:00–01:00) in a business now on 90 minutes.
+    const fetchMock = stubApi('FACILITY_MANAGER', (url) => {
+      if (url.endsWith('/auth/me')) return ok(sessionFor('FACILITY_MANAGER', 90));
+      if (url.includes('/bookings/bk1')) return ok(bookingWith());
+      return undefined;
+    });
+    renderDetail();
+    fireEvent.click(await screen.findByRole('button', { name: 'Reschedule' }));
+    const dialog = await screen.findByRole('dialog');
+    const select = (label: string) => within(dialog).getByLabelText(label) as HTMLSelectElement;
+    const options = (label: string) => [...select(label).options].map((option) => option.value).filter(Boolean);
+    // It opens on the booking's current times.
+    await waitFor(() => expect([select('Start').value, select('End').value]).toEqual(['22:00', '01:00']));
+    expect(options('Start')).toHaveLength(48);
+    expect(options('End').slice(0, 3)).toEqual(['23:30', '01:00', '02:30']);
+
+    fireEvent.change(select('Start'), { target: { value: '10:30' } });
+    await waitFor(() => expect(options('End')).toContain('12:00'));
+    fireEvent.change(select('End'), { target: { value: '12:00' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Reschedule' }));
+    await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => url.endsWith('/bookings/bk1/reschedule'))).toBe(true));
+    const call = fetchMock.mock.calls.find(([url]) => url.endsWith('/bookings/bk1/reschedule'));
+    expect(JSON.parse(String(call?.[1]?.body))).toEqual({ facilityId: 'f1', date: '2030-06-15', startTime: '10:30', endTime: '12:00' });
   });
 
   it('shows a cancelled booking as owing nothing, with the amount retained', async () => {

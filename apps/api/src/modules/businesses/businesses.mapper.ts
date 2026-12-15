@@ -1,4 +1,4 @@
-import type { BusinessDto, MembershipDto } from '@bookmyboxcricket/shared';
+import { resolveBookingInterval, type BusinessDto, type MembershipDto } from '@bookmyboxcricket/shared';
 import type { PopulateOptions, Types } from 'mongoose';
 import type { MembershipRecord } from '../memberships/memberships.model.js';
 import { toUserRef, USER_REF_FIELDS, type PopulatedUserRef } from '../users/users.mapper.js';
@@ -24,7 +24,7 @@ export function toBusinessDto(business: BusinessLean, memberCount: number): Busi
     status: business.status,
     timezone: business.timezone,
     currency: business.currency,
-    bookingTimeStepMinutes: business.bookingTimeStepMinutes,
+    bookingTimeStepMinutes: resolveBookingInterval(business.bookingTimeStepMinutes),
     memberCount,
     createdAt: business.createdAt.toISOString(),
     updatedAt: business.updatedAt.toISOString(),

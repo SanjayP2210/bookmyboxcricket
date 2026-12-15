@@ -1,4 +1,10 @@
-import { BUSINESS_STATUSES, CURRENCIES, type BusinessStatus, type Currency } from '@bookmyboxcricket/shared';
+import {
+  BUSINESS_STATUSES,
+  CURRENCIES,
+  NEW_BUSINESS_DEFAULTS,
+  type BusinessStatus,
+  type Currency,
+} from '@bookmyboxcricket/shared';
 import mongoose, { Schema, type Types } from 'mongoose';
 
 /**
@@ -11,7 +17,11 @@ export interface BusinessRecord {
   /** IANA timezone for interpreting the business's dates and times. */
   timezone: string;
   currency: Currency;
-  /** Booking start and end times fall on multiples of this many minutes, in the business's timezone. */
+  /**
+   * The booking interval, one value for every facility of the business (30, 60, 90, 120, 150 or 180; default 30).
+   * Bookings start on any 30-minute mark in the business's timezone and last a whole number of intervals.
+   * Records saved before the setting existed read as the default; changing it never alters existing bookings.
+   */
   bookingTimeStepMinutes: number;
   createdBy: Types.ObjectId | null;
   updatedBy: Types.ObjectId | null;
@@ -28,7 +38,15 @@ const businessSchema = new Schema<BusinessRecord>(
     status: { type: String, enum: BUSINESS_STATUSES, required: true, default: 'active' },
     timezone: { type: String, required: true, maxlength: 64 },
     currency: { type: String, enum: CURRENCIES, required: true },
-    bookingTimeStepMinutes: { type: Number, required: true, min: 1, max: 1440 },
+    // The API accepts only the offered intervals. Not repeated here: a save validates stored values too, so a business
+    // holding one no longer offered could not be renamed or suspended.
+    bookingTimeStepMinutes: {
+      type: Number,
+      required: true,
+      min: 1,
+      max: 1440,
+      default: NEW_BUSINESS_DEFAULTS.bookingTimeStepMinutes,
+    },
     createdBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
     updatedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
     suspendedAt: { type: Date, default: null },

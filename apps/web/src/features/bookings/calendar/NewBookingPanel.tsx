@@ -1,14 +1,15 @@
 import {
   BOOKING_NOTES_MAX_LENGTH,
+  endTimeOptions,
+  formatBookingInterval,
   hasPermission,
   localSlotToUtc,
-  minutesToTime,
   PAYMENT_METHOD_LABELS,
   PAYMENT_METHODS,
   timeOptions,
-  timeToMinutes,
   type BookingDetailDto,
   type BookingDto,
+  type SlotRules,
 } from '@bookmyboxcricket/shared';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { CalendarClock } from 'lucide-react';
@@ -27,6 +28,7 @@ import { applyServerFieldErrors, describedBy } from '@/lib/form-errors';
 import { rupeesSchema } from '../booking-ui';
 import { CustomerPicker, type PickedCustomer } from '../CustomerPicker';
 import { useCreateBooking } from '../use-bookings';
+import { selectionFromTimes, timesFromStart } from './availability';
 import { BookingPriceSummary, previewPaise } from './BookingPriceSummary';
 
 const formSchema = z
@@ -63,8 +65,7 @@ export interface SlotTimes {
 interface NewBookingPanelProps {
   facility: { id: string; name: string } | null;
   date: string;
-  timeZone: string;
-  stepMinutes: number;
+  rules: SlotRules;
   times: SlotTimes;
   onTimesChange: (times: SlotTimes) => void;
   /** A known booking overlapping the chosen times, from the calendar's data. */
@@ -78,7 +79,7 @@ function formatDuration(minutes: number): string {
 }
 
 /** The booking form beside the calendar. Creates through the normal booking API, which re-checks the slot. */
-export function NewBookingPanel({ facility, date, timeZone, stepMinutes, times, onTimesChange, conflict }: NewBookingPanelProps) {
+export function NewBookingPanel({ facility, date, rules, times, onTimesChange, conflict }: NewBookingPanelProps) {
   const createBooking = useCreateBooking();
   const { data: session } = useSession();
   const canTakePayment = session ? hasPermission(session.user.permissions, 'payments.record') : false;
@@ -95,9 +96,10 @@ export function NewBookingPanel({ facility, date, timeZone, stepMinutes, times, 
     formState: { errors },
   } = useForm<FormValues, unknown, z.output<typeof formSchema>>({ resolver: zodResolver(formSchema), defaultValues: EMPTY_FORM });
 
-  const options = timeOptions(stepMinutes);
+  const startOptions = timeOptions();
+  const endOptions = endTimeOptions(times.startTime, rules.stepMinutes);
   const hasTimes = times.startTime !== '' && times.endTime !== '';
-  const slot = hasTimes ? localSlotToUtc({ date, ...times }, { timeZone, stepMinutes }) : null;
+  const slot = hasTimes ? localSlotToUtc({ date, ...times }, rules) : null;
   const pricePreview = previewPaise(watch('price'));
   const advanceText = watch('advance');
   const advancePreview = previewPaise(advanceText);
@@ -108,12 +110,8 @@ export function NewBookingPanel({ facility, date, timeZone, stepMinutes, times, 
     onTimesChange(next);
   };
 
-  const onStartChange = (startTime: string) => {
-    const start = timeToMinutes(startTime);
-    // A first start time comes with one step, which the end can then extend.
-    const endTime = times.endTime === '' && start !== null ? minutesToTime(start + stepMinutes) : times.endTime;
-    changeTimes({ startTime, endTime });
-  };
+  const onStartChange = (startTime: string) =>
+    changeTimes(timesFromStart(startTime, selectionFromTimes(times.startTime, times.endTime), rules.stepMinutes));
 
   /** Checks what the form schema cannot see: the customer and the chosen times. */
   function checkSelection(): boolean {
@@ -236,7 +234,7 @@ export function NewBookingPanel({ facility, date, timeZone, stepMinutes, times, 
                 onChange={(event) => onStartChange(event.target.value)}
               >
                 <option value="">Select</option>
-                {options.map((time) => (
+                {startOptions.map((time) => (
                   <option key={time} value={time}>
                     {time}
                   </option>
@@ -252,8 +250,8 @@ export function NewBookingPanel({ facility, date, timeZone, stepMinutes, times, 
                 aria-describedby={describedBy('slot-time', { hint: endsNextDay && !timeError, error: Boolean(timeError) })}
                 onChange={(event) => changeTimes({ ...times, endTime: event.target.value })}
               >
-                <option value="">Select</option>
-                {options.map((time) => (
+                <option value="">{times.startTime === '' ? 'Pick a start' : 'Select'}</option>
+                {endOptions.map((time) => (
                   <option key={time} value={time}>
                     {time}
                   </option>
@@ -279,7 +277,10 @@ export function NewBookingPanel({ facility, date, timeZone, stepMinutes, times, 
             ) : slot && !slot.ok ? (
               <p className="font-medium text-red-600">{slot.message}</p>
             ) : (
-              <p className="text-slate-500">Pick a free slot, or click two slots for a longer booking.</p>
+              <p className="text-slate-500">
+                Pick a free slot, then “Extend” for a longer booking. Bookings start on the hour or half hour and last
+                multiples of {formatBookingInterval(rules.stepMinutes)}.
+              </p>
             )}
           </div>
         </fieldset>

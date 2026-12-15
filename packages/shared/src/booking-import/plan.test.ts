@@ -140,6 +140,30 @@ describe('status and payment dates', () => {
     const broken = draftImportBooking(prepare(['2026-13-01', 'Box 1', 'Asha', '', '20:00', '22:00']), RULES, now);
     expect(broken.ok).toBe(false);
   });
+
+  it("uses the business's booking interval: whole intervals are imported, other lengths refused, never moved", () => {
+    const row = (start: string, end: string) => prepare(['2026-12-13', 'Box 1', 'Asha', '', start, end, '100']);
+    const at = (stepMinutes: number) => ({ timeZone: 'Asia/Kolkata', stepMinutes });
+
+    const aligned = draftImportBooking(row('10:00', '13:00'), at(90), now);
+    expect(aligned).toMatchObject({ ok: true, draft: { startTime: '10:00', endTime: '13:00' } });
+    expect(draftImportBooking(row('22:30', '01:00'), at(150), now)).toMatchObject({ ok: true, draft: { endsNextDay: true } });
+
+    // The same row is fine at 30 or 60 minutes but not at 90.
+    const misaligned = row('10:00', '11:00');
+    expect(draftImportBooking(misaligned, at(30), now).ok).toBe(true);
+    expect(draftImportBooking(misaligned, at(60), now).ok).toBe(true);
+    expect(draftImportBooking(misaligned, at(90), now)).toEqual({
+      ok: false,
+      issues: [
+        expect.objectContaining({
+          field: 'endTime',
+          code: 'invalid_slot',
+          message: expect.stringContaining('multiple of 1 hour 30 minutes'),
+        }),
+      ],
+    });
+  });
 });
 
 describe('customer matching', () => {

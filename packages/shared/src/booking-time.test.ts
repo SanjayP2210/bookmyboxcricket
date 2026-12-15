@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   addDaysToIsoDate,
   describeSlot,
+  endTimeOptions,
   isIsoDate,
   localDayRange,
   localSlotToUtc,
@@ -46,7 +47,7 @@ describe('localSlotToUtc', () => {
     expect(slot('2020-01-01', '06:00', '07:00').start).toBe('2020-01-01T00:30:00.000Z');
   });
 
-  it('rejects equal times, times off the step and bad values', () => {
+  it('rejects equal times, times off the 30-minute marks and bad values', () => {
     const fails = (date: string, startTime: string, endTime: string, rules = KOLKATA) => {
       const result = localSlotToUtc({ date, startTime, endTime }, rules);
       return result.ok ? null : result.field;
@@ -57,8 +58,8 @@ describe('localSlotToUtc', () => {
     expect(fails('2026-02-30', '20:00', '22:00')).toBe('date');
     expect(fails('2026-12-15', '24:00', '22:00')).toBe('startTime');
     expect(fails('2026-12-15', '8:00', '10:00')).toBe('startTime');
-    // The step is the business's setting, not a constant.
-    expect(fails('2026-12-15', '20:15', '21:45', { timeZone: 'Asia/Kolkata', stepMinutes: 15 })).toBeNull();
+    // Off the marks, whatever the interval.
+    expect(fails('2026-12-15', '20:15', '21:45', { timeZone: 'Asia/Kolkata', stepMinutes: 90 })).toBe('startTime');
   });
 
   it('uses the business timezone, and rejects local times skipped by daylight saving', () => {
@@ -70,6 +71,49 @@ describe('localSlotToUtc', () => {
       { timeZone: 'America/New_York', stepMinutes: 30 },
     );
     expect(skipped).toMatchObject({ ok: false, field: 'startTime' });
+  });
+});
+
+describe('the business booking interval', () => {
+  const at = (stepMinutes: number) => ({ timeZone: 'Asia/Kolkata', stepMinutes });
+  const check = (startTime: string, endTime: string, stepMinutes: number) =>
+    localSlotToUtc({ date: '2026-12-15', startTime, endTime }, at(stepMinutes));
+
+  it.each([
+    [30, ['10:00', '10:30'], ['10:30', '11:00', '11:30'], ['10:00', '10:45']],
+    [60, ['10:00', '11:00'], ['10:30', '11:30', '12:30'], ['10:00', '11:30']],
+    [90, ['10:00', '11:30'], ['10:30', '12:00', '13:30'], ['10:00', '11:00']],
+    [120, ['10:00', '12:00'], ['10:30', '12:30', '14:30'], ['10:00', '11:00']],
+    [150, ['10:00', '12:30'], ['10:30', '13:00', '15:30'], ['10:00', '12:00']],
+    [180, ['10:00', '13:00'], ['10:30', '13:30', '16:30'], ['10:00', '12:00']],
+  ])('with %i minutes: one interval, several, a half-hour start, and a misfit', (interval, one, [halfStart = '', oneEnd = '', twoEnd = ''], misfit) => {
+    expect(check(one[0] ?? '', one[1] ?? '', interval)).toMatchObject({ ok: true, durationMinutes: interval });
+    expect(check(halfStart, oneEnd, interval)).toMatchObject({ ok: true, durationMinutes: interval });
+    expect(check(halfStart, twoEnd, interval)).toMatchObject({ ok: true, durationMinutes: 2 * interval });
+    const rejected = check(misfit[0] ?? '', misfit[1] ?? '', interval);
+    expect(rejected).toMatchObject({ ok: false, field: 'endTime' });
+    if (!rejected.ok && interval === 90) {
+      expect(rejected.message).toBe(
+        "Bookings last a multiple of 1 hour 30 minutes (the business's booking interval), e.g. 10:00–11:30 or 10:00–13:00",
+      );
+    }
+  });
+
+  it('allows bookings across midnight in whole intervals, for every interval', () => {
+    expect(check('23:00', '00:30', 90)).toMatchObject({ ok: true, endsNextDay: true, durationMinutes: 90 });
+    expect(check('22:30', '01:00', 150)).toMatchObject({ ok: true, endsNextDay: true, durationMinutes: 150 });
+    expect(check('22:00', '04:00', 180)).toMatchObject({ ok: true, endsNextDay: true, durationMinutes: 360 });
+    expect(check('23:00', '01:00', 90)).toMatchObject({ ok: false, field: 'endTime' });
+  });
+
+  it('lists end times a whole number of intervals after the start', () => {
+    expect(endTimeOptions('10:00', 90).slice(0, 3)).toEqual(['11:30', '13:00', '14:30']);
+    expect(endTimeOptions('10:00', 120).slice(0, 3)).toEqual(['12:00', '14:00', '16:00']);
+    // Under 24 hours, so never the start time itself; past midnight wraps.
+    expect(endTimeOptions('22:30', 150)).toHaveLength(9);
+    expect(endTimeOptions('22:30', 150)[0]).toBe('01:00');
+    expect(endTimeOptions('10:00', 30)).toHaveLength(47);
+    expect(endTimeOptions('', 60)).toEqual([]);
   });
 });
 
@@ -96,7 +140,7 @@ describe('reading stored times back', () => {
     expect(addDaysToIsoDate('2026-12-31', 1)).toBe('2027-01-01');
     expect(isIsoDate('2024-02-29')).toBe(true);
     expect(isIsoDate('2026-02-29')).toBe(false);
-    const options = timeOptions(30);
+    const options = timeOptions();
     expect(options).toHaveLength(48);
     expect(options.slice(0, 2)).toEqual(['00:00', '00:30']);
     expect(options.at(-1)).toBe('23:30');
