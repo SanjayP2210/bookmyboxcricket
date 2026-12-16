@@ -10,7 +10,7 @@ import { connectDatabase } from './config/database.js';
 import { env } from './config/env.js';
 
 if (env.MONGODB_URI) {
-  // Start connecting on cold start; Mongoose buffers queries until connected. /health reports the state.
+  // Start connecting on cold start; requests wait for it, and retry if it failed (`ensureDatabaseConnected`).
   connectDatabase(env.MONGODB_URI).catch((error: unknown) => {
     console.error('[db] Initial connection failed', error);
   });

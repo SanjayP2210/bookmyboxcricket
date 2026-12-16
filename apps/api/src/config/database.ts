@@ -40,6 +40,26 @@ export function connectDatabase(uri: string): Promise<void> {
   return connection;
 }
 
+/**
+ * Waits until the database is connected, connecting again if an earlier attempt failed. Does nothing when no
+ * database is configured; rejects when the database cannot be reached.
+ *
+ * Requests must wait here rather than rely on the cold-start attempt alone: a serverless instance can be suspended
+ * once it has no request in flight, so an attempt nobody waits for times out while suspended. An attempt that was
+ * already running may have lost its time that way, so its failure earns one fresh attempt.
+ */
+export async function ensureDatabaseConnected(): Promise<void> {
+  if (!env.MONGODB_URI || getDatabaseStatus() === 'connected') return;
+
+  const joinedEarlierAttempt = connection !== undefined;
+  try {
+    await connectDatabase(env.MONGODB_URI);
+  } catch (error) {
+    if (!joinedEarlierAttempt) throw error;
+    await connectDatabase(env.MONGODB_URI);
+  }
+}
+
 export async function disconnectDatabase(): Promise<void> {
   connection = undefined;
   disconnecting = true;
