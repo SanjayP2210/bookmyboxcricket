@@ -5,6 +5,8 @@ import { useBodyScrollLock } from '@/lib/hooks/use-body-scroll-lock';
 import { useIsDesktop } from '@/lib/hooks/use-media-query';
 import { SignOutButton } from '@/features/auth/SignOutButton';
 import { useSession } from '@/features/auth/use-session';
+import { ConnectionNotice } from '@/features/system/ConnectionNotice';
+import { UpdateNotice } from '@/features/system/UpdateNotice';
 import { cn } from '@/lib/cn';
 import { BottomNav } from './BottomNav';
 import { Header } from './Header';
@@ -49,11 +51,24 @@ export function AppLayout({ navigation, notice, profilePath, showBusinessName = 
     if (!showTabs) return;
     const root = document.documentElement;
     root.toggleAttribute('data-mobile-app', true);
-    return () => void root.toggleAttribute('data-mobile-app', false);
+    // Use the whole screen of phones with rounded corners. The layout keeps clear of them (safe-area-inset-*).
+    const viewport = document.querySelector<HTMLMetaElement>('meta[name="viewport"]');
+    const original = viewport?.content;
+    if (viewport) viewport.content = `${original}, viewport-fit=cover`;
+    return () => {
+      root.toggleAttribute('data-mobile-app', false);
+      if (viewport && original !== undefined) viewport.content = original;
+    };
   }, [showTabs]);
 
   return (
-    <div className={cn('min-h-dvh', showTabs && '[--bottom-nav-height:calc(4rem+env(safe-area-inset-bottom))]')}>
+    <div
+      className={cn(
+        'min-h-dvh',
+        showTabs &&
+          '[--bottom-nav-height:calc(4rem+env(safe-area-inset-bottom))] pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)]',
+      )}
+    >
       {!showTabs && (
         <Sidebar
           navigation={visibleNavigation}
@@ -70,6 +85,10 @@ export function AppLayout({ navigation, notice, profilePath, showBusinessName = 
           {...(showTabs ? {} : { menu: { onOpen: openDrawer, buttonRef: menuButtonRef, expanded: isModalOpen } })}
           {...(profilePath ? { profilePath } : {})}
         />
+        <div className="sticky top-16 z-20">
+          <ConnectionNotice />
+          <UpdateNotice />
+        </div>
         {notice}
         <main
           className={cn(

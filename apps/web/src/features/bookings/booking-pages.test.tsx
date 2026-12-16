@@ -8,7 +8,8 @@ import {
   type CustomerDto,
   type FacilityDto,
 } from '@bookmyboxcricket/shared';
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { onlineManager } from '@tanstack/react-query';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { UserMenu } from '@/features/auth/UserMenu';
 import { jsonResponse, renderRoutes } from '@/test/render';
@@ -95,6 +96,7 @@ function stubApi(role: BusinessRole, handle: (url: string, init?: RequestInit) =
 }
 
 afterEach(() => {
+  act(() => onlineManager.setOnline(true));
   vi.unstubAllGlobals();
 });
 
@@ -730,6 +732,7 @@ describe('Booking detail', () => {
     renderDetail();
     await screen.findByRole('button', { name: 'Record payment' });
     const onLine = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    act(() => onlineManager.setOnline(false));
     await submitPayment();
     expect(await screen.findByText('You are offline, so nothing was saved. Reconnect and try again.')).toBeTruthy();
     expect(screen.getByRole('dialog')).toBeTruthy();

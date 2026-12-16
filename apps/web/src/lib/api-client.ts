@@ -7,6 +7,7 @@ import {
   type ErrorCode,
   type PaginationMeta,
 } from '@bookmyboxcricket/shared';
+import { onlineManager } from '@tanstack/react-query';
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || API_V1_PREFIX;
 
@@ -71,7 +72,8 @@ async function send(path: string, options: RequestOptions): Promise<Response> {
   const { method = 'GET', body, upload, signal } = options;
   const isChange = method !== 'GET';
   // Changes are never kept for later: offline, they fail here and nothing is sent.
-  if (isChange && !navigator.onLine) {
+  // Both must agree: the browser can be wrong, and "Try again" in the offline notice corrects the app's own state.
+  if (isChange && !navigator.onLine && !onlineManager.isOnline()) {
     throw new ApiClientError(0, 'OFFLINE', 'You are offline, so nothing was saved. Reconnect and try again.');
   }
   let content: { headers: Record<string, string>; body: BodyInit } | null = null;

@@ -10,7 +10,7 @@ export function BottomNav({ navigation }: { navigation: Navigation }) {
   return (
     <nav
       aria-label="Main navigation"
-      className="fixed inset-x-0 bottom-0 z-30 h-(--bottom-nav-height) border-t border-slate-200 bg-white pb-[env(safe-area-inset-bottom)]"
+      className="fixed inset-x-0 bottom-0 z-30 h-(--bottom-nav-height) border-t border-slate-200 bg-white pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)]"
     >
       <ul className="mx-auto flex h-full max-w-2xl">
         {(navigation.mobileTabs ?? []).map(({ label, path, icon: Icon }) => {

@@ -114,6 +114,15 @@ packages/
 
 The web app and the API deploy as two services of one Vercel project, on one domain, configured by the root [`vercel.json`](./vercel.json). See [`DEPLOYMENT.md`](./DEPLOYMENT.md).
 
+## Installable app (PWA)
+
+The web app can be installed as BookMyBox. Its manifest and caching rules are in `apps/web/pwa.config.ts`.
+
+- The service worker stores only the build's own files (JS, CSS, page shell, brand images). API responses are never stored, and writes never pass through it. Do not add a caching rule for `/api/`.
+- Offline, the app opens and says so. Nothing can be saved, and nothing is queued for later.
+- A new version waits until the user presses Refresh. Only that tab reloads.
+- The service worker exists only in builds. To try it: `npm run build`, then `npm run preview -w @bookmyboxcricket/web` with the API running.
+
 ## API conventions
 
 - Base path: `/api/v1`
