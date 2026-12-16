@@ -167,10 +167,12 @@ export function SlotFields<TValues extends SlotFormValues>({
   });
 
   return (
-    <div className="grid gap-4 sm:grid-cols-3">
-      <FormField id="slot-date" label="Date" error={errors.date?.message} hint={`Times are in ${rules.timeZone.replaceAll('_', ' ')}.`}>
-        <Input id="slot-date" type="date" {...a11y('date', !errors.date)} {...field('date')} />
-      </FormField>
+    <div className="grid gap-4 sm:grid-cols-3 mobile-app:grid-cols-2">
+      <div className="mobile-app:col-span-2">
+        <FormField id="slot-date" label="Date" error={errors.date?.message} hint={`Times are in ${rules.timeZone.replaceAll('_', ' ')}.`}>
+          <Input id="slot-date" type="date" {...a11y('date', !errors.date)} {...field('date')} />
+        </FormField>
+      </div>
       <FormField id="slot-startTime" label="Start" error={errors.startTime?.message}>
         <Select id="slot-startTime" {...a11y('startTime')} {...startField} value={values.startTime} onChange={onStartChange}>
           <option value="">Select</option>

@@ -4,6 +4,7 @@ import { Badge } from '@/components/ui/Badge';
 import { Card } from '@/components/ui/Card';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { PageLoader } from '@/components/ui/Spinner';
+import { checkConnection, useIsOnline } from '@/lib/connection';
 import { useApiHealth } from './use-api-health';
 
 function StatusRow({ icon, label, value }: { icon: ReactNode; label: string; value: ReactNode }) {
@@ -20,9 +21,14 @@ function StatusRow({ icon, label, value }: { icon: ReactNode; label: string; val
 
 export function SystemStatusCard({ className }: { className?: string }) {
   const { data, isPending, isError, error, refetch } = useApiHealth();
+  const online = useIsOnline();
 
   let content: ReactNode;
-  if (isPending) {
+  if (!online) {
+    content = (
+      <ErrorState title="You are offline" message="The status is unknown until you reconnect." onRetry={() => void checkConnection()} />
+    );
+  } else if (isPending) {
     content = <PageLoader label="Checking API…" />;
   } else if (isError) {
     content = (

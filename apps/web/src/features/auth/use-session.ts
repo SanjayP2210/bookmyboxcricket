@@ -8,22 +8,35 @@ import type {
   SwitchBusinessInput,
 } from '@bookmyboxcricket/shared';
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
-import { ApiClientError, apiRequest, setCsrfToken } from '@/lib/api-client';
-import { SESSION_QUERY_KEY } from '@/lib/query-client';
+import { ApiClientError, apiRequest, isConnectionError, setCsrfToken } from '@/lib/api-client';
+import { dropAccountData, SESSION_QUERY_KEY } from '@/lib/query-client';
 
 /** The current session, or null when signed out. */
 async function fetchSession(signal: AbortSignal): Promise<AuthSession | null> {
   try {
-    const session = await apiRequest<AuthSession>('/auth/me', { signal });
-    setCsrfToken(session.csrfToken);
-    return session;
+    return await apiRequest<AuthSession>('/auth/me', { signal });
   } catch (error) {
-    if (error instanceof ApiClientError && error.status === 401) {
-      setCsrfToken(null);
-      return null;
-    }
+    if (error instanceof ApiClientError && error.status === 401) return null;
     throw error;
   }
+}
+
+/** Whose data the app holds: the user, the business they work in and their role there. */
+export function getAccountKey(session: AuthSession | null): string {
+  const business = session?.activeBusiness;
+  return [session?.user.id, business?.id, business?.role].map((part) => part ?? '-').join('/');
+}
+
+/**
+ * Loads the session. Tabs and the installed app share one cookie, so another one may have signed in as someone else
+ * or switched business since the last check: then the data loaded before is dropped.
+ */
+async function refreshSession(queryClient: QueryClient, signal: AbortSignal): Promise<AuthSession | null> {
+  const session = await fetchSession(signal);
+  const previous = queryClient.getQueryData<AuthSession | null>(SESSION_QUERY_KEY);
+  setCsrfToken(session?.csrfToken ?? null);
+  if (previous !== undefined && getAccountKey(previous) !== getAccountKey(session)) dropAccountData(queryClient);
+  return session;
 }
 
 /**
@@ -32,17 +45,19 @@ async function fetchSession(signal: AbortSignal): Promise<AuthSession | null> {
  */
 function setAccount(queryClient: QueryClient, session: AuthSession | null): void {
   setCsrfToken(session?.csrfToken ?? null);
-  queryClient.removeQueries({ predicate: (query) => query.queryKey[0] !== SESSION_QUERY_KEY[0] });
+  dropAccountData(queryClient);
   queryClient.setQueryData(SESSION_QUERY_KEY, session);
 }
 
 export function useSession() {
+  const queryClient = useQueryClient();
   return useQuery({
     queryKey: SESSION_QUERY_KEY,
-    queryFn: ({ signal }) => fetchSession(signal),
+    queryFn: ({ signal }) => refreshSession(queryClient, signal),
     staleTime: 5 * 60_000,
-    // Picks up a session that was revoked elsewhere (signed out, disabled) when the user returns to the tab.
-    refetchOnWindowFocus: true,
+    // Picks up a session that changed elsewhere (signed out, disabled, another account) when the user returns to the
+    // tab or the installed app, however recent the last check.
+    refetchOnWindowFocus: 'always',
     retry: false,
   });
 }
@@ -64,7 +79,7 @@ export function useLogout() {
     onSuccess: signOutLocally,
     onError: (error) => {
       // If the server could not be reached the session may still be live, so keep the user signed in and say so.
-      if (!(error instanceof ApiClientError) || error.code !== 'NETWORK_ERROR') signOutLocally();
+      if (!isConnectionError(error)) signOutLocally();
     },
   });
 }

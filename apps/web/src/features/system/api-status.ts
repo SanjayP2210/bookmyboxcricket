@@ -18,12 +18,18 @@ const DATABASE_LABELS: Record<DatabaseStatus, { label: string; shortLabel: strin
 };
 
 interface ApiHealthState {
+  /** The device has no connection, so the last answer says nothing about now. */
+  isOffline?: boolean;
   isPending: boolean;
   isError: boolean;
   data: HealthStatus | undefined;
 }
 
-export function getApiStatusView({ isPending, isError, data }: ApiHealthState): ApiStatusView {
+export function getApiStatusView({ isOffline = false, isPending, isError, data }: ApiHealthState): ApiStatusView {
+  if (isOffline) {
+    return { tone: 'neutral', label: 'You are offline', shortLabel: 'Offline', dotClassName: 'bg-slate-500' };
+  }
+
   if (isError) {
     return { tone: 'danger', label: 'API offline', shortLabel: 'API offline', dotClassName: 'bg-red-500' };
   }

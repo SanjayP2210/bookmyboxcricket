@@ -18,7 +18,7 @@ import { Dialog } from '@/components/ui/Dialog';
 import { FormField } from '@/components/ui/FormField';
 import { Input, Select, Textarea } from '@/components/ui/Input';
 import { useFacilities } from '@/features/facilities/use-facilities';
-import { ApiClientError, getErrorMessage } from '@/lib/api-client';
+import { ApiClientError, getErrorMessage, isUnconfirmedChange } from '@/lib/api-client';
 import { applyServerFieldErrors, describedBy } from '@/lib/form-errors';
 import { paiseToInput, rupeesSchema, SlotFields } from './booking-ui';
 import {
@@ -45,6 +45,11 @@ function useServerError() {
     show: (error: unknown, placed: boolean) => setMessage(placed ? null : getErrorMessage(error)),
   };
 }
+
+/** An unconfirmed change cannot be sent again from its form: the booking is reloaded and checked first. */
+const closeIfUnconfirmed = (onClose: () => void) => (error: unknown) => {
+  if (isUnconfirmedChange(error)) onClose();
+};
 
 // ── Payment or refund ──────────────────────────────────────────
 
@@ -99,6 +104,7 @@ export function PaymentDialog({ booking, open, onClose, kind, timeZone }: Dialog
     const options = {
       onSuccess: onClose,
       onError: (error: unknown) => {
+        closeIfUnconfirmed(onClose)(error);
         let placed = applyServerFieldErrors(error, setError, ['method', 'receivedOn', 'notes']);
         const amountDetail = error instanceof ApiClientError ? error.details?.find((d) => d.path === 'amountPaise') : undefined;
         if (amountDetail) {
@@ -257,7 +263,7 @@ export function VoidPaymentDialog({ booking, payment, onClose }: { booking: Book
       confirmLabel="Void record"
       pending={voidPayment.isPending}
       error={voidPayment.error}
-      onConfirm={(reason) => payment && voidPayment.mutate({ paymentId: payment.id, reason }, { onSuccess: onClose })}
+      onConfirm={(reason) => payment && voidPayment.mutate({ paymentId: payment.id, reason }, { onSuccess: onClose, onError: closeIfUnconfirmed(onClose) })}
     />
   );
 }
@@ -279,7 +285,7 @@ export function CancelBookingDialog({ booking, open, onClose }: DialogProps) {
       confirmLabel="Cancel booking"
       pending={cancelBooking.isPending}
       error={cancelBooking.error}
-      onConfirm={(reason) => cancelBooking.mutate({ reason }, { onSuccess: onClose })}
+      onConfirm={(reason) => cancelBooking.mutate({ reason }, { onSuccess: onClose, onError: closeIfUnconfirmed(onClose) })}
     />
   );
 }
@@ -320,6 +326,7 @@ export function EditBookingDialog({ booking, open, onClose }: DialogProps) {
       {
         onSuccess: onClose,
         onError: (error) => {
+          closeIfUnconfirmed(onClose)(error);
           let placed = applyServerFieldErrors(error, setError, ['notes']);
           const priceDetail = error instanceof ApiClientError ? error.details?.find((d) => d.path === 'pricePaise') : undefined;
           if (priceDetail) {
@@ -423,7 +430,10 @@ export function RescheduleDialog({
   const onSubmit = handleSubmit((values) =>
     reschedule.mutate(values, {
       onSuccess: onClose,
-      onError: (error) => serverError.show(error, applyServerFieldErrors(error, setError, ['facilityId', 'date', 'startTime', 'endTime'])),
+      onError: (error) => {
+        closeIfUnconfirmed(onClose)(error);
+        serverError.show(error, applyServerFieldErrors(error, setError, ['facilityId', 'date', 'startTime', 'endTime']));
+      },
     }),
   );
 

@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { cn } from '@/lib/cn';
 import { useBodyScrollLock } from '@/lib/hooks/use-body-scroll-lock';
 
 interface DialogProps {
@@ -38,7 +39,11 @@ export function Dialog({ open, onClose, title, description, children, footer }: 
         onClose();
       }}
       onSubmit={(event) => event.stopPropagation()}
-      className="m-auto w-[calc(100%-2rem)] max-w-md rounded-xl bg-white p-0 shadow-xl backdrop:bg-slate-950/60"
+      className={cn(
+        'm-auto w-[calc(100%-2rem)] max-w-md rounded-xl bg-white p-0 shadow-xl backdrop:bg-slate-950/60',
+        // On phones, a sheet at the bottom of the screen.
+        'mobile-app:max-sm:mb-0 mobile-app:max-sm:max-h-[90dvh] mobile-app:max-sm:w-full mobile-app:max-sm:max-w-full mobile-app:max-sm:rounded-b-none mobile-app:max-sm:pb-[env(safe-area-inset-bottom)]',
+      )}
     >
       {open && (
         <div className="p-5">

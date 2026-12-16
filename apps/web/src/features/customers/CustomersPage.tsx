@@ -9,7 +9,7 @@ import {
 } from '@bookmyboxcricket/shared';
 import { Plus, Users } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { Button } from '@/components/ui/Button';
 import { DataTable, type DataTableColumn, type DataTableSort } from '@/components/ui/DataTable';
 import { EmptyState } from '@/components/ui/EmptyState';
@@ -19,6 +19,8 @@ import { Pagination } from '@/components/ui/Pagination';
 import { SearchInput } from '@/components/ui/SearchInput';
 import { useSession } from '@/features/auth/use-session';
 import { formatDate, NO_VALUE } from '@/lib/format';
+import { asksToAddCustomer } from './add-customer-state';
+import { CustomerCard } from './CustomerCard';
 import { CustomerFormDialog } from './CustomerFormDialog';
 import { CustomerStatusBadge } from './CustomerStatusBadge';
 import { parseCustomersQuery, toCustomersSearchParams } from './customers-query';
@@ -40,7 +42,15 @@ export function CustomersPage() {
   const { data: session } = useSession();
   const canCreate = session ? hasPermission(session.user.permissions, 'customers.create') : false;
   const [searchText, setSearchText] = useState(query.search ?? '');
+  const location = useLocation();
   const [adding, setAdding] = useState(false);
+
+  // The dashboard can ask to add a customer. The request is used once: going back or refreshing must not open the form again.
+  useEffect(() => {
+    if (!asksToAddCustomer(location.state)) return;
+    if (canCreate) setAdding(true);
+    void navigate({ search: location.search }, { replace: true, state: null });
+  }, [location.state]);
 
   // Changes build on the most recently requested query, so quick successive changes never overwrite each other.
   const latestQuery = useRef(query);
@@ -70,6 +80,7 @@ export function CustomersPage() {
       key: 'name',
       header: 'Customer',
       sortable: true,
+      sortLabels: { asc: 'Name, A to Z', desc: 'Name, Z to A' },
       render: (customer) => (
         <Link to={`/customers/${customer.id}`} className="font-medium text-slate-900 hover:text-emerald-700">
           {customer.name}
@@ -88,6 +99,7 @@ export function CustomersPage() {
       header: 'Added',
       sortable: true,
       defaultDirection: 'desc',
+      sortLabels: { desc: 'Newest first', asc: 'Oldest first' },
       render: (customer) => formatDate(customer.createdAt),
     },
     {
@@ -127,6 +139,7 @@ export function CustomersPage() {
   return (
     <>
       <PageHeader
+        compactOnMobile
         title="Customers"
         description="The people who book your grounds. Archived customers keep their details and history."
         actions={
@@ -168,7 +181,9 @@ export function CustomersPage() {
         columns={columns}
         rows={customers.data?.items ?? []}
         getRowId={(customer) => customer.id}
+        renderCard={(customer) => <CustomerCard customer={customer} />}
         isLoading={customers.isPending}
+        isUpdating={customers.isPlaceholderData}
         error={customers.error}
         onRetry={() => void customers.refetch()}
         sort={sort}

@@ -4,6 +4,7 @@ import {
   CalendarClock,
   ChartColumn,
   CreditCard,
+  Ellipsis,
   FileUp,
   LandPlot,
   LayoutDashboard,
@@ -20,6 +21,8 @@ export interface NavItem {
   end?: boolean;
   /** Shown only to users with this permission. The API enforces access regardless. */
   permission?: Permission;
+  /** Other paths that belong to this item when finding the active mobile tab. */
+  relatedPaths?: string[];
 }
 
 export interface NavSection {
@@ -27,26 +30,37 @@ export interface NavSection {
   items: NavItem[];
 }
 
+const DASHBOARD: NavItem = { label: 'Dashboard', path: '/', icon: LayoutDashboard, end: true };
+// Exact match, so Bookings is not also highlighted on Import Bookings.
+const BOOKINGS: NavItem = { label: 'Bookings', path: '/bookings', icon: CalendarCheck, end: true, permission: 'bookings.read' };
+const CUSTOMERS: NavItem = { label: 'Customers', path: '/customers', icon: Users, permission: 'customers.read' };
+const PAYMENTS: NavItem = { label: 'Payments', path: '/payments', icon: CreditCard, permission: 'payments.read' };
+
 export const NAV_SECTIONS: NavSection[] = [
   {
     title: 'Overview',
-    items: [{ label: 'Dashboard', path: '/', icon: LayoutDashboard, end: true }],
+    items: [DASHBOARD],
   },
   {
     title: 'Operations',
     items: [
-      // Exact match, so Bookings is not also highlighted on Import Bookings.
-      { label: 'Bookings', path: '/bookings', icon: CalendarCheck, end: true, permission: 'bookings.read' },
-      { label: 'Import Bookings', path: '/bookings/import', icon: FileUp, permission: 'bookings.import' },
+      BOOKINGS,
+      {
+        label: 'Import Bookings',
+        path: '/bookings/import',
+        icon: FileUp,
+        permission: 'bookings.import',
+        relatedPaths: ['/bookings/imports'],
+      },
       { label: 'Daily Schedule', path: '/schedule', icon: CalendarClock, permission: 'bookings.read' },
-      { label: 'Customers', path: '/customers', icon: Users, permission: 'customers.read' },
+      CUSTOMERS,
       { label: 'Facilities', path: '/facilities', icon: LandPlot, permission: 'facilities.read' },
     ],
   },
   {
     title: 'Finance',
     items: [
-      { label: 'Payments', path: '/payments', icon: CreditCard, permission: 'payments.read' },
+      PAYMENTS,
       { label: 'Reports', path: '/reports', icon: ChartColumn, permission: 'reports.read' },
     ],
   },
@@ -60,11 +74,21 @@ export interface Navigation {
   areaLabel?: string;
   sections: NavSection[];
   footerItems: NavItem[];
+  /**
+   * Tabs of a bottom bar that replaces the slide-out menu below the desktop breakpoint. The last one ("More") must
+   * lead to everything that has no tab of its own. Without tabs, small screens keep the slide-out menu.
+   */
+  mobileTabs?: NavItem[];
 }
+
+export const BUSINESS_PROFILE_PATH = '/profile';
+
+export const MORE_TAB: NavItem = { label: 'More', path: '/more', icon: Ellipsis };
 
 export const BUSINESS_NAVIGATION: Navigation = {
   sections: NAV_SECTIONS,
   footerItems: [SETTINGS_NAV_ITEM],
+  mobileTabs: [{ ...DASHBOARD, label: 'Home' }, BOOKINGS, CUSTOMERS, PAYMENTS, MORE_TAB],
 };
 
 /** The navigation without items the user lacks permission for, and without sections left empty. */
@@ -76,5 +100,30 @@ export function filterNavigation(navigation: Navigation, permissions: readonly P
       .map((section) => ({ ...section, items: section.items.filter(allowed) }))
       .filter((section) => section.items.length > 0),
     footerItems: navigation.footerItems.filter(allowed),
+    ...(navigation.mobileTabs ? { mobileTabs: navigation.mobileTabs.filter(allowed) } : {}),
   };
+}
+
+/** The navigation's sections without what already has a mobile tab: the contents of the More page. */
+export function getSectionsWithoutTab(navigation: Navigation): NavSection[] {
+  const tabPaths = new Set(navigation.mobileTabs?.map((tab) => tab.path));
+  return navigation.sections
+    .map((section) => ({ ...section, items: section.items.filter((item) => !tabPaths.has(item.path)) }))
+    .filter((section) => section.items.length > 0);
+}
+
+const isWithin = (pathname: string, path: string) => pathname === path || (path !== '/' && pathname.startsWith(`${path}/`));
+
+/**
+ * The mobile tab a page belongs to: its own section's tab (a booking → Bookings), or More for pages reached from there.
+ * Undefined for unknown pages.
+ */
+export function getActiveTabPath(navigation: Navigation, pathname: string): string | undefined {
+  const tabs = navigation.mobileTabs ?? [];
+  const morePages = [...getSectionsWithoutTab(navigation).flatMap((section) => section.items), ...navigation.footerItems];
+  const reachedFromMore =
+    isWithin(pathname, BUSINESS_PROFILE_PATH) ||
+    morePages.some((item) => [item.path, ...(item.relatedPaths ?? [])].some((path) => isWithin(pathname, path)));
+  if (reachedFromMore) return MORE_TAB.path;
+  return tabs.find((tab) => isWithin(pathname, tab.path))?.path;
 }

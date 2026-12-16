@@ -1,7 +1,8 @@
 import { getBusinessPermissions, type AuthSession, type BusinessRole, type CustomerDto } from '@bookmyboxcricket/shared';
 import { fireEvent, screen, within } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { jsonResponse, renderRoutes } from '@/test/render';
+import { setScreen } from '@/test/screen-size';
 import { CustomersPage } from './CustomersPage';
 import { parseCustomersQuery, toCustomersSearchParams } from './customers-query';
 
@@ -66,6 +67,8 @@ afterEach(() => {
 });
 
 describe('CustomersPage', () => {
+  beforeEach(() => setScreen('desktop'));
+
   it('lists customers with their numbers formatted', async () => {
     stubApi('BUSINESS_OWNER', () => page([priya]));
     renderPage();

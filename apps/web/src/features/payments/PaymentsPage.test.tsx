@@ -1,9 +1,10 @@
 import type { PaymentListItemDto } from '@bookmyboxcricket/shared';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RequireAuth } from '@/features/auth/RequireAuth';
 import { fetchedUrls, ok, stubBusinessApi } from '@/test/business-session';
 import { jsonResponse, renderRoutes } from '@/test/render';
+import { setScreen } from '@/test/screen-size';
 import { PaymentsPage } from './PaymentsPage';
 
 function record(overrides: Partial<PaymentListItemDto> = {}): PaymentListItemDto {
@@ -53,6 +54,8 @@ afterEach(() => {
 });
 
 describe('Payments page', () => {
+  beforeEach(() => setScreen('desktop'));
+
   it('lists records with booking, customer, facility, type, method and amount; refunds negative, voided marked', async () => {
     stubBusinessApi('BUSINESS_OWNER', (url) =>
       url.includes('/payments')

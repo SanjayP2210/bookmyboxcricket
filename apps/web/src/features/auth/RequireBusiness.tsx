@@ -1,12 +1,12 @@
 import { BUSINESS_ROLE_LABELS, hasPermission, type BusinessAccess } from '@bookmyboxcricket/shared';
 import { Building2, ChevronRight } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { Fragment, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { Alert } from '@/components/ui/Alert';
 import { BrandLogo } from '@/components/ui/BrandLogo';
 import { getErrorMessage } from '@/lib/api-client';
 import { SignOutButton } from './SignOutButton';
-import { useSession, useSwitchBusiness } from './use-session';
+import { getAccountKey, useSession, useSwitchBusiness } from './use-session';
 
 /**
  * Guards the business app: renders it only when the session has an active business. Otherwise the user chooses one
@@ -16,7 +16,8 @@ import { useSession, useSwitchBusiness } from './use-session';
 export function RequireBusiness({ children }: { children: ReactNode }) {
   const { data: session } = useSession();
   if (!session) return null;
-  if (session.activeBusiness) return children;
+  // Another account or business starts the app afresh: open forms and choices belong to the previous one.
+  if (session.activeBusiness) return <Fragment key={getAccountKey(session)}>{children}</Fragment>;
   return session.businesses.length > 0 ? <ChooseBusinessScreen businesses={session.businesses} /> : <NoBusinessAccessScreen />;
 }
 

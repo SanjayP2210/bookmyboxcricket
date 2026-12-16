@@ -85,7 +85,7 @@ function Schedule({ timeZone }: { timeZone: string }) {
       <Card
         title={formatLocalDate(date)}
         action={
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-1 mobile-app:w-full mobile-app:flex-wrap mobile-app:gap-2">
             <Button variant="ghost" size="sm" aria-label="Previous day" onClick={() => setDate((d) => addDaysToIsoDate(d, -1))}>
               <ChevronLeft className="size-4" aria-hidden="true" />
             </Button>
@@ -98,7 +98,7 @@ function Schedule({ timeZone }: { timeZone: string }) {
             <Input
               type="date"
               aria-label="Go to date"
-              className="ml-1 h-8 w-40 text-xs"
+              className="ml-1 h-8 w-40 text-xs mobile-app:ml-0 mobile-app:w-42 mobile-app:flex-1"
               value={date}
               onChange={(event) => event.target.value && setDate(event.target.value)}
             />

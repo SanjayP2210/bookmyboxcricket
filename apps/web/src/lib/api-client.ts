@@ -7,10 +7,15 @@ import {
   type ErrorCode,
   type PaginationMeta,
 } from '@bookmyboxcricket/shared';
+import { onlineManager } from '@tanstack/react-query';
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || API_V1_PREFIX;
 
-export type ClientErrorCode = ErrorCode | 'NETWORK_ERROR' | 'INVALID_RESPONSE';
+/**
+ * `OFFLINE`: a change was not sent because the device is offline. `NETWORK_ERROR`: no answer arrived, so a change may
+ * still have been saved.
+ */
+export type ClientErrorCode = ErrorCode | 'OFFLINE' | 'NETWORK_ERROR' | 'INVALID_RESPONSE';
 
 export class ApiClientError extends Error {
   readonly status: number;
@@ -24,6 +29,22 @@ export class ApiClientError extends Error {
     this.code = code;
     this.details = details;
   }
+}
+
+/** The server could not be reached: the device is offline, or the connection failed. */
+export function isConnectionError(error: unknown): boolean {
+  return error instanceof ApiClientError && (error.code === 'OFFLINE' || error.code === 'NETWORK_ERROR');
+}
+
+/**
+ * A change whose outcome is unknown: it was sent, but the server never confirmed or refused it (lost connection,
+ * gateway timeout, crash). It may have been saved, so check before sending it again.
+ */
+export function isUnconfirmedChange(error: unknown): boolean {
+  return (
+    error instanceof ApiClientError &&
+    (error.code === 'NETWORK_ERROR' || error.code === 'INVALID_RESPONSE' || error.code === 'INTERNAL_ERROR')
+  );
 }
 
 /**
@@ -49,6 +70,12 @@ interface RequestOptions {
 
 async function send(path: string, options: RequestOptions): Promise<Response> {
   const { method = 'GET', body, upload, signal } = options;
+  const isChange = method !== 'GET';
+  // Changes are never kept for later: offline, they fail here and nothing is sent.
+  // Both must agree: the browser can be wrong, and "Try again" in the offline notice corrects the app's own state.
+  if (isChange && !navigator.onLine && !onlineManager.isOnline()) {
+    throw new ApiClientError(0, 'OFFLINE', 'You are offline, so nothing was saved. Reconnect and try again.');
+  }
   let content: { headers: Record<string, string>; body: BodyInit } | null = null;
   if (upload) {
     content = {
@@ -67,13 +94,19 @@ async function send(path: string, options: RequestOptions): Promise<Response> {
       headers: {
         Accept: 'application/json',
         ...content?.headers,
-        ...(method !== 'GET' && csrfToken ? { [CSRF_HEADER]: csrfToken } : {}),
+        ...(isChange && csrfToken ? { [CSRF_HEADER]: csrfToken } : {}),
       },
       ...(content ? { body: content.body } : {}),
     });
   } catch (error) {
     if (error instanceof DOMException && error.name === 'AbortError') throw error;
-    throw new ApiClientError(0, 'NETWORK_ERROR', 'Unable to reach the server. Check your connection.');
+    throw new ApiClientError(
+      0,
+      'NETWORK_ERROR',
+      isChange
+        ? 'The connection was lost before the server answered. Check whether your change was saved before trying again.'
+        : 'Unable to reach the server. Check your connection.',
+    );
   }
 }
 
