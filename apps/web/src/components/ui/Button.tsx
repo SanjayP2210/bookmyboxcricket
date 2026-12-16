@@ -20,23 +20,26 @@ const variantClasses: Record<ButtonVariant, string> = {
 };
 
 const sizeClasses: Record<ButtonSize, string> = {
-  sm: 'h-8 gap-1.5 px-3 text-xs mobile-app:h-11 mobile-app:min-w-11 mobile-app:text-sm',
-  md: 'h-9 gap-2 px-4 text-sm mobile-app:h-11',
+  sm: 'h-8 gap-1.5 px-3 text-xs max-lg:min-w-11 max-lg:text-sm',
+  md: 'h-9 gap-2 px-4 text-sm',
 };
 
-export function Button({ variant = 'primary', size = 'md', type = 'button', className, ...props }: ButtonProps) {
-  return (
-    <button
-      type={type}
-      className={cn(
-        'inline-flex shrink-0 items-center justify-center rounded-lg font-medium transition-colors',
-        'focus-visible:outline-2 focus-visible:outline-offset-2',
-        'disabled:cursor-not-allowed disabled:opacity-50',
-        variantClasses[variant],
-        sizeClasses[size],
-        className,
-      )}
-      {...props}
-    />
+/** A button's look, for links that act as buttons. On phones and tablets it is tall enough to touch, and grows with its text. */
+export function buttonClasses({
+  variant = 'primary',
+  size = 'md',
+  className,
+}: { variant?: ButtonVariant; size?: ButtonSize; className?: string | undefined } = {}): string {
+  return cn(
+    'inline-flex shrink-0 items-center justify-center rounded-lg font-medium transition-colors max-lg:h-auto max-lg:min-h-11 max-lg:py-1.5',
+    'focus-visible:outline-2 focus-visible:outline-offset-2',
+    'disabled:cursor-not-allowed disabled:opacity-50',
+    variantClasses[variant],
+    sizeClasses[size],
+    className,
   );
+}
+
+export function Button({ variant = 'primary', size = 'md', type = 'button', className, ...props }: ButtonProps) {
+  return <button type={type} className={buttonClasses({ variant, size, className })} {...props} />;
 }

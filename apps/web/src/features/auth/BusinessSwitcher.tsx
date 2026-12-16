@@ -28,7 +28,7 @@ export function BusinessSwitcher() {
           className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-emerald-600 disabled:opacity-60 max-lg:min-h-11"
         >
           <ArrowLeftRight className="size-4.5 shrink-0" aria-hidden="true" />
-          <span className="truncate">{business.name}</span>
+          <span className="min-w-0 wrap-anywhere">{business.name}</span>
         </button>
       ))}
       {switchBusiness.isError && (

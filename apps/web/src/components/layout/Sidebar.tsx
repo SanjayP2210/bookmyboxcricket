@@ -28,7 +28,7 @@ function SidebarLink({ item, onNavigate }: { item: NavItem; onNavigate: () => vo
       onClick={onNavigate}
       className={({ isActive }) =>
         cn(
-          'group flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors',
+          'group flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors max-lg:min-h-11',
           'focus-visible:outline-2 focus-visible:outline-emerald-400',
           isActive ? 'bg-brand-green/15 text-brand-green' : 'text-slate-300 hover:bg-white/5 hover:text-white',
         )
@@ -51,7 +51,8 @@ export function Sidebar({ navigation, footer, variant, open, onClose, returnFocu
     closeButtonRef.current?.focus();
 
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
+      // A dialog opened from the drawer is on top of it and closes first.
+      if (event.key === 'Escape' && !document.querySelector('dialog[open]')) {
         event.preventDefault();
         onClose();
       }
@@ -96,7 +97,7 @@ export function Sidebar({ navigation, footer, variant, open, onClose, returnFocu
               ref={closeButtonRef}
               type="button"
               onClick={onClose}
-              className="rounded-md p-1 text-slate-500 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-emerald-600"
+              className="-mr-3 grid size-11 place-items-center rounded-md text-slate-500 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-emerald-600"
               aria-label="Close navigation"
             >
               <X className="size-5" aria-hidden="true" />
@@ -105,7 +106,7 @@ export function Sidebar({ navigation, footer, variant, open, onClose, returnFocu
         </div>
 
         {navigation.areaLabel && (
-          <p className="shrink-0 px-6 pt-4 text-xs font-medium text-brand-green">{navigation.areaLabel}</p>
+          <p className="shrink-0 px-6 pt-4 text-xs font-medium wrap-anywhere text-brand-green">{navigation.areaLabel}</p>
         )}
 
         <nav aria-label="Main navigation" className="flex min-h-0 flex-1 flex-col">

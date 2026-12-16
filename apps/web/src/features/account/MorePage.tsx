@@ -37,9 +37,9 @@ export function MorePage() {
           {getInitials(user.fullName)}
         </span>
         <div className="min-w-0">
-          <p className="truncate font-semibold text-slate-900">{user.fullName}</p>
+          <p className="font-semibold wrap-anywhere text-slate-900">{user.fullName}</p>
           {activeBusiness && (
-            <p className="truncate text-sm text-slate-500">
+            <p className="text-sm wrap-anywhere text-slate-500">
               {activeBusiness.name} · {BUSINESS_ROLE_LABELS[activeBusiness.role]}
             </p>
           )}
@@ -62,7 +62,7 @@ export function MorePage() {
         ))}
         <div className="p-1.5">
           <BusinessSwitcher />
-          <SignOutButton variant="menu" className="min-h-11" />
+          <SignOutButton variant="menu" />
         </div>
       </MoreSection>
     </div>
