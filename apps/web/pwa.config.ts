@@ -34,7 +34,7 @@ export const pwaOptions = {
   includeManifestIcons: false,
   workbox: {
     cacheId: 'bookmybox',
-    globPatterns: ['index.html', 'assets/**/*.{js,css,woff2}', 'brand/{favicon,favicon-16x16,favicon-32x32,logo-full}.png'],
+    globPatterns: ['index.html', 'assets/**/*.{js,css,woff2}', 'brand/{favicon,favicon-16x16,favicon-32x32,logo-full,pwa-192}.png'],
     cleanupOutdatedCaches: true,
     // One file, so a deployment never removes a part the installed worker still needs.
     inlineWorkboxRuntime: true,

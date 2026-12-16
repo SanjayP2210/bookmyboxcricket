@@ -12,6 +12,7 @@ import {
 import { BusinessSwitcher } from '@/features/auth/BusinessSwitcher';
 import { SignOutButton } from '@/features/auth/SignOutButton';
 import { useSession } from '@/features/auth/use-session';
+import { InstallCard } from '@/features/install/InstallCard';
 import { getInitials } from '@/lib/format';
 
 /** The mobile "More" tab: every page without a tab of its own that the user may open, and their account. */
@@ -44,6 +45,8 @@ export function MorePage() {
           )}
         </div>
       </div>
+
+      <InstallCard />
 
       {getSectionsWithoutTab(navigation).map((section) => (
         <MoreSection key={section.title} title={section.title}>

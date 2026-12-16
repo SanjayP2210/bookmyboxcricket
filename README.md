@@ -121,6 +121,7 @@ The web app can be installed as BookMyBox. Its manifest and caching rules are in
 - The service worker stores only the build's own files (JS, CSS, page shell, brand images). API responses are never stored, and writes never pass through it. Do not add a caching rule for `/api/`.
 - Offline, the app opens and says so. Nothing can be saved, and nothing is queued for later.
 - A new version waits until the user presses Refresh. Only that tab reloads.
+- Installing is offered in the business app only: on the More page (phones, tablets) and in the account menu (desktop), when the browser allows it. iPhones and iPads get a guide instead, as websites cannot ask there.
 - The service worker exists only in builds. To try it: `npm run build`, then `npm run preview -w @bookmyboxcricket/web` with the API running.
 
 ## API conventions

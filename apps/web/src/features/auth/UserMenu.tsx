@@ -1,8 +1,11 @@
 import { BUSINESS_ROLE_LABELS, hasPermission, PLATFORM_ROLE_LABELS } from '@bookmyboxcricket/shared';
-import { Building2, ChevronDown, Shield, UserRound } from 'lucide-react';
+import { Building2, ChevronDown, Download, Shield, UserRound } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router';
+import { IosInstallGuide } from '@/features/install/IosInstallGuide';
 import { getInitials } from '@/lib/format';
+import { useIsDesktop } from '@/lib/hooks/use-media-query';
+import { detectIosBrowser, useInstall } from '@/lib/install';
 import { BusinessSwitcher } from './BusinessSwitcher';
 import { SignOutButton } from './SignOutButton';
 import { useSession } from './use-session';
@@ -17,6 +20,9 @@ export function UserMenu({ profilePath }: UserMenuProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const menuId = useId();
   const location = useLocation();
+  const isDesktop = useIsDesktop();
+  const { state: installState, install } = useInstall();
+  const [guideOpen, setGuideOpen] = useState(false);
 
   // Close on navigation, outside click and Escape.
   useEffect(() => setOpen(false), [location.pathname]);
@@ -39,6 +45,10 @@ export function UserMenu({ profilePath }: UserMenuProps) {
   if (!session) return null;
   const { user, activeBusiness, businesses } = session;
   const inPlatform = location.pathname.startsWith('/platform');
+  // Only the business app is offered for installation. On phones and tablets that is on the More page.
+  const offersInstall = isDesktop && !inPlatform && activeBusiness !== null && installState !== 'standalone';
+  const iosBrowser = offersInstall ? detectIosBrowser(navigator) : null;
+  const canInstall = offersInstall && (iosBrowser !== null || installState === 'available');
   const canOpenPlatform = hasPermission(user.permissions, 'platform.dashboard.read');
 
   return (
@@ -94,20 +104,35 @@ export function UserMenu({ profilePath }: UserMenuProps) {
                 Platform administration
               </MenuLink>
             )}
+            {canInstall && (
+              <button
+                type="button"
+                onClick={() => {
+                  setOpen(false);
+                  if (iosBrowser) setGuideOpen(true);
+                  else install();
+                }}
+                className={menuItemClasses}
+              >
+                <Download className="size-4.5 shrink-0" aria-hidden="true" />
+                {iosBrowser ? 'Add to Home Screen' : 'Install BookMyBox'}
+              </button>
+            )}
             <SignOutButton variant="menu" />
           </div>
         </div>
       )}
+      {iosBrowser && <IosInstallGuide browser={iosBrowser} open={guideOpen} onClose={() => setGuideOpen(false)} />}
     </div>
   );
 }
 
+const menuItemClasses =
+  'flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-emerald-600';
+
 function MenuLink({ to, icon: Icon, children }: { to: string; icon: typeof UserRound; children: string }) {
   return (
-    <Link
-      to={to}
-      className="flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-emerald-600"
-    >
+    <Link to={to} className={menuItemClasses}>
       <Icon className="size-4.5 shrink-0" aria-hidden="true" />
       {children}
     </Link>

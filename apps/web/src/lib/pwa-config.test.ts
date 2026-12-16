@@ -23,7 +23,7 @@ describe('service worker rules', () => {
   });
 
   it('stores only files of the build', () => {
-    expect(workbox.globPatterns).toEqual(['index.html', 'assets/**/*.{js,css,woff2}', 'brand/{favicon,favicon-16x16,favicon-32x32,logo-full}.png']);
+    expect(workbox.globPatterns).toEqual(['index.html', 'assets/**/*.{js,css,woff2}', 'brand/{favicon,favicon-16x16,favicon-32x32,logo-full,pwa-192}.png']);
   });
 
   it('answers page visits with the app, but not API addresses or missing files', () => {
