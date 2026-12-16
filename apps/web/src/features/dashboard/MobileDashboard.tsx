@@ -26,6 +26,7 @@ import { PageLoader } from '@/components/ui/Spinner';
 import { StatCard, StatGrid } from '@/components/ui/StatCard';
 import { useSession } from '@/features/auth/use-session';
 import { BookingCard } from '@/features/bookings/BookingCard';
+import { BookingStatusBadge, useActiveBusiness } from '@/features/bookings/booking-ui';
 import { toBookingsSearchParams } from '@/features/bookings/bookings-query';
 import { ADD_CUSTOMER_STATE } from '@/features/customers/add-customer-state';
 import { plural } from '@/features/reports/report-ui';
@@ -37,6 +38,7 @@ import { parseDashboardPeriod, toDashboardSearchParams } from './dashboard-perio
 import { describePeriod, PeriodPicker } from './PeriodPicker';
 import { RecentBookingsCard, RecentPaymentsCard } from './RecentActivity';
 import { useDashboard } from './use-dashboard';
+import { useOngoingBookings } from './use-ongoing-bookings';
 import { useUpcomingBookings } from './use-upcoming-bookings';
 
 const UPCOMING_LIMIT = 4;
@@ -87,6 +89,7 @@ export function MobileDashboard({ today }: { today: string }) {
           </Link>
         ))}
       </nav>
+      <OngoingBookings />
       <UpcomingBookings today={today} />
       <PeriodFigures today={today} canSeeReports={canSeeReports} />
     </div>
@@ -178,6 +181,49 @@ function SectionHeading({ title, action }: { title: string; action?: ReactNode }
   );
 }
 
+/** Bookings being played right now, highlighted. Renders nothing when there are none. */
+function OngoingBookings() {
+  const business = useActiveBusiness();
+  return business ? <OngoingBookingsList timeZone={business.timezone} /> : null;
+}
+
+function OngoingBookingsList({ timeZone }: { timeZone: string }) {
+  const ongoing = useOngoingBookings(timeZone);
+  if (ongoing.length === 0) return null;
+  return (
+    <section aria-label="Currently ongoing">
+      <SectionHeading title="Currently Ongoing" />
+      <ul className="grid gap-3">
+        {ongoing.map((booking) => (
+          <li key={booking.id} className="min-w-0 rounded-xl border border-emerald-300 bg-emerald-50 shadow-sm">
+            <Link
+              to={`/bookings/${booking.id}`}
+              className="block rounded-xl p-4 focus-visible:outline-2 focus-visible:outline-emerald-600"
+            >
+              <div className="flex items-start justify-between gap-3">
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-600 px-2.5 py-0.5 text-xs font-semibold tracking-wide text-white">
+                  <span className="size-1.5 rounded-full bg-white" aria-hidden="true" />
+                  LIVE NOW
+                </span>
+                <BookingStatusBadge status={booking.status} />
+              </div>
+              <p className="mt-2 font-semibold wrap-anywhere text-slate-900">{booking.customer.name}</p>
+              <p className="text-sm wrap-anywhere text-slate-600">{booking.facility.name}</p>
+              <p className="mt-1 text-sm font-medium text-brand-navy tabular-nums">
+                {booking.local.startTime}–{booking.local.endTime}
+                {booking.local.endsNextDay && <span className="text-xs font-normal text-slate-500"> (next day)</span>}
+              </p>
+              {booking.payment.balancePaise > 0 && (
+                <p className="mt-1 text-sm text-slate-700 tabular-nums">{formatPaise(booking.payment.balancePaise)} due</p>
+              )}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 function UpcomingBookings({ today }: { today: string }) {
   const upcoming = useUpcomingBookings(today, UPCOMING_LIMIT);
   let content;
@@ -207,7 +253,7 @@ function UpcomingBookings({ today }: { today: string }) {
       <ul className="grid gap-3 md:grid-cols-2">
         {upcoming.bookings.map((booking) => (
           <li key={booking.id} className="min-w-0 rounded-xl border border-slate-200 bg-white shadow-sm">
-            <BookingCard booking={booking} />
+            <BookingCard booking={booking} showReference={false} />
           </li>
         ))}
       </ul>
@@ -338,7 +384,7 @@ function PeriodActivity({
           />
         </Card>
       )}
-      <RecentBookingsCard bookings={recentBookings} />
+      <RecentBookingsCard bookings={recentBookings} showReference={false} />
       {money && <RecentPaymentsCard payments={recentPayments ?? []} />}
     </>
   );
