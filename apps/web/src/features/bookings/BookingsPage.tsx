@@ -12,6 +12,7 @@ import {
 import { CalendarCheck, FileUp, Plus } from 'lucide-react';
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { Link, useSearchParams } from 'react-router';
+import { Alert } from '@/components/ui/Alert';
 import { buttonClasses } from '@/components/ui/Button';
 import { DataTable, type DataTableColumn, type DataTableSort } from '@/components/ui/DataTable';
 import { EmptyState } from '@/components/ui/EmptyState';
@@ -27,6 +28,7 @@ import { useIsDesktop } from '@/lib/hooks/use-media-query';
 import { BalanceCell, BookingStatusBadge, PaymentStatusBadge, SlotLabel, useActiveBusiness } from './booking-ui';
 import { BookingCard } from './BookingCard';
 import { parseBookingsQuery, toBookingsSearchParams } from './bookings-query';
+import { useCreatedBooking } from './created-booking';
 import { DayNavigator } from './DayNavigator';
 import { useBookings } from './use-bookings';
 
@@ -60,6 +62,9 @@ function BookingsList({ today }: { today: string }) {
   const canCreate = hasPermission(permissions, 'bookings.create');
   const canImport = hasPermission(permissions, 'bookings.import');
   const [searchText, setSearchText] = useState(query.search ?? '');
+  const { created, highlightedId } = useCreatedBooking();
+  // Until the list has been loaded again, rows from before the booking was made may be shown.
+  const awaitingCreated = created !== null && bookings.isFetching && !bookings.data?.items.some((item) => item.id === created.id);
 
   // Changes build on the most recently requested query, so quick successive changes never overwrite each other.
   const latestQuery = useRef(query);
@@ -85,20 +90,19 @@ function BookingsList({ today }: { today: string }) {
 
   const columns: DataTableColumn<BookingDto>[] = [
     {
-      key: 'reference',
-      header: 'Booking',
-      render: (booking) => (
-        <Link to={`/bookings/${booking.id}`} className="font-medium text-slate-900 tabular-nums hover:text-emerald-700">
-          {booking.reference}
-        </Link>
-      ),
-    },
-    {
       key: 'startAt',
       header: 'Date & time',
       sortable: true,
       sortLabels: { asc: 'Earliest first', desc: 'Latest first' },
-      render: (booking) => <SlotLabel booking={booking} />,
+      // The booking's reference is not shown here (it is on the booking's page and searchable): this opens it.
+      render: (booking) => (
+        <Link
+          to={`/bookings/${booking.id}`}
+          className="rounded underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-emerald-600"
+        >
+          <SlotLabel booking={booking} />
+        </Link>
+      ),
     },
     { key: 'facility', header: 'Facility', render: (booking) => booking.facility.name },
     {
@@ -230,6 +234,12 @@ function BookingsList({ today }: { today: string }) {
         }
       />
 
+      {created && (
+        <Alert tone="success" title="Booking created." className="mb-4">
+          {created.customerName}, {created.facilityName} · <SlotLabel booking={created} />
+        </Alert>
+      )}
+
       {isDesktop ? (
         <>
           <SearchInput {...searchProps} className="mb-3 sm:max-w-md" />
@@ -277,9 +287,10 @@ function BookingsList({ today }: { today: string }) {
         columns={columns}
         rows={bookings.data?.items ?? []}
         getRowId={(booking) => booking.id}
-        renderCard={(booking) => <BookingCard booking={booking} />}
+        renderCard={(booking) => <BookingCard booking={booking} showReference={false} />}
+        highlightRowId={highlightedId}
         isLoading={bookings.isPending}
-        isUpdating={bookings.isPlaceholderData}
+        isUpdating={bookings.isPlaceholderData || awaitingCreated}
         error={bookings.error}
         onRetry={() => void bookings.refetch()}
         sort={sort}

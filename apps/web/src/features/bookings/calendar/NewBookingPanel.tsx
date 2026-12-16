@@ -7,7 +7,7 @@ import {
   hasPermission,
   PAYMENT_METHOD_LABELS,
   PAYMENT_METHODS,
-  type BookingDetailDto,
+  todayInTimeZone,
   type BookingDto,
   type BookingSlot,
   type BookingSlotRules,
@@ -16,7 +16,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { CalendarClock } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import { useForm } from 'react-hook-form';
-import { Link } from 'react-router';
+import { useNavigate } from 'react-router';
 import { z } from 'zod';
 import { Alert } from '@/components/ui/Alert';
 import { Button } from '@/components/ui/Button';
@@ -27,6 +27,8 @@ import { ApiClientError, getErrorMessage, isUnconfirmedChange } from '@/lib/api-
 import { formatLocalDate } from '@/lib/format';
 import { applyServerFieldErrors, describedBy } from '@/lib/form-errors';
 import { rupeesSchema } from '../booking-ui';
+import { bookingsDayPath } from '../bookings-query';
+import { createdBookingState } from '../created-booking';
 import { CustomerPicker, type PickedCustomer } from '../CustomerPicker';
 import { useCreateBooking } from '../use-bookings';
 import { timesFromStart } from './availability';
@@ -93,12 +95,12 @@ const RELOAD_LABELS: Record<CalendarState['status'], string> = {
 /** The booking form beside the calendar. Creates through the normal booking API, which re-checks the slot. */
 export function NewBookingPanel({ facility, date, rules, selected, onSelect, conflict, calendar }: NewBookingPanelProps) {
   const createBooking = useCreateBooking();
+  const navigate = useNavigate();
   const { data: session } = useSession();
   const canTakePayment = session ? hasPermission(session.user.permissions, 'payments.record') : false;
   const [customer, setCustomer] = useState<PickedCustomer | null>(null);
   const [customerError, setCustomerError] = useState<string | undefined>();
   const [timeError, setTimeError] = useState<string | undefined>();
-  const [created, setCreated] = useState<BookingDetailDto | null>(null);
   // When the server last failed to confirm a booking. It may have been saved, so the calendar is loaded again before
   // another can be made, whatever times are picked by then.
   const [unconfirmedAt, setUnconfirmedAt] = useState<number | null>(null);
@@ -107,7 +109,6 @@ export function NewBookingPanel({ facility, date, rules, selected, onSelect, con
     register,
     handleSubmit,
     setError,
-    reset,
     watch,
     formState: { errors },
   } = useForm<FormValues, unknown, z.output<typeof formSchema>>({ resolver: zodResolver(formSchema), defaultValues: EMPTY_FORM });
@@ -150,7 +151,8 @@ export function NewBookingPanel({ facility, date, rules, selected, onSelect, con
   }
 
   const submit = handleSubmit((values) => {
-    if (!checkSelection() || !customer || !facility || !selected || createBooking.isPending || mustReload) return;
+    // Once saved, the booking cannot be sent again: the list opens next, and a second send would make a duplicate.
+    if (!checkSelection() || !customer || !facility || !selected || createBooking.isPending || createBooking.isSuccess || mustReload) return;
     setUnconfirmedAt(null);
     createBooking.mutate(
       {
@@ -166,12 +168,9 @@ export function NewBookingPanel({ facility, date, rules, selected, onSelect, con
           : {}),
       },
       {
-        onSuccess: (booking) => {
-          setCreated(booking);
-          setCustomer(null);
-          reset(EMPTY_FORM);
-          onSelect(null);
-        },
+        // To the list, on the booking's day with no other filter, so the new booking is shown whatever was set before.
+        onSuccess: (booking) =>
+          void navigate(bookingsDayPath(booking.local.date, todayInTimeZone(rules.timeZone)), { state: createdBookingState(booking) }),
         onError: (error) => {
           if (isUnconfirmedChange(error)) setUnconfirmedAt(Date.now());
           applyServerFieldErrors(error, setError, ['notes']);
@@ -188,7 +187,6 @@ export function NewBookingPanel({ facility, date, rules, selected, onSelect, con
   });
 
   const onSubmit = (event: FormEvent<HTMLFormElement>) => {
-    setCreated(null);
     // Show customer and time errors together with the form's own.
     checkSelection();
     void submit(event);
@@ -209,15 +207,6 @@ export function NewBookingPanel({ facility, date, rules, selected, onSelect, con
       </header>
 
       <form onSubmit={onSubmit} noValidate className="space-y-4 p-4">
-        {created && (
-          <Alert tone="success" title={`${created.reference} booked`}>
-            {created.customer.name}, {created.local.startTime}–{created.local.endTime}
-            {created.local.endsNextDay ? ' (next day)' : ''}.{' '}
-            <Link to={`/bookings/${created.id}`} className="font-medium underline underline-offset-2">
-              View booking
-            </Link>
-          </Alert>
-        )}
         {unconfirmedAt !== null && (
           <Alert tone="warning" title="We could not confirm your last booking">
             {mustReload ? (
@@ -360,8 +349,8 @@ export function NewBookingPanel({ facility, date, rules, selected, onSelect, con
           <Textarea id="notes" rows={2} className="min-h-16" maxLength={BOOKING_NOTES_MAX_LENGTH} {...register('notes')} />
         </FormField>
 
-        <Button type="submit" className="w-full" disabled={createBooking.isPending || mustReload}>
-          {createBooking.isPending ? 'Booking…' : 'Create Booking'}
+        <Button type="submit" className="w-full" disabled={createBooking.isPending || createBooking.isSuccess || mustReload}>
+          {createBooking.isPending || createBooking.isSuccess ? 'Booking…' : 'Create Booking'}
         </Button>
       </form>
     </section>

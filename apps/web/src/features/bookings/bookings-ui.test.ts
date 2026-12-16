@@ -1,8 +1,38 @@
 import { describe, expect, it } from 'vitest';
+import { booking } from '@/test/fixtures';
 import { paiseToInput, rupeesSchema } from './booking-ui';
-import { parseBookingsQuery, toBookingsSearchParams } from './bookings-query';
+import { bookingsDayPath, parseBookingsQuery, toBookingsSearchParams } from './bookings-query';
+import { createdBookingState, readCreatedBooking } from './created-booking';
 
 const TODAY = '2026-12-15';
+
+describe('the list opened after a booking is made', () => {
+  it('shows one day, first page, earliest first and nothing else, so no earlier filter can hide the booking', () => {
+    for (const date of ['2026-12-15', '2026-12-20', '2026-12-01']) {
+      const path = bookingsDayPath(date, TODAY);
+      const [pathname, search] = path.split('?');
+      expect(pathname).toBe('/bookings');
+      expect(parseBookingsQuery(new URLSearchParams(search), TODAY)).toEqual({
+        page: 1,
+        pageSize: 20,
+        from: date,
+        to: date,
+        sortOrder: 'asc',
+      });
+    }
+    // Today is the list's own start, so the URL stays short.
+    expect(bookingsDayPath(TODAY, TODAY)).toBe(`/bookings?to=${TODAY}`);
+  });
+
+  it('carries the booking without its reference, and reads it back only when it is well formed', () => {
+    const state = createdBookingState(booking({ reference: 'BK-000001' }));
+    expect(JSON.stringify(state)).not.toContain('BK-000001');
+    expect(readCreatedBooking(state)).toEqual(state.createdBooking);
+    for (const junk of [null, undefined, 'x', {}, { createdBooking: null }, { createdBooking: { id: 7 } }]) {
+      expect(readCreatedBooking(junk)).toBeNull();
+    }
+  });
+});
 
 describe('bookings list URL state', () => {
   it('starts at today unless told otherwise, and keeps URLs short', () => {
