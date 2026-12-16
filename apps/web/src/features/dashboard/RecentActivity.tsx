@@ -20,7 +20,15 @@ function ActivityList({ children }: { children: ReactNode }) {
   return <ul className="-my-2 divide-y divide-slate-100">{children}</ul>;
 }
 
-export function RecentBookingsCard({ bookings, className }: { bookings: BookingDto[]; className?: string }) {
+export function RecentBookingsCard({
+  bookings,
+  className,
+  showReference = true,
+}: {
+  bookings: BookingDto[];
+  className?: string;
+  showReference?: boolean;
+}) {
   return (
     <Card
       title="Recent bookings"
@@ -42,7 +50,7 @@ export function RecentBookingsCard({ bookings, className }: { bookings: BookingD
             <li key={booking.id} className="flex items-center justify-between gap-3 py-2.5 text-sm">
               <div className="min-w-0">
                 <p className="flex items-center gap-x-2 max-lg:flex-wrap">
-                  <BookingReferenceLink booking={booking} />
+                  {showReference && <BookingReferenceLink booking={booking} />}
                   <span className="min-w-0 text-slate-700 max-lg:wrap-anywhere lg:truncate">{booking.customer.name}</span>
                 </p>
                 <p className="mt-0.5 text-xs text-slate-500 max-lg:wrap-anywhere">

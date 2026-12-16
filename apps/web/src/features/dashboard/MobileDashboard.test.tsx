@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fetchedUrls, ok, stubBusinessApi } from '@/test/business-session';
 import { booking, dashboard, page, TODAY } from '@/test/fixtures';
 import { jsonResponse, renderRoutes } from '@/test/render';
+import { setScreen } from '@/test/screen-size';
 import { DashboardPage } from './DashboardPage';
 
 vi.mock('@/components/charts/RevenueTrendChart', () => ({ RevenueTrendChart: () => <p>Chart</p> }));
@@ -28,12 +29,12 @@ function answer(url: string): Response | undefined {
   if (url.includes('/dashboard')) return ok(dashboard());
   if (url.includes('/bookings/schedule')) {
     return ok([
-      booking({ id: 'over', reference: 'BK-000010', startAt: hoursFromNow(-3), endAt: hoursFromNow(-2), local: today }),
-      booking({ id: 'done', reference: 'BK-000011', status: 'completed', startAt: hoursFromNow(-1), endAt: hoursFromNow(1), local: today }),
-      booking({ id: 'playing', reference: 'BK-000012', startAt: hoursFromNow(-1), endAt: hoursFromNow(1), local: today }),
+      booking({ id: 'over', reference: 'BK-000010', customer: { id: 'c10', name: 'Over Olivia', mobile: '9000000010' }, startAt: hoursFromNow(-3), endAt: hoursFromNow(-2), local: today }),
+      booking({ id: 'done', reference: 'BK-000011', customer: { id: 'c11', name: 'Done Dev', mobile: '9000000011' }, status: 'completed', startAt: hoursFromNow(-1), endAt: hoursFromNow(1), local: today }),
+      booking({ id: 'playing', reference: 'BK-000012', customer: { id: 'c12', name: 'Playing Pooja', mobile: '9000000012' }, startAt: hoursFromNow(-1), endAt: hoursFromNow(1), local: today }),
     ]);
   }
-  if (url.includes('/bookings?')) return page([booking({ id: 'next', reference: 'BK-000013' })]);
+  if (url.includes('/bookings?')) return page([booking({ id: 'next', reference: 'BK-000013', customer: { id: 'c13', name: 'Next Nikhil', mobile: '9000000013' } })]);
   return undefined;
 }
 
@@ -61,10 +62,10 @@ describe('Dashboard on phones', () => {
     const fetchMock = stubBusinessApi('BUSINESS_OWNER', answer);
     renderDashboard();
     const upcoming = within(await screen.findByRole('region', { name: 'Upcoming bookings' }));
-    expect(await upcoming.findByText('BK-000012')).toBeTruthy();
-    expect(upcoming.getByText('BK-000013')).toBeTruthy();
-    expect(upcoming.queryByText('BK-000010')).toBeNull();
-    expect(upcoming.queryByText('BK-000011')).toBeNull();
+    expect((await upcoming.findAllByText('Playing Pooja')).length).toBe(1);
+    expect(upcoming.getByText('Next Nikhil')).toBeTruthy();
+    expect(upcoming.queryByText('Over Olivia')).toBeNull();
+    expect(upcoming.queryByText('Done Dev')).toBeNull();
     const list = fetchedUrls(fetchMock, '/bookings?')[0] ?? '';
     for (const part of [`from=${TOMORROW}`, 'status=confirmed', 'sortOrder=asc']) expect(list).toContain(part);
   });
@@ -84,7 +85,7 @@ describe('Dashboard on phones', () => {
     );
     renderDashboard();
     expect(await screen.findByRole('region', { name: 'Today' })).toBeTruthy();
-    expect(await screen.findByText('BK-000012')).toBeTruthy();
+    expect(await screen.findAllByText('Playing Pooja')).toBeTruthy();
     expect(links(screen.getByRole('navigation', { name: 'Quick actions' }))).toEqual(['New booking', 'Schedule', 'Add customer']);
     for (const label of [/collections/i, /outstanding/i, 'Booking status']) expect(screen.queryByText(label)).toBeNull();
     expect(fetchedUrls(fetchMock, '/reports')).toEqual([]);
@@ -101,9 +102,45 @@ describe('Dashboard on phones', () => {
     );
     renderDashboard();
     expect(await screen.findByText('Today could not be loaded')).toBeTruthy();
-    expect(await screen.findByText('BK-000012')).toBeTruthy();
+    expect(await screen.findAllByText('Playing Pooja')).toBeTruthy();
     fail = false;
     fireEvent.click(screen.getAllByRole('button', { name: 'Try again' })[0] as HTMLElement);
     expect(await screen.findByRole('region', { name: 'Today' })).toBeTruthy();
+  });
+});
+
+describe('Dashboard: booking references and the ongoing booking', () => {
+  it('hides booking references on dashboard cards', async () => {
+    stubBusinessApi('BUSINESS_OWNER', answer);
+    renderDashboard();
+    await screen.findAllByText('Playing Pooja');
+    expect(screen.queryByText(/BK-\d+/)).toBeNull();
+  });
+
+  it('highlights a booking in play as Currently Ongoing, on phones only', async () => {
+    stubBusinessApi('BUSINESS_OWNER', answer);
+    renderDashboard();
+    const ongoing = within(await screen.findByRole('region', { name: 'Currently ongoing' }));
+    expect(ongoing.getByText('LIVE NOW')).toBeTruthy();
+    expect(ongoing.getByText('Playing Pooja')).toBeTruthy();
+    expect(ongoing.queryByText('Over Olivia')).toBeNull();
+    expect(ongoing.queryByText('Done Dev')).toBeNull();
+  });
+
+  it('shows no ongoing section when nothing is in play', async () => {
+    stubBusinessApi('BUSINESS_OWNER', (url) => (url.includes('/bookings/schedule') ? ok([]) : answer(url)));
+    renderDashboard();
+    await screen.findByRole('region', { name: 'Today' });
+    await screen.findByRole('region', { name: 'Upcoming bookings' });
+    expect(screen.queryByRole('region', { name: 'Currently ongoing' })).toBeNull();
+  });
+
+  it('does not show the ongoing section on desktop, and keeps references there', async () => {
+    setScreen('desktop');
+    stubBusinessApi('BUSINESS_OWNER', answer);
+    renderDashboard();
+    await screen.findByText('Recent bookings');
+    expect(screen.queryByRole('region', { name: 'Currently ongoing' })).toBeNull();
+    expect(screen.queryByText('LIVE NOW')).toBeNull();
   });
 });
