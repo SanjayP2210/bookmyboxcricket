@@ -46,9 +46,17 @@ interface DataTableProps<TRow> {
   renderCard?: (row: TRow) => ReactNode;
   /** The rows still belong to the previous filters or page. Cards are dimmed until the new ones arrive. */
   isUpdating?: boolean;
+  /** The row to point out for a while, e.g. a record just created. It is scrolled into view when it appears. */
+  highlightRowId?: string | null;
 }
 
 const SORT_DIRECTIONS = ['asc', 'desc'] as const;
+
+/** Brings a highlighted row into view as it appears. A stable function, so it runs once per row, not on every render. */
+function scrollIntoViewOnce(node: HTMLElement | null): void {
+  // Not every environment can scroll (jsdom cannot).
+  if (node && typeof node.scrollIntoView === 'function') node.scrollIntoView({ block: 'nearest' });
+}
 
 /** Sorting for the card layout, which has no column headers to press. */
 function SortMenu<TRow>({
@@ -99,6 +107,7 @@ export function DataTable<TRow>({
   onSortChange,
   renderCard,
   isUpdating = false,
+  highlightRowId = null,
 }: DataTableProps<TRow>) {
   const isDesktop = useIsDesktop();
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -122,11 +131,22 @@ export function DataTable<TRow>({
             aria-busy={isUpdating}
             className={cn('grid gap-3 transition-opacity md:grid-cols-2', isUpdating && 'opacity-50')}
           >
-            {rows.map((row) => (
-              <li key={getRowId(row)} className="min-w-0 rounded-xl border border-slate-200 bg-white shadow-sm">
-                {renderCard(row)}
-              </li>
-            ))}
+            {rows.map((row) => {
+              const highlighted = getRowId(row) === highlightRowId;
+              return (
+                <li
+                  key={getRowId(row)}
+                  ref={highlighted ? scrollIntoViewOnce : undefined}
+                  data-highlighted={highlighted || undefined}
+                  className={cn(
+                    'min-w-0 rounded-xl border shadow-sm transition-colors',
+                    highlighted ? 'border-emerald-500 bg-emerald-50 ring-2 ring-emerald-500/30' : 'border-slate-200 bg-white',
+                  )}
+                >
+                  {renderCard(row)}
+                </li>
+              );
+            })}
           </ul>
         )}
       </div>
@@ -194,22 +214,31 @@ export function DataTable<TRow>({
             </thead>
             {body === null && (
               <tbody className="divide-y divide-slate-100">
-                {rows.map((row) => (
-                  <tr key={getRowId(row)} className="group hover:bg-slate-50">
-                    {columns.map((column) => (
-                      <td
-                        key={column.key}
-                        className={cn(
-                          'px-4 py-3 whitespace-nowrap text-slate-700',
-                          column.align === 'right' && 'text-right tabular-nums',
-                          column.pinned && `${PINNED_CLASSES} bg-white group-hover:bg-slate-50`,
-                        )}
-                      >
-                        {column.render(row)}
-                      </td>
-                    ))}
-                  </tr>
-                ))}
+                {rows.map((row) => {
+                  const highlighted = getRowId(row) === highlightRowId;
+                  return (
+                    <tr
+                      key={getRowId(row)}
+                      ref={highlighted ? scrollIntoViewOnce : undefined}
+                      data-highlighted={highlighted || undefined}
+                      className={cn('group transition-colors', highlighted ? 'bg-emerald-50' : 'hover:bg-slate-50')}
+                    >
+                      {columns.map((column) => (
+                        <td
+                          key={column.key}
+                          className={cn(
+                            'px-4 py-3 whitespace-nowrap text-slate-700',
+                            column.align === 'right' && 'text-right tabular-nums',
+                            column.pinned && PINNED_CLASSES,
+                            column.pinned && (highlighted ? 'bg-emerald-50' : 'bg-white group-hover:bg-slate-50'),
+                          )}
+                        >
+                          {column.render(row)}
+                        </td>
+                      ))}
+                    </tr>
+                  );
+                })}
               </tbody>
             )}
           </table>

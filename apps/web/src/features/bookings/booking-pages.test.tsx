@@ -10,11 +10,13 @@ import {
 } from '@bookmyboxcricket/shared';
 import { onlineManager } from '@tanstack/react-query';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { lazy } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { UserMenu } from '@/features/auth/UserMenu';
 import { jsonResponse, renderRoutes } from '@/test/render';
 import { BookingCreatePage } from './BookingCreatePage';
 import { BookingDetailPage } from './BookingDetailPage';
+import { BookingsPage } from './BookingsPage';
 
 function sessionFor(role: BusinessRole, bookingTimeStepMinutes: BookingIntervalMinutes = 30, bookingFirstSlotTime = '00:00'): AuthSession {
   return {
@@ -101,10 +103,11 @@ afterEach(() => {
 });
 
 describe('Booking calendar (new booking)', () => {
-  const renderCreate = () =>
+  const renderCreate = (listPage = <BookingsPage />) =>
     renderRoutes(
       [
         { path: '/bookings/new', element: <BookingCreatePage /> },
+        { path: '/bookings', element: listPage },
         { path: '/bookings/:id', element: <p>Booking page</p> },
       ],
       '/bookings/new',
@@ -150,13 +153,14 @@ describe('Booking calendar (new booking)', () => {
     expect(slot('20:00 to 20:30')).toBeTruthy();
   });
 
-  it('fills the times from the calendar and sends the booking with an advance, then resets', async () => {
+  it('fills the times from the calendar and sends the booking with an advance, then opens the list with it', async () => {
     const fetchMock = stubApi('STAFF', (url, init) => {
       if (url.includes('/bookings/schedule?date=2030-06-15')) return ok([evening]);
       if (isCreate(url, init)) return jsonResponse(201, { success: true, data: bookingWith() });
+      if (url.includes('/bookings?')) return page([bookingWith()]);
       return undefined;
     });
-    renderCreate();
+    const { router } = renderCreate();
     await goToDate();
     for (const name of ['18:00 to 18:30', '18:30 to 19:00', '19:00 to 19:30', '19:30 to 20:00']) fireEvent.click(slot(name));
     expect((screen.getByLabelText('Start') as HTMLSelectElement).value).toBe('18:00');
@@ -170,7 +174,10 @@ describe('Booking calendar (new booking)', () => {
     expect(within(screen.getByLabelText('Price summary')).getByText('₹1,000.50')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Create Booking' }));
 
-    expect(await screen.findByText('BK-000001 booked')).toBeTruthy();
+    // On the booking list, which asks for that day alone, with the booking highlighted and no reference shown.
+    expect(await screen.findByText('Booking created.')).toBeTruthy();
+    expect(router.state.location.pathname).toBe('/bookings');
+    expect(Object.fromEntries(new URLSearchParams(router.state.location.search))).toEqual({ from: '2030-06-15', to: '2030-06-15' });
     const call = fetchMock.mock.calls.find(([url, init]) => isCreate(url, init));
     expect(JSON.parse(String(call?.[1]?.body))).toEqual({
       facilityId: 'f1',
@@ -182,12 +189,68 @@ describe('Booking calendar (new booking)', () => {
       notes: null,
       advance: { amountPaise: 50_000, method: 'upi' },
     });
-    // The form is cleared and the day's availability is fetched again.
-    expect((screen.getByLabelText('Start') as HTMLSelectElement).value).toBe('');
-    expect((screen.getByLabelText('Price (₹)') as HTMLInputElement).value).toBe('');
+    await waitFor(() => expect(document.querySelectorAll('[data-highlighted]')).toHaveLength(1));
+    expect(document.querySelector('[data-highlighted]')?.textContent).toContain('Priya Sharma');
+    expect(screen.queryByText(/BK-000001/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Create Booking' })).toBeNull();
     await waitFor(() =>
-      expect(fetchMock.mock.calls.filter(([url]) => url.includes('/bookings/schedule?date=2030-06-15')).length).toBeGreaterThan(1),
+      expect(fetchMock.mock.calls.some(([url]) => url.includes('/bookings?') && url.includes('from=2030-06-15&to=2030-06-15'))).toBe(true),
     );
+  });
+
+  it('sends the booking once, however many times the form is submitted while it is saving or opening the list', async () => {
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const fetchMock = stubApi('STAFF', (url, init) => {
+      if (isCreate(url, init)) return jsonResponse(201, { success: true, data: bookingWith() });
+      return url.includes('/bookings?') ? page([bookingWith()]) : undefined;
+    });
+    // The server answers only once released.
+    const answer = fetchMock.getMockImplementation();
+    fetchMock.mockImplementation(async (url, init) => {
+      if (isCreate(url, init)) await gate;
+      return answer ? answer(url, init) : jsonResponse(404, { success: false, error: { code: 'NOT_FOUND', message: 'Not found' } });
+    });
+    renderCreate();
+    await goToDate();
+    fireEvent.click(slot('22:00 to 22:30'));
+    await pickCustomer();
+    fireEvent.change(screen.getByLabelText('Price (₹)'), { target: { value: '100' } });
+    const create = screen.getByRole('button', { name: 'Create Booking' }) as HTMLButtonElement;
+    fireEvent.click(create);
+    await waitFor(() => expect((screen.getByRole('button', { name: 'Booking…' }) as HTMLButtonElement).disabled).toBe(true));
+    // Pressed again, and Enter in a field, which submits the form without the button.
+    const form = create.closest('form');
+    if (!form) throw new Error('No form');
+    fireEvent.click(screen.getByRole('button', { name: 'Booking…' }));
+    fireEvent.submit(form);
+    release();
+    expect(await screen.findByText('Booking created.')).toBeTruthy();
+    expect(fetchMock.mock.calls.filter(([url, init]) => isCreate(url, init))).toHaveLength(1);
+  });
+
+  it('keeps the form locked, and sends nothing more, while the list page is still loading', async () => {
+    // A page whose code never arrives, as a slow connection would delay it: the form stays in view meanwhile.
+    const NeverLoads = lazy(() => new Promise<never>(() => undefined));
+    const fetchMock = stubApi('STAFF', (url, init) => (isCreate(url, init) ? jsonResponse(201, { success: true, data: bookingWith() }) : undefined));
+    const { router } = renderCreate(<NeverLoads />);
+    await goToDate();
+    fireEvent.click(slot('22:00 to 22:30'));
+    await pickCustomer();
+    fireEvent.change(screen.getByLabelText('Price (₹)'), { target: { value: '100' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create Booking' }));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/bookings'));
+    const locked = screen.getByRole('button', { name: 'Booking…' }) as HTMLButtonElement;
+    expect(locked.disabled).toBe(true);
+    const form = locked.closest('form');
+    if (!form) throw new Error('No form');
+    fireEvent.submit(form);
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+    expect(fetchMock.mock.calls.filter(([url, init]) => isCreate(url, init))).toHaveLength(1);
   });
 
   it('books past midnight with no advance and a free price', async () => {
@@ -201,7 +264,7 @@ describe('Booking calendar (new booking)', () => {
     await pickCustomer();
     fireEvent.change(screen.getByLabelText('Price (₹)'), { target: { value: '0' } });
     fireEvent.click(screen.getByRole('button', { name: 'Create Booking' }));
-    await screen.findByText('BK-000001 booked');
+    await screen.findByText('Booking created.');
     const call = fetchMock.mock.calls.find(([url, init]) => isCreate(url, init));
     expect(JSON.parse(String(call?.[1]?.body))).toMatchObject({ startTime: '22:00', endTime: '01:00', pricePaise: 0 });
     expect(JSON.parse(String(call?.[1]?.body))).not.toHaveProperty('advance');
@@ -228,7 +291,7 @@ describe('Booking calendar (new booking)', () => {
         ? jsonResponse(409, { success: false, error: { code: 'BOOKING_CONFLICT', message, details: [{ path: 'startTime', message }] } })
         : undefined,
     );
-    renderCreate();
+    const { router } = renderCreate();
     await goToDate();
     fireEvent.click(slot('22:00 to 22:30'));
     await pickCustomer();
@@ -236,6 +299,11 @@ describe('Booking calendar (new booking)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Create Booking' }));
     expect(await screen.findByText('That time is taken')).toBeTruthy();
     expect(screen.getAllByText(message).length).toBeGreaterThan(0);
+    // A refused booking leaves the person on the form, with what they entered, able to try again.
+    expect(router.state.location.pathname).toBe('/bookings/new');
+    expect(screen.queryByText('Booking created.')).toBeNull();
+    expect((screen.getByLabelText('Price (₹)') as HTMLInputElement).value).toBe('100');
+    expect((screen.getByRole('button', { name: 'Create Booking' }) as HTMLButtonElement).disabled).toBe(false);
   });
 
   it('clears messages about the times once another slot is picked on the calendar', async () => {
@@ -332,7 +400,13 @@ describe('Booking calendar under the business interval', () => {
       const date = /\/bookings\/schedule\?date=(.+)$/.exec(url)?.[1];
       return date ? ok(schedules[date] ?? []) : undefined;
     });
-    renderRoutes([{ path: '/bookings/new', element: <BookingCreatePage /> }], '/bookings/new');
+    renderRoutes(
+      [
+        { path: '/bookings/new', element: <BookingCreatePage /> },
+        { path: '/bookings', element: <BookingsPage /> },
+      ],
+      '/bookings/new',
+    );
     return fetchMock;
   }
 
@@ -502,10 +576,12 @@ describe('Booking calendar under the business interval', () => {
     expect(create().disabled).toBe(false);
     expect(fetchMock.mock.calls.filter(([url, init]) => isCreate(url, init))).toHaveLength(1);
     expect((await screen.findAllByText('Booked · BK-000007')).length).toBeGreaterThan(0);
-    expect(screen.queryByText(/BK-.* booked$/)).toBeNull();
+    // An unconfirmed booking does not open the list: the person stays here to check the calendar.
+    expect(screen.queryByText('Booking created.')).toBeNull();
+    expect(screen.getByLabelText('Start')).toBeTruthy();
   });
 
-  it('sends several slots as one booking with one price, then shows each as booked', async () => {
+  it('sends several slots as one booking with one price, then opens the list with that one booking', async () => {
     const schedules: Record<string, BookingDetailDto[]> = {};
     const created = bookingWith({
       startAt: '2030-06-15T06:30:00.000Z',
@@ -514,6 +590,7 @@ describe('Booking calendar under the business interval', () => {
     });
     const fetchMock = renderCalendar(90, schedules, {
       handle: (url, init) => {
+        if (url.includes('/bookings?')) return page([created]);
         if (!isCreate(url, init)) return undefined;
         schedules[DATE] = [created];
         return jsonResponse(201, { success: true, data: created });
@@ -526,13 +603,14 @@ describe('Booking calendar under the business interval', () => {
     fireEvent.click(await screen.findByRole('button', { name: /Priya Sharma/ }));
     fireEvent.change(screen.getByLabelText('Price (₹)'), { target: { value: '1500' } });
     fireEvent.click(screen.getByRole('button', { name: 'Create Booking' }));
-    await screen.findByText('BK-000001 booked');
+    await screen.findByText('Booking created.');
     const calls = fetchMock.mock.calls.filter(([url, init]) => isCreate(url, init));
     expect(calls).toHaveLength(1);
     expect(JSON.parse(String(calls[0]?.[1]?.body))).toMatchObject({ date: DATE, startTime: '12:00', endTime: '15:00', pricePaise: 150_000 });
-    expect(await screen.findAllByText('Booked · BK-000001')).toHaveLength(2);
-    expect(screen.queryByRole('button', { name: /^(12:00|13:30) to/ })).toBeNull();
-    expect(times()).toEqual(['', '']);
+    // The list shows it as one booking, without its reference.
+    await waitFor(() => expect(document.querySelectorAll('[data-highlighted]')).toHaveLength(1));
+    expect(screen.queryByText(/BK-000001/)).toBeNull();
+    expect(screen.getAllByText(/12:00–15:00/).length).toBeGreaterThan(0);
   });
 
   it('blocks every slot a booking touches, even one from an earlier interval', async () => {
