@@ -30,11 +30,11 @@ export function BookingPriceSummary({ pricePaise, advancePaise, showAdvance }: B
     { label: 'Due', value: due === null ? NO_VALUE : formatPaise(due), strong: true },
   ];
   return (
-    <dl className="grid grid-flow-col divide-x divide-slate-200 rounded-lg bg-slate-50 py-2 ring-1 ring-slate-200 ring-inset" aria-label="Price summary">
+    <dl className="divide-slate-200 rounded-lg max-sm:space-y-1 max-sm:px-3 sm:grid sm:grid-flow-col sm:divide-x bg-slate-50 py-2 ring-1 ring-slate-200 ring-inset" aria-label="Price summary">
       {items.map((item) => (
-        <div key={item.label} className="min-w-0 px-3 text-center">
+        <div key={item.label} className="min-w-0 max-sm:flex max-sm:items-baseline max-sm:justify-between max-sm:gap-3 sm:px-2 sm:text-center">
           <dt className="text-[11px] font-medium tracking-wide text-slate-500 uppercase">{item.label}</dt>
-          <dd className={item.strong ? 'truncate text-sm font-semibold text-slate-900 tabular-nums' : 'truncate text-sm text-slate-700 tabular-nums'}>
+          <dd className={item.strong ? 'text-sm font-semibold wrap-anywhere text-slate-900 tabular-nums' : 'text-sm wrap-anywhere text-slate-700 tabular-nums'}>
             {item.value}
           </dd>
         </div>

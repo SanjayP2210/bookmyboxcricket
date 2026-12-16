@@ -16,6 +16,7 @@ import {
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { jsonResponse, renderRoutes } from '@/test/render';
+import { setScreen } from '@/test/screen-size';
 import { BookingImportPage } from './BookingImportPage';
 import { batchDto } from '@/test/booking-imports';
 
@@ -158,6 +159,9 @@ function stubImportApi(headers: string[], rows: BookingImportCell[][], options: 
 
 const callsTo = (suffix: string) =>
   (fetchMock.mock.calls as Array<[string, RequestInit]>).filter(([url]) => url.endsWith(suffix));
+
+// The tables of the desktop layout. Their cards are covered by `test/responsive-records.test.tsx`.
+beforeEach(() => setScreen('desktop'));
 
 beforeEach(() => {
   fetchMock = vi.fn();

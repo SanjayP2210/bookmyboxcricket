@@ -142,6 +142,8 @@ describe('Reports landing page', () => {
 });
 
 describe('Collections report page', () => {
+  beforeEach(() => setScreen('desktop'));
+
   it('shows totals and breakdowns, and sends the period and facility to the API', async () => {
     const fetchMock = stubBusinessApi('BUSINESS_OWNER', (url) => (url.includes('/reports/collections') ? ok(collections) : undefined));
     renderReports('/reports/collections?period=custom&from=2026-12-01&to=2026-12-02');
@@ -191,6 +193,8 @@ describe('Collections report page', () => {
 });
 
 describe('Bookings report page', () => {
+  beforeEach(() => setScreen('desktop'));
+
   it('shows totals, the busiest hour and the status and facility breakdowns', async () => {
     stubBusinessApi('FACILITY_MANAGER', (url) => (url.includes('/reports/bookings') ? ok(bookingsReport) : undefined));
     renderReports('/reports/bookings');
@@ -261,6 +265,8 @@ describe('Outstanding dues report page', () => {
 });
 
 describe('Customers report page', () => {
+  beforeEach(() => setScreen('desktop'));
+
   it('shows unique and returning customers, top lists and the sortable list', async () => {
     const summary: CustomersReportSummaryDto = {
       from: '2026-12-01',

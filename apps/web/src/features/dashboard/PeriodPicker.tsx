@@ -29,8 +29,8 @@ export function PeriodPicker({
   };
 
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <div className="w-40">
+    <div className="flex flex-wrap items-center gap-2 max-sm:w-full">
+      <div className="max-sm:w-full sm:w-40">
         <Select aria-label="Period" value={value.period} onChange={(event) => changePreset(event.target.value)}>
           {DASHBOARD_PERIODS.map((period) => (
             <option key={period} value={period}>
@@ -41,7 +41,7 @@ export function PeriodPicker({
       </div>
       {value.period === 'custom' && (
         <>
-          <div className="w-40">
+          <div className="max-sm:min-w-36 max-sm:flex-1 sm:w-40">
             <Input
               type="date"
               aria-label="From date"
@@ -50,7 +50,7 @@ export function PeriodPicker({
               onChange={(event) => changeCustom({ from: event.target.value })}
             />
           </div>
-          <div className="w-40">
+          <div className="max-sm:min-w-36 max-sm:flex-1 sm:w-40">
             <Input
               type="date"
               aria-label="To date"

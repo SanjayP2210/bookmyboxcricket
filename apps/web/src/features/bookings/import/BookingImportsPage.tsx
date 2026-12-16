@@ -3,37 +3,33 @@ import { FileUp, History } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { Badge } from '@/components/ui/Badge';
+import { buttonClasses } from '@/components/ui/Button';
 import { DataTable, type DataTableColumn } from '@/components/ui/DataTable';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Pagination } from '@/components/ui/Pagination';
+import { RecordCard } from '@/components/ui/RecordCard';
 import { formatDateTime, NO_VALUE } from '@/lib/format';
 import { BATCH_STATUS_TONES, LINK_BUTTON_CLASSES } from './import-helpers';
 import { useBookingImports } from './use-booking-import';
 
 const PAGE_SIZE = 20;
 
-const PRIMARY_LINK_CLASSES =
-  'inline-flex h-9 items-center gap-2 rounded-lg bg-emerald-600 px-4 text-sm font-medium text-white shadow-sm hover:bg-emerald-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600';
-
 const count = (value: number) => <span className="tabular-nums">{value}</span>;
+
+const fileLink = (batch: BookingImportBatchDto) => (
+  <Link to={`/bookings/imports/${batch.id}`} className="font-medium text-emerald-700 hover:underline">
+    {batch.fileName}
+  </Link>
+);
+const statusBadge = (batch: BookingImportBatchDto) => (
+  <Badge tone={BATCH_STATUS_TONES[batch.status]}>{BOOKING_IMPORT_BATCH_STATUS_LABELS[batch.status]}</Badge>
+);
 
 const COLUMNS: DataTableColumn<BookingImportBatchDto>[] = [
   { key: 'createdAt', header: 'Started', render: (batch) => formatDateTime(batch.createdAt) },
-  {
-    key: 'file',
-    header: 'File',
-    render: (batch) => (
-      <Link to={`/bookings/imports/${batch.id}`} className="font-medium text-emerald-700 hover:underline">
-        {batch.fileName}
-      </Link>
-    ),
-  },
-  {
-    key: 'status',
-    header: 'Status',
-    render: (batch) => <Badge tone={BATCH_STATUS_TONES[batch.status]}>{BOOKING_IMPORT_BATCH_STATUS_LABELS[batch.status]}</Badge>,
-  },
+  { key: 'file', header: 'File', render: fileLink },
+  { key: 'status', header: 'Status', render: statusBadge },
   { key: 'total', header: 'Rows', align: 'right', render: (batch) => count(batch.totalRows) },
   { key: 'imported', header: 'Imported', align: 'right', render: (batch) => count(batch.importedRows) },
   { key: 'failed', header: 'Failed', align: 'right', render: (batch) => count(batch.failedRows) },
@@ -56,7 +52,7 @@ export function BookingImportsPage() {
             <Link to="/bookings" className={LINK_BUTTON_CLASSES}>
               Bookings
             </Link>
-            <Link to="/bookings/import" className={PRIMARY_LINK_CLASSES}>
+            <Link to="/bookings/import" className={buttonClasses()}>
               <FileUp className="size-4" aria-hidden="true" />
               New import
             </Link>
@@ -68,6 +64,20 @@ export function BookingImportsPage() {
         columns={COLUMNS}
         rows={imports.data?.items ?? []}
         getRowId={(batch) => batch.id}
+        renderCard={(batch) => (
+          <RecordCard
+            title={fileLink(batch)}
+            aside={statusBadge(batch)}
+            fields={[
+              { label: 'Started', value: formatDateTime(batch.createdAt) },
+              { label: 'Started by', value: batch.createdBy?.fullName ?? NO_VALUE },
+              { label: 'Rows', value: batch.totalRows },
+              { label: 'Imported', value: batch.importedRows },
+              { label: 'Failed', value: batch.failedRows },
+              { label: 'Pending', value: batch.pendingRows },
+            ]}
+          />
+        )}
         isLoading={imports.isPending}
         error={imports.error}
         onRetry={() => void imports.refetch()}
@@ -77,7 +87,7 @@ export function BookingImportsPage() {
             title="No imports yet"
             description="Imports you start appear here, with their results."
             action={
-              <Link to="/bookings/import" className={PRIMARY_LINK_CLASSES}>
+              <Link to="/bookings/import" className={buttonClasses()}>
                 <FileUp className="size-4" aria-hidden="true" />
                 Import bookings
               </Link>

@@ -8,6 +8,7 @@ import {
   type BookingsReportGroup,
 } from '@bookmyboxcricket/shared';
 import { CalendarCheck, CalendarRange, CalendarX, IndianRupee } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { useSearchParams } from 'react-router';
 import { BarBreakdownChart } from '@/components/charts/BarBreakdownChart';
 import { Card } from '@/components/ui/Card';
@@ -15,13 +16,14 @@ import { DataTable, type DataTableColumn } from '@/components/ui/DataTable';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { Select } from '@/components/ui/Input';
+import { RecordCard } from '@/components/ui/RecordCard';
 import { PageLoader } from '@/components/ui/Spinner';
-import { StatCard } from '@/components/ui/StatCard';
+import { StatCard, StatGrid } from '@/components/ui/StatCard';
 import { BookingStatusBadge, useActiveBusiness } from '@/features/bookings/booking-ui';
 import { describePeriod, PeriodPicker } from '@/features/dashboard/PeriodPicker';
 import { getErrorMessage } from '@/lib/api-client';
 import { readFacilityId, readOption, readPeriod, withParam, withPeriod } from './report-query';
-import { ExportButton, FacilityFilter, ReportHeader, StatGrid } from './report-ui';
+import { ExportButton, FacilityFilter, plural, ReportHeader } from './report-ui';
 import { useBookingsReport } from './use-reports';
 
 const GROUP_LABELS: Record<BookingsReportGroup, string> = {
@@ -45,6 +47,17 @@ const FACILITY_COLUMNS: DataTableColumn<FacilityRow>[] = [
   { key: 'bookings', header: 'Bookings', align: 'right', render: (row) => <span className="tabular-nums">{row.bookings}</span> },
   { key: 'value', header: 'Booked value', align: 'right', render: (row) => <span className="tabular-nums">{formatPaise(row.bookedValuePaise)}</span> },
 ];
+
+/** A row of these tables on phones and tablets. */
+function ValueCard({ title, valuePaise, bookings }: { title: ReactNode; valuePaise: number; bookings: number }) {
+  return (
+    <RecordCard
+      title={title}
+      aside={<span className="text-base font-semibold tabular-nums">{formatPaise(valuePaise)}</span>}
+      note={plural(bookings, 'booking')}
+    />
+  );
+}
 
 const shortWeekday = (weekday: number) => (ISO_WEEKDAY_LABELS[weekday] ?? String(weekday)).slice(0, 3);
 
@@ -72,8 +85,8 @@ function BookingsReport({ today }: { today: string }) {
       />
       <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
         <FacilityFilter value={facilityId} onChange={(id) => update(withParam(params, 'facilityId', id))} />
-        <div className="flex flex-wrap items-start gap-2">
-          <div className="w-48">
+        <div className="flex flex-wrap items-start gap-2 max-sm:w-full">
+          <div className="max-sm:min-w-36 max-sm:flex-1 sm:w-48">
             <Select aria-label="Export grouping" value={groupBy} onChange={(event) => update(withParam(params, 'groupBy', event.target.value))}>
               {BOOKINGS_REPORT_GROUPS.map((group) => (
                 <option key={group} value={group}>
@@ -104,7 +117,7 @@ function BookingsContent({ data, periodText }: { data: BookingsReportDto; period
 
   return (
     <>
-      <StatGrid>
+      <StatGrid className="sm:gap-4 xl:grid-cols-4">
         <StatCard label="Total bookings" value={String(totals.bookings)} icon={CalendarRange} hint={`Starting ${periodText}, all statuses`} />
         <StatCard label="Booked value" value={formatPaise(totals.bookedValuePaise)} icon={IndianRupee} hint={`Price of ${totals.activeBookings} bookings not cancelled`} />
         <StatCard label="Cancelled" value={String(totals.cancelledBookings)} icon={CalendarX} hint={`Starting ${periodText}`} />
@@ -143,6 +156,7 @@ function BookingsContent({ data, periodText }: { data: BookingsReportDto; period
             columns={STATUS_COLUMNS}
             rows={totals.bookings > 0 ? data.byStatus : []}
             getRowId={(row) => row.status}
+            renderCard={(row) => <ValueCard title={<BookingStatusBadge status={row.status} />} valuePaise={row.valuePaise} bookings={row.bookings} />}
             emptyState={<EmptyState icon={CalendarRange} title="No bookings in this period" description={`No bookings start ${periodText}.`} />}
           />
         </section>
@@ -153,6 +167,7 @@ function BookingsContent({ data, periodText }: { data: BookingsReportDto; period
             columns={FACILITY_COLUMNS}
             rows={data.byFacility}
             getRowId={(row) => row.facility.id}
+            renderCard={(row) => <ValueCard title={row.facility.name} valuePaise={row.bookedValuePaise} bookings={row.bookings} />}
             emptyState={<EmptyState icon={CalendarRange} title="No bookings by facility" description="Bookings that are not cancelled appear here." />}
           />
         </section>

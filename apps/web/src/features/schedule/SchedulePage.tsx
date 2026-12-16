@@ -2,7 +2,7 @@ import { addDaysToIsoDate, hasPermission, todayInTimeZone, type BookingDto, type
 import { CalendarCheck, ChevronLeft, ChevronRight, LandPlot } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
-import { Button } from '@/components/ui/Button';
+import { Button, buttonClasses } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
@@ -75,7 +75,7 @@ function Schedule({ timeZone }: { timeZone: string }) {
           canCreate ? (
             <Link
               to="/bookings/new"
-              className="inline-flex h-9 items-center gap-2 rounded-lg bg-emerald-600 px-4 text-sm font-medium text-white shadow-sm hover:bg-emerald-700"
+              className={buttonClasses()}
             >
               New booking
             </Link>
@@ -98,7 +98,7 @@ function Schedule({ timeZone }: { timeZone: string }) {
             <Input
               type="date"
               aria-label="Go to date"
-              className="ml-1 h-8 w-40 text-xs mobile-app:ml-0 mobile-app:w-42 mobile-app:flex-1"
+              className="ml-1 h-8 w-40 text-xs mobile-app:ml-0 mobile-app:w-42 mobile-app:min-w-40 mobile-app:flex-1"
               value={date}
               onChange={(event) => event.target.value && setDate(event.target.value)}
             />
@@ -113,8 +113,8 @@ function Schedule({ timeZone }: { timeZone: string }) {
 
 function FacilityColumn({ facility, date, bookings }: { facility: FacilityDto; date: string; bookings: BookingDto[] }) {
   return (
-    <section aria-label={facility.name} className="rounded-lg border border-slate-200">
-      <h3 className="border-b border-slate-100 bg-slate-50 px-4 py-2.5 text-sm font-semibold text-slate-900">
+    <section aria-label={facility.name} className="min-w-0 rounded-lg border border-slate-200">
+      <h3 className="wrap-anywhere border-b border-slate-100 bg-slate-50 px-4 py-2.5 text-sm font-semibold text-slate-900">
         {facility.name}
         {facility.status === 'inactive' && <span className="ml-2 text-xs font-normal text-slate-500">(inactive)</span>}
       </h3>
@@ -136,7 +136,7 @@ function FacilityColumn({ facility, date, bookings }: { facility: FacilityDto; d
                     </span>
                     <BookingStatusBadge status={booking.status} />
                   </div>
-                  <p className="mt-0.5 text-sm text-slate-700">{booking.customer.name}</p>
+                  <p className="mt-0.5 text-sm wrap-anywhere text-slate-700">{booking.customer.name}</p>
                   <div className="mt-1 flex items-center justify-between gap-2 text-xs text-slate-500">
                     <span>
                       {booking.reference}

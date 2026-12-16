@@ -49,7 +49,7 @@ export function CustomerPicker({ value, onChange, error }: CustomerPickerProps) 
     return (
       <div className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3">
         <div className="min-w-0">
-          <p className="truncate text-sm font-semibold text-slate-900">{value.name}</p>
+          <p className="text-sm font-semibold wrap-anywhere text-slate-900">{value.name}</p>
           <p className="text-xs text-slate-500">{value.mobile ? formatMobileNumber(value.mobile) : 'No mobile number'}</p>
         </div>
         <Button variant="ghost" size="sm" onClick={() => onChange(null)}>
@@ -102,9 +102,9 @@ export function CustomerPicker({ value, onChange, error }: CustomerPickerProps) 
                 <button
                   type="button"
                   onClick={() => onChange({ id: customer.id, name: customer.name, mobile: customer.mobile })}
-                  className="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left hover:bg-emerald-50 focus-visible:bg-emerald-50 focus-visible:outline-none"
+                  className="flex w-full items-center justify-between gap-3 px-4 py-2.5 text-left max-lg:min-h-11 hover:bg-emerald-50 focus-visible:bg-emerald-50 focus-visible:outline-none"
                 >
-                  <span className="truncate text-sm font-medium text-slate-900">{customer.name}</span>
+                  <span className="min-w-0 text-sm font-medium wrap-anywhere text-slate-900">{customer.name}</span>
                   <span className="shrink-0 text-xs text-slate-500">
                     {customer.mobile ? formatMobileNumber(customer.mobile) : 'No mobile'}
                   </span>

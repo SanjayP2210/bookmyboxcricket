@@ -20,6 +20,7 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { FormField } from '@/components/ui/FormField';
 import { Input, Select } from '@/components/ui/Input';
 import { PageHeader } from '@/components/ui/PageHeader';
+import { RecordCard } from '@/components/ui/RecordCard';
 import { useSession } from '@/features/auth/use-session';
 import { getErrorMessage } from '@/lib/api-client';
 import { formatDate } from '@/lib/format';
@@ -34,16 +35,33 @@ export function FacilitiesPage() {
   // null: closed; 'new': adding; a facility: editing it.
   const [editing, setEditing] = useState<FacilityDto | 'new' | null>(null);
 
+  const statusBadge = (facility: FacilityDto) => (
+    <Badge tone={facility.status === 'active' ? 'success' : 'neutral'}>{FACILITY_STATUS_LABELS[facility.status]}</Badge>
+  );
+  const rowActions = (facility: FacilityDto) => {
+    const active = facility.status === 'active';
+    return (
+      <>
+        <Button variant="ghost" size="sm" onClick={() => setEditing(facility)} aria-label={`Edit ${facility.name}`}>
+          Edit
+        </Button>
+        <Button
+          variant="ghost"
+          size="sm"
+          disabled={updateStatus.isPending}
+          onClick={() => updateStatus.mutate({ id: facility.id, status: active ? 'inactive' : 'active' })}
+          aria-label={`${active ? 'Deactivate' : 'Activate'} ${facility.name}`}
+        >
+          {active ? 'Deactivate' : 'Activate'}
+        </Button>
+      </>
+    );
+  };
+
   const columns: DataTableColumn<FacilityDto>[] = [
     { key: 'name', header: 'Facility', render: (facility) => <span className="font-medium text-slate-900">{facility.name}</span> },
     { key: 'sport', header: 'Sport', render: (facility) => SPORT_LABELS[facility.sport] },
-    {
-      key: 'status',
-      header: 'Status',
-      render: (facility) => (
-        <Badge tone={facility.status === 'active' ? 'success' : 'neutral'}>{FACILITY_STATUS_LABELS[facility.status]}</Badge>
-      ),
-    },
+    { key: 'status', header: 'Status', render: statusBadge },
     { key: 'createdAt', header: 'Added', render: (facility) => formatDate(facility.createdAt) },
     ...(canManage
       ? [
@@ -52,25 +70,7 @@ export function FacilitiesPage() {
             header: 'Actions',
             align: 'right' as const,
             pinned: true,
-            render: (facility: FacilityDto) => {
-              const active = facility.status === 'active';
-              return (
-                <div className="flex items-center justify-end gap-1">
-                  <Button variant="ghost" size="sm" onClick={() => setEditing(facility)} aria-label={`Edit ${facility.name}`}>
-                    Edit
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    disabled={updateStatus.isPending}
-                    onClick={() => updateStatus.mutate({ id: facility.id, status: active ? 'inactive' : 'active' })}
-                    aria-label={`${active ? 'Deactivate' : 'Activate'} ${facility.name}`}
-                  >
-                    {active ? 'Deactivate' : 'Activate'}
-                  </Button>
-                </div>
-              );
-            },
+            render: (facility: FacilityDto) => <div className="flex items-center justify-end gap-1">{rowActions(facility)}</div>,
           },
         ]
       : []),
@@ -100,6 +100,17 @@ export function FacilitiesPage() {
         columns={columns}
         rows={facilities.data ?? []}
         getRowId={(facility) => facility.id}
+        renderCard={(facility) => (
+          <RecordCard
+            title={facility.name}
+            aside={statusBadge(facility)}
+            fields={[
+              { label: 'Sport', value: SPORT_LABELS[facility.sport] },
+              { label: 'Added', value: formatDate(facility.createdAt) },
+            ]}
+            actions={canManage ? rowActions(facility) : undefined}
+          />
+        )}
         isLoading={facilities.isPending}
         error={facilities.error}
         onRetry={() => void facilities.refetch()}

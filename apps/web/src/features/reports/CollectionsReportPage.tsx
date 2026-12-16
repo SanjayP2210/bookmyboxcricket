@@ -15,14 +15,15 @@ import { DataTable, type DataTableColumn } from '@/components/ui/DataTable';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { Select } from '@/components/ui/Input';
+import { RecordCard } from '@/components/ui/RecordCard';
 import { PageLoader } from '@/components/ui/Spinner';
-import { StatCard } from '@/components/ui/StatCard';
+import { StatCard, StatGrid } from '@/components/ui/StatCard';
 import { useActiveBusiness } from '@/features/bookings/booking-ui';
 import { describePeriod, PeriodPicker } from '@/features/dashboard/PeriodPicker';
 import { getErrorMessage } from '@/lib/api-client';
 import { formatLocalDate } from '@/lib/format';
 import { readFacilityId, readOption, readPeriod, withParam, withPeriod } from './report-query';
-import { ExportButton, FacilityFilter, plural, ReportHeader, StatGrid } from './report-ui';
+import { ExportButton, FacilityFilter, plural, ReportHeader } from './report-ui';
 import { useCollectionsReport } from './use-reports';
 
 const GROUP_LABELS: Record<CollectionsGroup, string> = { day: 'By day', facility: 'By facility', method: 'By payment method' };
@@ -55,6 +56,22 @@ const METHOD_COLUMNS: DataTableColumn<MethodRow>[] = [
   ...moneyColumns<MethodRow>(),
 ];
 
+/** A row of these tables on phones and tablets: what was kept, and what it is made of. */
+function TotalsCard({ title, totals }: { title: string; totals: CollectionsTotals }) {
+  return (
+    <RecordCard
+      title={title}
+      aside={<span className="text-base font-semibold tabular-nums">{formatPaise(totals.netPaise)}</span>}
+      note={
+        <span className="tabular-nums">
+          {formatPaise(totals.receivedPaise)} received ·{' '}
+          <span className={totals.refundedPaise > 0 ? 'text-red-700' : undefined}>{formatPaise(totals.refundedPaise)} refunded</span>
+        </span>
+      }
+    />
+  );
+}
+
 const hasActivity = (row: CollectionsTotals) => row.payments + row.refunds > 0;
 
 export function CollectionsReportPage() {
@@ -81,8 +98,8 @@ function CollectionsReport({ today }: { today: string }) {
       />
       <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
         <FacilityFilter value={facilityId} onChange={(id) => update(withParam(params, 'facilityId', id))} />
-        <div className="flex flex-wrap items-start gap-2">
-          <div className="w-48">
+        <div className="flex flex-wrap items-start gap-2 max-sm:w-full">
+          <div className="max-sm:min-w-36 max-sm:flex-1 sm:w-48">
             <Select aria-label="Export grouping" value={groupBy} onChange={(event) => update(withParam(params, 'groupBy', event.target.value))}>
               {COLLECTIONS_GROUPS.map((group) => (
                 <option key={group} value={group}>
@@ -113,7 +130,7 @@ function CollectionsContent({ data, periodText }: { data: CollectionsReportDto; 
 
   return (
     <>
-      <StatGrid>
+      <StatGrid className="sm:gap-4 xl:grid-cols-4">
         <StatCard label="Net collected" value={formatPaise(totals.netPaise)} icon={IndianRupee} hint={`Received minus refunded, ${periodText}`} />
         <StatCard label="Received" value={formatPaise(totals.receivedPaise)} icon={ArrowDownLeft} hint={plural(totals.payments, 'payment')} />
         <StatCard label="Refunded" value={formatPaise(totals.refundedPaise)} icon={ArrowUpRight} hint={plural(totals.refunds, 'refund')} />
@@ -127,7 +144,7 @@ function CollectionsContent({ data, periodText }: { data: CollectionsReportDto; 
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
         <section aria-labelledby="by-facility" className="mobile-app:min-w-0">
           <h2 id="by-facility" className="mb-2 text-sm font-semibold text-slate-900">By facility</h2>
-          <DataTable label="Collections by facility" columns={FACILITY_COLUMNS} rows={data.byFacility} getRowId={(row) => row.facility.id} emptyState={empty('No collections by facility')} />
+          <DataTable label="Collections by facility" columns={FACILITY_COLUMNS} rows={data.byFacility} getRowId={(row) => row.facility.id} renderCard={(row) => <TotalsCard title={row.facility.name} totals={row} />} emptyState={empty('No collections by facility')} />
         </section>
         <section aria-labelledby="by-method" className="mobile-app:min-w-0">
           <h2 id="by-method" className="mb-2 text-sm font-semibold text-slate-900">By payment method</h2>
@@ -136,6 +153,7 @@ function CollectionsContent({ data, periodText }: { data: CollectionsReportDto; 
             columns={METHOD_COLUMNS}
             rows={hasActivity(totals) ? data.byMethod : []}
             getRowId={(row) => row.method}
+            renderCard={(row) => <TotalsCard title={PAYMENT_METHOD_LABELS[row.method]} totals={row} />}
             emptyState={empty('No collections by method')}
           />
         </section>
@@ -143,7 +161,7 @@ function CollectionsContent({ data, periodText }: { data: CollectionsReportDto; 
 
       <section aria-labelledby="by-day" className="mt-6">
         <h2 id="by-day" className="mb-2 text-sm font-semibold text-slate-900">By day</h2>
-        <DataTable label="Collections by day" columns={DAY_COLUMNS} rows={activeDays} getRowId={(row) => row.date} emptyState={empty('No collections by day')} />
+        <DataTable label="Collections by day" columns={DAY_COLUMNS} rows={activeDays} getRowId={(row) => row.date} renderCard={(row) => <TotalsCard title={formatLocalDate(row.date)} totals={row} />} emptyState={empty('No collections by day')} />
       </section>
     </>
   );

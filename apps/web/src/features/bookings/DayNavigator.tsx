@@ -47,7 +47,7 @@ export function DayNavigator({ from, to, today, onChange }: DayNavigatorProps) {
               aria-pressed={active}
               onClick={() => onChange(range)}
               className={cn(
-                'h-11 rounded-lg px-1 text-sm font-medium focus-visible:outline-2 focus-visible:outline-emerald-600',
+                'h-11 rounded-lg px-0.5 text-sm max-[22rem]:text-xs font-medium focus-visible:outline-2 focus-visible:outline-emerald-600',
                 active ? 'bg-brand-navy text-white shadow-sm' : 'text-slate-600',
               )}
             >
@@ -63,7 +63,7 @@ export function DayNavigator({ from, to, today, onChange }: DayNavigatorProps) {
         {/* The date input lies invisibly over the label, so a tap opens the device's own date picker. */}
         <div className="relative flex h-11 min-w-0 flex-1 items-center justify-center gap-2 rounded-lg bg-white px-3 text-sm font-semibold text-slate-900 shadow-sm ring-1 ring-slate-300 ring-inset focus-within:ring-2 focus-within:ring-emerald-600">
           <CalendarDays className="size-4 shrink-0 text-slate-500" aria-hidden="true" />
-          <span className="truncate" aria-live="polite">
+          <span className="line-clamp-2 min-w-0 text-center" aria-live="polite">
             {describe({ from, to }, today)}
           </span>
           <input

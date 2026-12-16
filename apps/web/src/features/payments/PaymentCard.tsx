@@ -4,10 +4,10 @@ import {
   PAYMENT_TYPE_LABELS,
   type PaymentListItemDto,
 } from '@bookmyboxcricket/shared';
-import type { ReactNode } from 'react';
 import { Link } from 'react-router';
 import { Badge } from '@/components/ui/Badge';
-import { Button } from '@/components/ui/Button';
+import { Button, buttonClasses } from '@/components/ui/Button';
+import { DetailRow } from '@/components/ui/DetailRow';
 import { Dialog } from '@/components/ui/Dialog';
 import { formatDateTime, formatLocalDate, NO_VALUE } from '@/lib/format';
 import { PaymentAmount, PaymentTypeLabel, VoidedBadge } from './payment-ui';
@@ -22,7 +22,7 @@ export function PaymentCard({ payment, onOpen }: { payment: PaymentListItemDto; 
       className="block h-full w-full rounded-xl p-4 text-left hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-emerald-600"
     >
       <span className="flex items-start justify-between gap-3">
-        <span className="min-w-0 truncate font-medium text-slate-900">{payment.customer.name}</span>
+        <span className="min-w-0 font-medium wrap-anywhere text-slate-900">{payment.customer.name}</span>
         <span className="shrink-0 text-base font-semibold">
           <PaymentAmount payment={payment} />
         </span>
@@ -31,8 +31,8 @@ export function PaymentCard({ payment, onOpen }: { payment: PaymentListItemDto; 
         <PaymentTypeLabel payment={payment} />
       </span>
       <span className="mt-1 block text-sm text-slate-500">{formatLocalDate(payment.receivedOn)}</span>
-      <span className="block truncate text-sm text-slate-500">
-        <span className="tabular-nums">{payment.booking.reference}</span> · {payment.facility.name}
+      <span className="mt-0.5 block text-sm wrap-anywhere text-slate-500">
+        <span className="whitespace-nowrap tabular-nums">{payment.booking.reference}</span> · {payment.facility.name}
       </span>
     </button>
   );
@@ -53,7 +53,7 @@ export function PaymentDetailsDialog({ payment, onClose }: { payment: PaymentLis
           {payment?.booking.id && (
             <Link
               to={`/bookings/${payment.booking.id}`}
-              className="inline-flex h-11 items-center justify-center rounded-lg bg-emerald-600 px-4 text-sm font-medium text-white shadow-sm hover:bg-emerald-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600"
+              className={buttonClasses()}
             >
               Open booking {payment.booking.reference}
             </Link>
@@ -69,42 +69,33 @@ export function PaymentDetailsDialog({ payment, onClose }: { payment: PaymentLis
 function PaymentDetails({ payment }: { payment: PaymentListItemDto }) {
   return (
     <dl className="space-y-3 text-sm">
-      <Row label="Amount">
+      <DetailRow inline label="Amount">
         <PaymentAmount payment={payment} />
-      </Row>
-      <Row label="Status">{payment.status === 'voided' ? <VoidedBadge /> : <Badge tone="success">Valid</Badge>}</Row>
-      <Row label="Type">{PAYMENT_TYPE_LABELS[payment.type]}</Row>
-      <Row label="Method">{PAYMENT_METHOD_LABELS[payment.method]}</Row>
-      <Row label={payment.kind === 'refund' ? 'Paid back on' : 'Received on'}>{formatLocalDate(payment.receivedOn)}</Row>
-      <Row label="Customer">
+      </DetailRow>
+      <DetailRow inline label="Status">{payment.status === 'voided' ? <VoidedBadge /> : <Badge tone="success">Valid</Badge>}</DetailRow>
+      <DetailRow inline label="Type">{PAYMENT_TYPE_LABELS[payment.type]}</DetailRow>
+      <DetailRow inline label="Method">{PAYMENT_METHOD_LABELS[payment.method]}</DetailRow>
+      <DetailRow label={payment.kind === 'refund' ? 'Paid back on' : 'Received on'}>{formatLocalDate(payment.receivedOn)}</DetailRow>
+      <DetailRow label="Customer">
         {payment.customer.name}
         {payment.customer.mobile && (
           <span className="block text-xs text-slate-500">{formatMobileNumber(payment.customer.mobile)}</span>
         )}
-      </Row>
-      <Row label="Facility">{payment.facility.name}</Row>
-      <Row label="Notes">{payment.notes ?? NO_VALUE}</Row>
-      <Row label="Recorded">
+      </DetailRow>
+      <DetailRow label="Facility">{payment.facility.name}</DetailRow>
+      <DetailRow label="Notes">{payment.notes ?? NO_VALUE}</DetailRow>
+      <DetailRow label="Recorded">
         {formatDateTime(payment.createdAt)}
         <span className="block text-xs text-slate-500">by {payment.recordedBy?.fullName ?? 'unknown'}</span>
-      </Row>
+      </DetailRow>
       {payment.status === 'voided' && (
-        <Row label="Voided">
+        <DetailRow label="Voided">
           {formatDateTime(payment.voidedAt)}
           <span className="block text-xs text-slate-500">
             by {payment.voidedBy?.fullName ?? 'unknown'}: {payment.voidReason}
           </span>
-        </Row>
+        </DetailRow>
       )}
     </dl>
-  );
-}
-
-function Row({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="flex justify-between gap-4">
-      <dt className="shrink-0 text-slate-500">{label}</dt>
-      <dd className="min-w-0 text-right font-medium [overflow-wrap:anywhere] text-slate-900">{children}</dd>
-    </div>
   );
 }

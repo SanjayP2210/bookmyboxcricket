@@ -32,15 +32,17 @@ export function SettingsPage() {
       </div>
       <div className="divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
         {SECTIONS.map(({ title, description, icon: Icon }) => (
-          <div key={title} className="flex items-center gap-4 px-5 py-4">
+          <div key={title} className="flex items-center gap-4 px-5 py-4 max-sm:flex-wrap max-sm:items-start max-sm:gap-y-2 max-sm:px-4">
             <div className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-600">
               <Icon className="size-5" aria-hidden="true" />
             </div>
-            <div className="min-w-0 flex-1">
+            <div className="min-w-0 flex-1 max-sm:basis-[calc(100%-3.5rem)]">
               <h2 className="text-sm font-semibold text-slate-900">{title}</h2>
               <p className="mt-0.5 text-sm text-slate-500">{description}</p>
             </div>
-            <Badge>Not configured</Badge>
+            <span className="inline-flex max-sm:pl-14">
+              <Badge>Not configured</Badge>
+            </span>
           </div>
         ))}
       </div>

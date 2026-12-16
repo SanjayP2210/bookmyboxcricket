@@ -49,8 +49,8 @@ export function AvailabilitySlot({ slot, selected, onSelect }: AvailabilitySlotP
         title={`${booking.reference} · ${booking.customer.name} · ${booking.local.startTime}–${booking.local.endTime}`}
       >
         {time}
-        <span className={cn(note, 'truncate font-medium')}>{booking.customer.name}</span>
-        <span className={cn(note, 'truncate text-rose-700/80')}>Booked · {booking.reference}</span>
+        <span className={cn(note, 'line-clamp-2 font-medium wrap-anywhere lg:line-clamp-1')}>{booking.customer.name}</span>
+        <span className={cn(note, 'break-keep text-rose-700/80 lg:truncate')}>Booked · {booking.reference}</span>
       </div>
     );
   }

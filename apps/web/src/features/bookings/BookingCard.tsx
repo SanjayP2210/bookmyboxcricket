@@ -28,9 +28,9 @@ export function BookingCard({ booking, showCustomer = true }: BookingCardProps) 
         </div>
         <BookingStatusBadge status={status} />
       </div>
-      {showCustomer && <p className="mt-2 truncate font-medium text-slate-900">{booking.customer.name}</p>}
-      <p className={showCustomer ? 'truncate text-sm text-slate-500' : 'mt-2 truncate text-sm text-slate-500'}>
-        {booking.facility.name} · <span className="tabular-nums">{booking.reference}</span>
+      {showCustomer && <p className="mt-2 font-medium wrap-anywhere text-slate-900">{booking.customer.name}</p>}
+      <p className={showCustomer ? 'text-sm wrap-anywhere text-slate-500' : 'mt-2 text-sm wrap-anywhere text-slate-500'}>
+        {booking.facility.name} · <span className="whitespace-nowrap tabular-nums">{booking.reference}</span>
       </p>
       <div className="mt-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-slate-100 pt-3 text-sm">
         <span className="text-slate-600 tabular-nums">

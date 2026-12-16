@@ -10,12 +10,13 @@ import {
 import { UserPlus, Users } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
-import { Button } from '@/components/ui/Button';
+import { Button, buttonClasses } from '@/components/ui/Button';
 import { DataTable, type DataTableColumn, type DataTableSort } from '@/components/ui/DataTable';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Select } from '@/components/ui/Input';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Pagination } from '@/components/ui/Pagination';
+import { RecordCard } from '@/components/ui/RecordCard';
 import { SearchInput } from '@/components/ui/SearchInput';
 import { useSession } from '@/features/auth/use-session';
 import { formatDate, formatDateTime, NO_VALUE } from '@/lib/format';
@@ -25,8 +26,6 @@ import { UserStatusDialog } from './UserStatusDialog';
 import { parseUsersQuery, toUsersSearchParams } from './users-query';
 
 const SEARCH_DEBOUNCE_MS = 300;
-const linkButtonClasses =
-  'inline-flex h-9 items-center gap-2 rounded-lg bg-emerald-600 px-4 text-sm font-medium text-white shadow-sm hover:bg-emerald-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600';
 
 export function UsersPage() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -62,35 +61,48 @@ export function UsersPage() {
     return () => window.clearTimeout(timer);
   }, [searchText]);
 
+  const nameLink = (user: UserDto) => (
+    <Link to={`/platform/users/${user.id}`} className="font-medium text-slate-900 hover:text-emerald-700">
+      {user.fullName}
+    </Link>
+  );
+  const roleLabel = (user: UserDto) =>
+    user.platformRole ? PLATFORM_ROLE_LABELS[user.platformRole] : <span className="text-slate-500">Business user</span>;
+  const lastLogin = (user: UserDto) => (user.lastLoginAt ? formatDateTime(user.lastLoginAt) : 'Never');
+  const rowActions = (user: UserDto) => (
+    <>
+      <Link
+        to={`/platform/users/${user.id}`}
+        className="inline-flex h-8 items-center justify-center rounded-lg px-3 text-xs font-medium text-emerald-700 hover:bg-emerald-50 focus-visible:outline-2 focus-visible:outline-emerald-600 max-lg:h-11 max-lg:text-sm"
+        aria-label={`${canManage ? 'Edit' : 'View'} ${user.fullName}`}
+      >
+        {canManage ? 'Edit' : 'View'}
+      </Link>
+      {canManage && user.id !== session?.user.id && (
+        <Button
+          variant={user.status === 'active' ? 'dangerGhost' : 'ghost'}
+          size="sm"
+          onClick={() => setStatusTarget(user)}
+          aria-label={`${user.status === 'active' ? 'Disable' : 'Reactivate'} ${user.fullName}`}
+        >
+          {user.status === 'active' ? 'Disable' : 'Reactivate'}
+        </Button>
+      )}
+    </>
+  );
+
   const columns: DataTableColumn<UserDto>[] = [
-    {
-      key: 'fullName',
-      header: 'Name',
-      sortable: true,
-      render: (user) => (
-        <Link to={`/platform/users/${user.id}`} className="font-medium text-slate-900 hover:text-emerald-700">
-          {user.fullName}
-        </Link>
-      ),
-    },
-    { key: 'email', header: 'Email', sortable: true, render: (user) => user.email },
+    { key: 'fullName', header: 'Name', sortable: true, sortLabels: { asc: 'Name, A to Z', desc: 'Name, Z to A' }, render: nameLink },
+    { key: 'email', header: 'Email', sortable: true, sortLabels: { asc: 'Email, A to Z', desc: 'Email, Z to A' }, render: (user) => user.email },
     { key: 'phone', header: 'Phone', render: (user) => user.phone ?? NO_VALUE },
-    {
-      key: 'role',
-      header: 'Role',
-      render: (user) =>
-        user.platformRole ? (
-          PLATFORM_ROLE_LABELS[user.platformRole]
-        ) : (
-          <span className="text-slate-500">Business user</span>
-        ),
-    },
+    { key: 'role', header: 'Role', render: roleLabel },
     { key: 'status', header: 'Status', render: (user) => <UserStatusBadge user={user} /> },
     {
       key: 'createdAt',
       header: 'Created',
       sortable: true,
       defaultDirection: 'desc',
+      sortLabels: { desc: 'Newest first', asc: 'Oldest first' },
       render: (user) => formatDate(user.createdAt),
     },
     {
@@ -98,34 +110,15 @@ export function UsersPage() {
       header: 'Last login',
       sortable: true,
       defaultDirection: 'desc',
-      render: (user) => (user.lastLoginAt ? formatDateTime(user.lastLoginAt) : 'Never'),
+      sortLabels: { desc: 'Latest login first', asc: 'Earliest login first' },
+      render: lastLogin,
     },
     {
       key: 'actions',
       header: 'Actions',
       align: 'right',
       pinned: true,
-      render: (user) => (
-        <div className="flex items-center justify-end gap-1">
-          <Link
-            to={`/platform/users/${user.id}`}
-            className="inline-flex h-8 items-center rounded-lg px-3 text-xs font-medium text-emerald-700 hover:bg-emerald-50 focus-visible:outline-2 focus-visible:outline-emerald-600"
-            aria-label={`${canManage ? 'Edit' : 'View'} ${user.fullName}`}
-          >
-            {canManage ? 'Edit' : 'View'}
-          </Link>
-          {canManage && user.id !== session?.user.id && (
-            <Button
-              variant={user.status === 'active' ? 'dangerGhost' : 'ghost'}
-              size="sm"
-              onClick={() => setStatusTarget(user)}
-              aria-label={`${user.status === 'active' ? 'Disable' : 'Reactivate'} ${user.fullName}`}
-            >
-              {user.status === 'active' ? 'Disable' : 'Reactivate'}
-            </Button>
-          )}
-        </div>
-      ),
+      render: (user) => <div className="flex items-center justify-end gap-1">{rowActions(user)}</div>,
     },
   ];
 
@@ -139,7 +132,7 @@ export function UsersPage() {
         description="Everyone who can sign in. Business users get access through a business's members."
         actions={
           canManage ? (
-            <Link to="/platform/users/new" className={linkButtonClasses}>
+            <Link to="/platform/users/new" className={buttonClasses()}>
               <UserPlus className="size-4" aria-hidden="true" />
               Create user
             </Link>
@@ -191,6 +184,20 @@ export function UsersPage() {
         columns={columns}
         rows={users.data?.items ?? []}
         getRowId={(user) => user.id}
+        renderCard={(user) => (
+          <RecordCard
+            title={nameLink(user)}
+            aside={<UserStatusBadge user={user} />}
+            fields={[
+              { label: 'Email', value: user.email },
+              { label: 'Phone', value: user.phone ?? NO_VALUE },
+              { label: 'Role', value: roleLabel(user) },
+              { label: 'Created', value: formatDate(user.createdAt) },
+              { label: 'Last login', value: lastLogin(user) },
+            ]}
+            actions={rowActions(user)}
+          />
+        )}
         isLoading={users.isPending}
         error={users.error}
         onRetry={() => void users.refetch()}

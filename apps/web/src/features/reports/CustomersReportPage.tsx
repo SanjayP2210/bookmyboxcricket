@@ -12,8 +12,9 @@ import { DataTable, type DataTableColumn, type DataTableSort } from '@/component
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { Pagination } from '@/components/ui/Pagination';
+import { RecordCard } from '@/components/ui/RecordCard';
 import { PageLoader } from '@/components/ui/Spinner';
-import { StatCard } from '@/components/ui/StatCard';
+import { StatCard, StatGrid } from '@/components/ui/StatCard';
 import { useActiveBusiness } from '@/features/bookings/booking-ui';
 import { describePeriod, PeriodPicker } from '@/features/dashboard/PeriodPicker';
 import { getErrorMessage } from '@/lib/api-client';
@@ -39,6 +40,7 @@ const COLUMNS: DataTableColumn<CustomerReportRowDto>[] = [
     align: 'right',
     sortable: true,
     defaultDirection: 'desc',
+    sortLabels: { desc: 'Most bookings first', asc: 'Fewest bookings first' },
     render: (row) => <span className="tabular-nums">{row.bookings}</span>,
   },
   {
@@ -47,6 +49,7 @@ const COLUMNS: DataTableColumn<CustomerReportRowDto>[] = [
     align: 'right',
     sortable: true,
     defaultDirection: 'desc',
+    sortLabels: { desc: 'Highest amount first', asc: 'Lowest amount first' },
     render: (row) => <span className="tabular-nums">{formatPaise(row.amountPaidPaise)}</span>,
   },
   {
@@ -54,6 +57,7 @@ const COLUMNS: DataTableColumn<CustomerReportRowDto>[] = [
     header: 'Last booking',
     sortable: true,
     defaultDirection: 'desc',
+    sortLabels: { desc: 'Latest booking first', asc: 'Earliest booking first' },
     render: (row) => (row.lastBookingDate ? formatLocalDate(row.lastBookingDate) : NO_VALUE),
   },
 ];
@@ -100,7 +104,7 @@ function CustomersReport({ today }: { today: string }) {
         <ErrorState title="The summary could not be loaded" message={getErrorMessage(summary.error)} onRetry={() => void summary.refetch()} />
       ) : (
         <>
-          <div className="grid grid-cols-2 gap-3 sm:gap-4">
+          <StatGrid className="sm:gap-4">
             <StatCard label="Unique customers" value={String(summary.data.uniqueCustomers)} icon={Users} hint={`With a booking ${periodText}`} />
             <StatCard
               label="Returning customers"
@@ -108,7 +112,7 @@ function CustomersReport({ today }: { today: string }) {
               icon={Repeat}
               hint={`More than one booking ${periodText}`}
             />
-          </div>
+          </StatGrid>
           <div className="mt-6 grid gap-6 lg:grid-cols-2">
             <TopList
               title="Top customers by amount paid"
@@ -132,6 +136,17 @@ function CustomersReport({ today }: { today: string }) {
         columns={COLUMNS}
         rows={list.data?.items ?? []}
         getRowId={(row) => row.customer.id}
+        renderCard={(row) => (
+          <RecordCard
+            title={<CustomerLink customer={row.customer} />}
+            aside={<span className="text-base font-semibold tabular-nums">{formatPaise(row.amountPaidPaise)}</span>}
+            fields={[
+              { label: 'Mobile', value: row.customer.mobile ?? NO_VALUE },
+              { label: 'Bookings', value: row.bookings },
+              { label: 'Last booking', value: row.lastBookingDate ? formatLocalDate(row.lastBookingDate) : NO_VALUE },
+            ]}
+          />
+        )}
         isLoading={list.isPending}
         error={list.error}
         onRetry={() => void list.refetch()}
@@ -170,7 +185,7 @@ function TopList({
                 <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-emerald-50 text-xs font-semibold text-emerald-700">
                   {index + 1}
                 </span>
-                <span className="truncate">
+                <span className="min-w-0 max-lg:wrap-anywhere lg:truncate">
                   <CustomerLink customer={row.customer} />
                 </span>
               </span>

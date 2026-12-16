@@ -9,7 +9,7 @@ import { useForm } from 'react-hook-form';
 import { Link } from 'react-router';
 import { z } from 'zod';
 import { Alert } from '@/components/ui/Alert';
-import { Button } from '@/components/ui/Button';
+import { Button, buttonClasses } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { getErrorMessage } from '@/lib/api-client';
@@ -77,7 +77,7 @@ export function UserCreatePage() {
           <div className="flex justify-end gap-2 border-t border-slate-100 pt-5">
             <Link
               to="/platform/users"
-              className="inline-flex h-9 items-center rounded-lg px-4 text-sm font-medium text-slate-600 hover:bg-slate-100"
+              className={buttonClasses({ variant: 'ghost' })}
             >
               Cancel
             </Link>
@@ -111,7 +111,7 @@ function CreatedUser({ result, onCreateAnother }: { result: CreateUserResult; on
             </Button>
             <Link
               to={`/platform/users/${user.id}`}
-              className="inline-flex h-9 items-center rounded-lg bg-emerald-600 px-4 text-sm font-medium text-white hover:bg-emerald-700"
+              className={buttonClasses()}
             >
               View user
             </Link>

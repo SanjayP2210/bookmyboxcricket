@@ -72,8 +72,8 @@ function RoleList<TRole extends string>({
           <h3 className="text-sm font-semibold text-slate-900">{labels[role]}</h3>
           <ul className="mt-2 space-y-1.5">
             {permissions[role].map((permission) => (
-              <li key={permission} className="flex items-center gap-2 text-sm text-slate-600">
-                <Check className="size-4 shrink-0 text-emerald-600" aria-hidden="true" />
+              <li key={permission} className="flex items-start gap-2 text-sm text-slate-600 lg:items-center">
+                <Check className="size-4 shrink-0 max-lg:mt-0.5 text-emerald-600" aria-hidden="true" />
                 {PERMISSION_LABELS[permission]}
               </li>
             ))}
@@ -93,13 +93,13 @@ export function RolesPage() {
         description="What each role allows. Editing roles is coming in a later phase."
       />
       <div className="space-y-6">
-        <Card title="Platform roles" description="Held on the user account. They never grant access to a business's data." bodyClassName="p-0">
+        <Card title="Platform roles" description="Held on the user account. They never grant access to a business's data." flush>
           <RoleList roles={PLATFORM_ROLES} labels={PLATFORM_ROLE_LABELS} permissions={PLATFORM_ROLE_PERMISSIONS} />
         </Card>
         <Card
           title="Business roles"
           description="Held per business through a membership. They apply only inside that business and never grant platform access."
-          bodyClassName="p-0"
+          flush
         >
           <RoleList roles={BUSINESS_ROLES} labels={BUSINESS_ROLE_LABELS} permissions={BUSINESS_ROLE_PERMISSIONS} />
         </Card>

@@ -203,7 +203,7 @@ export function NewBookingPanel({ facility, date, rules, selected, onSelect, con
         <h2 id="new-booking-title" className="text-sm font-semibold">
           New Booking
         </h2>
-        <p className="mt-0.5 truncate text-xs text-emerald-100">
+        <p className="mt-0.5 text-xs wrap-anywhere text-emerald-100">
           {facility ? facility.name : 'No facility'} · {formatLocalDate(date)}
         </p>
       </header>

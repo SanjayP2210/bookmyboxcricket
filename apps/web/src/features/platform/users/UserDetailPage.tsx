@@ -1,13 +1,14 @@
 import { createUserSchema, optionalPlatformRoleSchema, type PasswordLink, type UserDto } from '@bookmyboxcricket/shared';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Ban, KeyRound, RotateCcw, UserRound } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { useParams } from 'react-router';
 import type { z } from 'zod';
 import { Alert } from '@/components/ui/Alert';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
+import { DetailRow } from '@/components/ui/DetailRow';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { PageHeader } from '@/components/ui/PageHeader';
@@ -55,7 +56,7 @@ export function UserDetailPage() {
     <>
       <BackToUsers />
       <PageHeader title={user.data.fullName} description={user.data.email} actions={<UserStatusBadge user={user.data} />} />
-      <div className="grid gap-6 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2">
           {canManage ? (
             <EditUserCard user={user.data} isSelf={isSelf} />
@@ -208,14 +209,5 @@ function ReadOnlyDetails({ user }: { user: UserDto }) {
       <DetailRow label="Email">{user.email}</DetailRow>
       <DetailRow label="Phone">{user.phone ?? NO_VALUE}</DetailRow>
     </dl>
-  );
-}
-
-function DetailRow({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="flex justify-between gap-4">
-      <dt className="text-slate-500">{label}</dt>
-      <dd className="text-right font-medium text-slate-900">{children}</dd>
-    </div>
   );
 }
