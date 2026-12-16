@@ -1,10 +1,11 @@
 import { BUSINESS_ROLE_LABELS, hasPermission, PLATFORM_ROLE_LABELS } from '@bookmyboxcricket/shared';
-import { ArrowLeftRight, Building2, ChevronDown, Shield, UserRound } from 'lucide-react';
+import { Building2, ChevronDown, Shield, UserRound } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router';
+import { Link, useLocation } from 'react-router';
 import { getInitials } from '@/lib/format';
+import { BusinessSwitcher } from './BusinessSwitcher';
 import { SignOutButton } from './SignOutButton';
-import { useSession, useSwitchBusiness } from './use-session';
+import { useSession } from './use-session';
 
 interface UserMenuProps {
   profilePath?: string;
@@ -16,8 +17,6 @@ export function UserMenu({ profilePath }: UserMenuProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const menuId = useId();
   const location = useLocation();
-  const navigate = useNavigate();
-  const switchBusiness = useSwitchBusiness();
 
   // Close on navigation, outside click and Escape.
   useEffect(() => setOpen(false), [location.pathname]);
@@ -39,7 +38,6 @@ export function UserMenu({ profilePath }: UserMenuProps) {
 
   if (!session) return null;
   const { user, activeBusiness, businesses } = session;
-  const otherBusinesses = businesses.filter((business) => business.id !== activeBusiness?.id);
   const inPlatform = location.pathname.startsWith('/platform');
   const canOpenPlatform = hasPermission(user.permissions, 'platform.dashboard.read');
 
@@ -79,34 +77,7 @@ export function UserMenu({ profilePath }: UserMenuProps) {
               </p>
             )}
           </div>
-          {!inPlatform && otherBusinesses.length > 0 && (
-            <div className="border-b border-slate-100 py-1">
-              <p className="px-3 pt-1.5 pb-1 text-xs font-semibold text-slate-500">Switch business</p>
-              {otherBusinesses.map((business) => (
-                <button
-                  key={business.id}
-                  type="button"
-                  disabled={switchBusiness.isPending}
-                  onClick={() =>
-                    switchBusiness.mutate(
-                      { businessId: business.id },
-                      // Pages may show the previous business's records: start again from the dashboard.
-                      { onSuccess: () => void navigate('/') },
-                    )
-                  }
-                  className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm font-medium text-slate-700 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-emerald-600 disabled:opacity-60"
-                >
-                  <ArrowLeftRight className="size-4.5 shrink-0" aria-hidden="true" />
-                  <span className="truncate">{business.name}</span>
-                </button>
-              ))}
-              {switchBusiness.isError && (
-                <p role="alert" className="px-3 pb-1 text-xs text-red-600">
-                  Couldn't switch business. Try again.
-                </p>
-              )}
-            </div>
-          )}
+          {!inPlatform && <BusinessSwitcher />}
           <div className="py-1">
             {profilePath && (
               <MenuLink to={profilePath} icon={UserRound}>

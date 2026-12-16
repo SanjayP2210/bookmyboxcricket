@@ -5,6 +5,8 @@ import { useBodyScrollLock } from '@/lib/hooks/use-body-scroll-lock';
 import { DESKTOP_MEDIA_QUERY, useMediaQuery } from '@/lib/hooks/use-media-query';
 import { SignOutButton } from '@/features/auth/SignOutButton';
 import { useSession } from '@/features/auth/use-session';
+import { cn } from '@/lib/cn';
+import { BottomNav } from './BottomNav';
 import { Header } from './Header';
 import { filterNavigation, type Navigation } from './navigation';
 import { Sidebar } from './Sidebar';
@@ -29,7 +31,8 @@ export function AppLayout({ navigation, notice, profilePath, showBusinessName = 
   const isDesktop = useMediaQuery(DESKTOP_MEDIA_QUERY);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
-  const isModalOpen = drawerOpen && !isDesktop;
+  const showTabs = !isDesktop && navigation.mobileTabs !== undefined;
+  const isModalOpen = drawerOpen && !isDesktop && !showTabs;
 
   const closeDrawer = useCallback(() => setDrawerOpen(false), []);
   const openDrawer = useCallback(() => setDrawerOpen(true), []);
@@ -42,30 +45,36 @@ export function AppLayout({ navigation, notice, profilePath, showBusinessName = 
   useBodyScrollLock(isModalOpen);
 
   return (
-    <div className="min-h-dvh">
-      <Sidebar
-        navigation={visibleNavigation}
-        footer={<SignOutButton variant="sidebar" />}
-        variant={isDesktop ? 'static' : 'drawer'}
-        open={isModalOpen}
-        onClose={closeDrawer}
-        returnFocusRef={menuButtonRef}
-      />
+    <div className={cn('min-h-dvh', showTabs && '[--bottom-nav-height:calc(4rem+env(safe-area-inset-bottom))]')}>
+      {!showTabs && (
+        <Sidebar
+          navigation={visibleNavigation}
+          footer={<SignOutButton variant="sidebar" />}
+          variant={isDesktop ? 'static' : 'drawer'}
+          open={isModalOpen}
+          onClose={closeDrawer}
+          returnFocusRef={menuButtonRef}
+        />
+      )}
       {/* While the drawer is open, the page behind it is inert (not focusable or clickable). */}
       <div className="lg:pl-64" inert={isModalOpen}>
         <Header
-          onMenuClick={openDrawer}
-          menuButtonRef={menuButtonRef}
-          menuExpanded={isModalOpen}
+          {...(showTabs ? {} : { menu: { onOpen: openDrawer, buttonRef: menuButtonRef, expanded: isModalOpen } })}
           {...(profilePath ? { profilePath } : {})}
         />
         {notice}
-        <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+        <main
+          className={cn(
+            'mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8 lg:py-8',
+            showTabs && 'pb-[calc(var(--bottom-nav-height)+1.5rem)]',
+          )}
+        >
           <Suspense fallback={<PageLoader />}>
             <Outlet />
           </Suspense>
         </main>
       </div>
+      {showTabs && <BottomNav navigation={visibleNavigation} />}
     </div>
   );
 }

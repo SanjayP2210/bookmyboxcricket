@@ -176,7 +176,7 @@ function BookingWorkspace({ facilities, rules }: { facilities: FacilityDto[]; ru
 
       {/* Below the wide layout the panel sits under the calendar: offer a shortcut to it once a slot is picked. */}
       {selected && (
-        <div className="fixed inset-x-0 bottom-0 z-20 border-t border-slate-200 bg-white/95 px-4 py-2.5 shadow-lg backdrop-blur lg:left-64 xl:hidden">
+        <div className="fixed inset-x-0 bottom-[var(--bottom-nav-height,0px)] z-20 border-t border-slate-200 bg-white/95 px-4 py-2.5 shadow-lg backdrop-blur lg:left-64 xl:hidden">
           <div className="mx-auto flex max-w-3xl items-center justify-between gap-3">
             <p className="min-w-0 truncate text-sm">
               <span className="font-semibold text-slate-900 tabular-nums">

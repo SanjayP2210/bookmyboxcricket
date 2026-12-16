@@ -1,7 +1,7 @@
 import { lazy, type ReactNode } from 'react';
 import { createBrowserRouter } from 'react-router';
 import { AppLayout } from '@/components/layout/AppLayout';
-import { BUSINESS_NAVIGATION } from '@/components/layout/navigation';
+import { BUSINESS_NAVIGATION, BUSINESS_PROFILE_PATH, MORE_TAB } from '@/components/layout/navigation';
 import { PreviewNotice } from '@/components/layout/PreviewNotice';
 import type { RouteHandle } from '@/components/layout/route-title';
 import { AuthLayout } from '@/features/auth/AuthLayout';
@@ -102,6 +102,10 @@ const reportRoute = (path: string, element: ReactNode, pageTitle: string) => ({
   ),
   handle: title(pageTitle),
 });
+const MorePage = lazy(() => import('@/features/account/MorePage').then((m) => ({ default: m.MorePage })));
+const BusinessProfilePage = lazy(() =>
+  import('@/features/account/BusinessProfilePage').then((m) => ({ default: m.BusinessProfilePage })),
+);
 const SettingsPage = lazy(() => import('@/features/settings/SettingsPage').then((m) => ({ default: m.SettingsPage })));
 
 export const router = createBrowserRouter([
@@ -144,7 +148,7 @@ export const router = createBrowserRouter([
     element: (
       <RequireAuth>
         <RequireBusiness>
-          <AppLayout navigation={BUSINESS_NAVIGATION} notice={<PreviewNotice />} showBusinessName />
+          <AppLayout navigation={BUSINESS_NAVIGATION} notice={<PreviewNotice />} profilePath={BUSINESS_PROFILE_PATH} showBusinessName />
         </RequireBusiness>
       </RequireAuth>
     ),
@@ -208,6 +212,8 @@ export const router = createBrowserRouter([
       reportRoute('reports/outstanding-dues', <OutstandingDuesReportPage />, 'Outstanding Dues'),
       reportRoute('reports/customers', <CustomersReportPage />, 'Customers Report'),
       { path: 'settings', element: <SettingsPage />, handle: title('Settings') },
+      { path: BUSINESS_PROFILE_PATH, element: <BusinessProfilePage />, handle: title('Profile') },
+      { path: MORE_TAB.path, element: <MorePage />, handle: title('More') },
       { path: '*', element: <NotFoundPage />, handle: title('Page not found') },
     ],
   },
