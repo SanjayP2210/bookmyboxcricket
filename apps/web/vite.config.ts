@@ -44,6 +44,8 @@ export default defineConfig(({ command, mode }) => {
     test: {
       environment: 'jsdom',
       setupFiles: ['./src/test/setup.ts'],
+      // Longer than the waits in the setup file, so a missing element is reported as such.
+      testTimeout: 20_000,
     },
     server: {
       port: 5173,

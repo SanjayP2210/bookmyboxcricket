@@ -1,8 +1,8 @@
-import { Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Outlet } from 'react-router';
 import { PageLoader } from '@/components/ui/Spinner';
 import { useBodyScrollLock } from '@/lib/hooks/use-body-scroll-lock';
-import { DESKTOP_MEDIA_QUERY, useMediaQuery } from '@/lib/hooks/use-media-query';
+import { useIsDesktop } from '@/lib/hooks/use-media-query';
 import { SignOutButton } from '@/features/auth/SignOutButton';
 import { useSession } from '@/features/auth/use-session';
 import { cn } from '@/lib/cn';
@@ -28,7 +28,7 @@ export function AppLayout({ navigation, notice, profilePath, showBusinessName = 
     ...filterNavigation(navigation, session?.user.permissions ?? []),
     ...(businessName ? { areaLabel: businessName } : {}),
   };
-  const isDesktop = useMediaQuery(DESKTOP_MEDIA_QUERY);
+  const isDesktop = useIsDesktop();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const showTabs = !isDesktop && navigation.mobileTabs !== undefined;
@@ -43,6 +43,14 @@ export function AppLayout({ navigation, notice, profilePath, showBusinessName = 
   }, [isDesktop]);
 
   useBodyScrollLock(isModalOpen);
+
+  // Turns on the `mobile-app:` styles (index.css): larger touch targets, bottom sheets.
+  useLayoutEffect(() => {
+    if (!showTabs) return;
+    const root = document.documentElement;
+    root.toggleAttribute('data-mobile-app', true);
+    return () => void root.toggleAttribute('data-mobile-app', false);
+  }, [showTabs]);
 
   return (
     <div className={cn('min-h-dvh', showTabs && '[--bottom-nav-height:calc(4rem+env(safe-area-inset-bottom))]')}>

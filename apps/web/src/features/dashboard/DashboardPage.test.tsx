@@ -1,8 +1,9 @@
 import { summarizePayments, todayInTimeZone, type BookingDto, type DashboardDto, type PaymentListItemDto } from '@bookmyboxcricket/shared';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fetchedUrls, ok, stubBusinessApi } from '@/test/business-session';
 import { jsonResponse, renderRoutes } from '@/test/render';
+import { setScreen } from '@/test/screen-size';
 import { DashboardPage } from './DashboardPage';
 
 // Recharts needs layout APIs jsdom lacks; the chart's own rendering is not under test here.
@@ -103,6 +104,8 @@ afterEach(() => {
 });
 
 describe('Dashboard', () => {
+  beforeEach(() => setScreen('desktop'));
+
   it('shows owners real booking counts, money figures, the collections chart and recent activity', async () => {
     stubBusinessApi('BUSINESS_OWNER', (url) => (url.includes('/dashboard') ? ok(dashboardData()) : undefined));
     renderDashboard();

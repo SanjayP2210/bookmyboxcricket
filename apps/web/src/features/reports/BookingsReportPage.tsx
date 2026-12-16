@@ -136,7 +136,7 @@ function BookingsContent({ data, periodText }: { data: BookingsReportDto; period
       </div>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
-        <section aria-labelledby="by-status">
+        <section aria-labelledby="by-status" className="mobile-app:min-w-0">
           <h2 id="by-status" className="mb-2 text-sm font-semibold text-slate-900">By status</h2>
           <DataTable
             label="Bookings by status"
@@ -146,7 +146,7 @@ function BookingsContent({ data, periodText }: { data: BookingsReportDto; period
             emptyState={<EmptyState icon={CalendarRange} title="No bookings in this period" description={`No bookings start ${periodText}.`} />}
           />
         </section>
-        <section aria-labelledby="by-facility">
+        <section aria-labelledby="by-facility" className="mobile-app:min-w-0">
           <h2 id="by-facility" className="mb-2 text-sm font-semibold text-slate-900">By facility</h2>
           <DataTable
             label="Bookings by facility"

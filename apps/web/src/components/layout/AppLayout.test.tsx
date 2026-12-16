@@ -7,6 +7,7 @@ import { PlatformLayout } from '@/features/platform/PlatformLayout';
 import { ProfilePage } from '@/features/platform/ProfilePage';
 import { businessSession, ok, stubBusinessApi } from '@/test/business-session';
 import { jsonResponse, renderRoutes } from '@/test/render';
+import { setScreen } from '@/test/screen-size';
 import { AppLayout } from './AppLayout';
 import { BUSINESS_NAVIGATION, BUSINESS_PROFILE_PATH } from './navigation';
 
@@ -30,13 +31,6 @@ const routes = [
     ],
   },
 ];
-
-/** jsdom's default is a small screen; this makes it a desktop. */
-function useDesktop() {
-  vi.spyOn(window, 'matchMedia').mockImplementation(
-    (query) => ({ matches: true, media: query, addEventListener: () => undefined, removeEventListener: () => undefined }) as unknown as MediaQueryList,
-  );
-}
 
 function stubSession(session: AuthSession, handle: (url: string, init?: RequestInit) => Response | undefined = () => undefined) {
   const fetchMock = vi.fn(async (url: string, init?: RequestInit) =>
@@ -73,6 +67,7 @@ describe('business app on small screens', () => {
     expect(nav.getByRole('link', { current: 'page' }).textContent).toBe('Bookings');
     expect(screen.queryByRole('button', { name: 'Open navigation' })).toBeNull();
     expect(document.getElementById('app-sidebar')).toBeNull();
+    expect(document.documentElement.hasAttribute('data-mobile-app')).toBe(true);
   });
 
   it('shows Staff neither Payments nor links they may not use', async () => {
@@ -108,7 +103,7 @@ describe('business app on small screens', () => {
 
 describe('business app on a desktop', () => {
   it('keeps the sidebar and has no tab bar', async () => {
-    useDesktop();
+    setScreen('desktop');
     stubBusinessApi('BUSINESS_OWNER');
     renderRoutes(routes, '/');
     expect(await screen.findByText('Sixers Arena')).toBeTruthy();
@@ -124,6 +119,7 @@ describe('business app on a desktop', () => {
       'Reports',
       'Settings',
     ]);
+    expect(document.documentElement.hasAttribute('data-mobile-app')).toBe(false);
   });
 });
 
@@ -133,6 +129,7 @@ describe('platform area on small screens', () => {
     renderRoutes(routes, '/platform');
     fireEvent.click(await screen.findByRole('button', { name: 'Open navigation' }));
     expect(screen.getByRole('dialog', { name: 'Navigation menu' })).toBeTruthy();
+    expect(document.documentElement.hasAttribute('data-mobile-app')).toBe(false);
     expect(screen.queryByRole('link', { name: 'More' })).toBeNull();
   });
 

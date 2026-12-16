@@ -21,7 +21,9 @@ import { PageHeader } from '@/components/ui/PageHeader';
 import { PageLoader } from '@/components/ui/Spinner';
 import { useSession } from '@/features/auth/use-session';
 import { ApiClientError, getErrorMessage, isUnconfirmedChange } from '@/lib/api-client';
+import { cn } from '@/lib/cn';
 import { formatDateTime, formatLocalDate, NO_VALUE } from '@/lib/format';
+import { useIsDesktop } from '@/lib/hooks/use-media-query';
 import { BookingStatusBadge, PaymentStatusBadge, SlotLabel, slotRulesOf, useActiveBusiness } from './booking-ui';
 import { CancelBookingDialog, EditBookingDialog, PaymentDialog, RescheduleDialog, VoidPaymentDialog } from './BookingDialogs';
 import { useBooking, useChangeBookingStatus, useHasUnconfirmedChange } from './use-bookings';
@@ -104,6 +106,7 @@ function BookingDetail({
   justCreated: boolean;
   unconfirmed: boolean;
 }) {
+  const isDesktop = useIsDesktop();
   const { data: session } = useSession();
   const can = (permission: Parameters<typeof hasPermission>[1]) =>
     session ? hasPermission(session.user.permissions, permission) : false;
@@ -164,6 +167,26 @@ function BookingDetail({
     );
   }
 
+  const moneyActions = (
+    <div className="flex flex-wrap gap-2 empty:hidden mobile-app:mt-4 mobile-app:*:flex-1">
+      {can('payments.record') && !cancelled && payment.balancePaise > 0 && (
+        <Button size="sm" onClick={() => setDialog('payment')}>
+          Record payment
+        </Button>
+      )}
+      {canRefund && payment.netPaidPaise > 0 && (
+        <Button size="sm" variant="secondary" onClick={() => setDialog('refund')}>
+          Record refund
+        </Button>
+      )}
+    </div>
+  );
+  const voidButton = (p: PaymentDto) => (
+    <Button variant="ghost" size="sm" onClick={() => setVoiding(p)} aria-label={`Void ${p.kind} of ${formatPaise(p.amountPaise)}`}>
+      Void
+    </Button>
+  );
+
   const paymentColumns: DataTableColumn<PaymentDto>[] = [
     { key: 'receivedOn', header: 'Date', render: (p) => formatLocalDate(p.receivedOn) },
     {
@@ -207,9 +230,7 @@ function BookingDetail({
         p.status === 'voided' ? (
           <Badge tone="neutral">Voided</Badge>
         ) : canRefund ? (
-          <Button variant="ghost" size="sm" onClick={() => setVoiding(p)} aria-label={`Void ${p.kind} of ${formatPaise(p.amountPaise)}`}>
-            Void
-          </Button>
+          voidButton(p)
         ) : (
           <Badge tone="success">Valid</Badge>
         ),
@@ -223,8 +244,10 @@ function BookingDetail({
         title={booking.reference}
         description={`${booking.facility.name} · ${booking.customer.name}`}
         actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <BookingStatusBadge status={status} />
+          <div className="flex flex-wrap items-center gap-2 mobile-app:grid mobile-app:w-full mobile-app:grid-cols-2 mobile-app:*:last:even:col-span-2">
+            <span className="mobile-app:col-span-2">
+              <BookingStatusBadge status={status} />
+            </span>
             {actions}
           </div>
         }
@@ -249,7 +272,7 @@ function BookingDetail({
       )}
 
       <div className="grid gap-6 lg:grid-cols-3">
-        <div className="lg:col-span-2">
+        <div className="mobile-app:min-w-0 lg:col-span-2">
           <Card title="Booking">
             <dl className="space-y-3 text-sm">
               <DetailRow label="When">
@@ -281,7 +304,7 @@ function BookingDetail({
           </Card>
         </div>
 
-        <Card title="Money" action={<PaymentStatusBadge status={payment.paymentStatus} />}>
+        <Card title="Money" className="mobile-app:order-first" action={<PaymentStatusBadge status={payment.paymentStatus} />}>
           <dl className="space-y-3 text-sm">
             <DetailRow label="Price">{formatPaise(payment.pricePaise)}</DetailRow>
             <DetailRow label="Paid">{formatPaise(payment.paidPaise)}</DetailRow>
@@ -301,33 +324,23 @@ function BookingDetail({
               A cancelled booking owes nothing. What was paid and not refunded is retained.
             </p>
           )}
+          {/* On phones the amount due and the way to take it belong together. */}
+          {!isDesktop && moneyActions}
         </Card>
         {/* Full width: the payment history needs room for its details. */}
-        <div className="lg:col-span-3">
+        <div className="mobile-app:min-w-0 lg:col-span-3">
           <Card
             title="Payments"
             description="Every payment and refund, including voided ones. Records are never edited or deleted."
-            action={
-              <div className="flex gap-2">
-                {can('payments.record') && !cancelled && payment.balancePaise > 0 && (
-                  <Button size="sm" onClick={() => setDialog('payment')}>
-                    Record payment
-                  </Button>
-                )}
-                {canRefund && payment.netPaidPaise > 0 && (
-                  <Button size="sm" variant="secondary" onClick={() => setDialog('refund')}>
-                    Record refund
-                  </Button>
-                )}
-              </div>
-            }
-            bodyClassName="p-0"
+            {...(isDesktop ? { action: moneyActions } : {})}
+            bodyClassName="p-0 mobile-app:p-3"
           >
             <DataTable
               label="Payments"
               columns={paymentColumns}
               rows={booking.payments}
               getRowId={(p) => p.id}
+              renderCard={(p) => <PaymentRecordCard payment={p} action={canRefund && p.status !== 'voided' ? voidButton(p) : undefined} />}
               emptyState={<EmptyState icon={CalendarCheck} title="No payments yet" description="Payments and refunds you record appear here." />}
             />
           </Card>
@@ -349,11 +362,51 @@ function BookingDetail({
   );
 }
 
+/** One payment or refund in the mobile history. */
+function PaymentRecordCard({ payment: p, action }: { payment: PaymentDto; action: ReactNode }) {
+  const voided = p.status === 'voided';
+  return (
+    <div className="p-4 text-sm">
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="font-medium text-slate-900">
+            {p.kind === 'refund' ? 'Refund' : p.isAdvance ? 'Advance' : 'Payment'} · {PAYMENT_METHOD_LABELS[p.method]}
+          </p>
+          <p className="text-slate-500">{formatLocalDate(p.receivedOn)}</p>
+        </div>
+        <span
+          className={cn(
+            'text-base font-semibold tabular-nums',
+            voided ? 'text-slate-400 line-through' : p.kind === 'refund' ? 'text-red-700' : 'text-brand-navy',
+          )}
+        >
+          {p.kind === 'refund' ? '−' : ''}
+          {formatPaise(p.amountPaise)}
+        </span>
+      </div>
+      {p.notes && <p className="mt-2 [overflow-wrap:anywhere] text-slate-600">{p.notes}</p>}
+      <div className="mt-2 flex items-end justify-between gap-3">
+        <div className="min-w-0 text-xs text-slate-500">
+          <p>
+            Recorded by {p.recordedBy?.fullName ?? 'unknown'}, {formatDateTime(p.createdAt)}
+          </p>
+          {voided && (
+            <p className="mt-1 font-medium text-slate-700">
+              Voided by {p.voidedBy?.fullName ?? 'unknown'}, {formatDateTime(p.voidedAt)}: {p.voidReason}
+            </p>
+          )}
+        </div>
+        {voided ? <Badge tone="neutral">Voided</Badge> : action}
+      </div>
+    </div>
+  );
+}
+
 function DetailRow({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex justify-between gap-4">
       <dt className="shrink-0 text-slate-500">{label}</dt>
-      <dd className="text-right font-medium text-slate-900">{children}</dd>
+      <dd className="min-w-0 text-right font-medium [overflow-wrap:anywhere] text-slate-900">{children}</dd>
     </div>
   );
 }

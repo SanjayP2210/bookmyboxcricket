@@ -56,7 +56,7 @@ export function DateSelector({ value, today, onChange }: DateSelectorProps) {
   return (
     <div>
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm font-semibold text-slate-900" aria-live="polite">
+        <p className="text-sm mobile-app:text-base font-semibold text-slate-900" aria-live="polite">
           {longFormatter.format(toUtcDate(value))}
         </p>
         <div className="flex items-center gap-1">
@@ -66,7 +66,7 @@ export function DateSelector({ value, today, onChange }: DateSelectorProps) {
           <Input
             type="date"
             aria-label="Go to date"
-            className="h-8 w-38 text-xs"
+            className="h-8 w-38 text-xs mobile-app:w-42"
             value={value}
             onChange={(event) => event.target.value && onChange(event.target.value)}
           />

@@ -2,11 +2,12 @@ import {
   addDaysToIsoDate,
   todayInTimeZone,
   type BookingSlot,
+  formatBookingInterval,
   type BookingSlotRules,
   type FacilityDto,
 } from '@bookmyboxcricket/shared';
 import { ArrowLeft, CalendarDays, LandPlot } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState, type RefObject } from 'react';
 import { Link } from 'react-router';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
@@ -15,6 +16,7 @@ import { ErrorState } from '@/components/ui/ErrorState';
 import { PageLoader, Spinner } from '@/components/ui/Spinner';
 import { useFacilities } from '@/features/facilities/use-facilities';
 import { getErrorMessage } from '@/lib/api-client';
+import { useIsDesktop } from '@/lib/hooks/use-media-query';
 import { buildDaySlots, findConflict, mergeSchedules, slotsReachNextDay, toggleSlot, type DaySlot } from './calendar/availability';
 import { AvailabilityGrid, AvailabilityLegend } from './calendar/AvailabilityGrid';
 import { DateSelector } from './calendar/DateSelector';
@@ -90,6 +92,18 @@ export function BookingCreatePage() {
   );
 }
 
+/** Whether the element's top has scrolled into view. False where the browser cannot tell. */
+function useIsInView(ref: RefObject<HTMLElement | null>): boolean {
+  const [inView, setInView] = useState(false);
+  useEffect(() => {
+    if (!ref.current || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(([entry]) => setInView(entry?.isIntersecting ?? false), { rootMargin: '0px 0px -45% 0px' });
+    observer.observe(ref.current);
+    return () => observer.disconnect();
+  }, [ref]);
+  return inView;
+}
+
 function BookingWorkspace({ facilities, rules }: { facilities: FacilityDto[]; rules: BookingSlotRules }) {
   const { timeZone } = rules;
   const today = todayInTimeZone(timeZone);
@@ -97,6 +111,9 @@ function BookingWorkspace({ facilities, rules }: { facilities: FacilityDto[]; ru
   const [date, setDate] = useState(today);
   const [selected, setSelected] = useState<BookingSlot | null>(null);
   const panelRef = useRef<HTMLDivElement>(null);
+  const isDesktop = useIsDesktop();
+  // Once the form is on a phone's screen, the shortcut to it would only cover it.
+  const formInView = useIsInView(panelRef) && !isDesktop;
 
   const facility = facilities.find((candidate) => candidate.id === facilityId) ?? null;
   const schedule = useBookingSchedule(date);
@@ -158,6 +175,12 @@ function BookingWorkspace({ facilities, rules }: { facilities: FacilityDto[]; ru
               Times in {timeZone.replaceAll('_', ' ')}
             </span>
           </div>
+          {!isDesktop && (
+            <p className="mb-4 rounded-lg bg-slate-50 px-3 py-2.5 text-sm text-slate-600">
+              Each slot lasts <strong className="font-semibold text-slate-900">{formatBookingInterval(rules.stepMinutes)}</strong>. Tap a free
+              slot to pick it. For a longer booking, tap the next free slots too.
+            </p>
+          )}
           {availability}
         </div>
       </section>
@@ -175,7 +198,7 @@ function BookingWorkspace({ facilities, rules }: { facilities: FacilityDto[]; ru
       </div>
 
       {/* Below the wide layout the panel sits under the calendar: offer a shortcut to it once a slot is picked. */}
-      {selected && (
+      {selected && !formInView && (
         <div className="fixed inset-x-0 bottom-[var(--bottom-nav-height,0px)] z-20 border-t border-slate-200 bg-white/95 px-4 py-2.5 shadow-lg backdrop-blur lg:left-64 xl:hidden">
           <div className="mx-auto flex max-w-3xl items-center justify-between gap-3">
             <p className="min-w-0 truncate text-sm">

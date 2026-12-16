@@ -40,7 +40,7 @@ export function PaymentTypeLabel({ payment }: { payment: Pick<PaymentListItemDto
 export function BookingReferenceLink({ booking }: { booking: PaymentListItemDto['booking'] }) {
   if (!booking.id) return <span className="text-slate-500">{booking.reference}</span>;
   return (
-    <Link to={`/bookings/${booking.id}`} className="font-medium text-slate-900 tabular-nums hover:text-emerald-700">
+    <Link to={`/bookings/${booking.id}`} className="font-medium whitespace-nowrap text-slate-900 tabular-nums hover:text-emerald-700">
       {booking.reference}
     </Link>
   );

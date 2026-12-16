@@ -55,6 +55,7 @@ function columns(scope: DuesScope): DataTableColumn<OutstandingDueDto>[] {
       key: 'startAt',
       header: 'Booking date',
       sortable: true,
+      sortLabels: { asc: 'Oldest booking first', desc: 'Newest booking first' },
       render: (row) => (
         <span className="whitespace-nowrap">
           {formatLocalDate(row.date)} <span className="text-slate-500">{row.startTime}</span>
@@ -69,6 +70,7 @@ function columns(scope: DuesScope): DataTableColumn<OutstandingDueDto>[] {
       align: 'right',
       sortable: true,
       defaultDirection: 'desc',
+      sortLabels: { desc: 'Highest balance first', asc: 'Lowest balance first' },
       render: (row) => <span className="font-medium tabular-nums text-slate-900">{formatPaise(row.balancePaise)}</span>,
     },
     ...(scope === 'started'
@@ -89,6 +91,33 @@ function columns(scope: DuesScope): DataTableColumn<OutstandingDueDto>[] {
         ]
       : []),
   ];
+}
+
+/** A balance owed, in the mobile list. Opens the booking, where a payment can be recorded. */
+function DueCard({ due }: { due: OutstandingDueDto }) {
+  return (
+    <Link
+      to={`/bookings/${due.booking.id}`}
+      className="block h-full rounded-xl p-4 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-emerald-600"
+    >
+      <div className="flex items-start justify-between gap-3">
+        <p className="min-w-0 truncate font-medium text-slate-900">{due.customer.name}</p>
+        <p className="shrink-0 text-base font-semibold text-brand-navy tabular-nums">{formatPaise(due.balancePaise)}</p>
+      </div>
+      <p className="mt-1 text-sm text-slate-500">
+        {formatLocalDate(due.date)} {due.startTime} · {due.facility.name}
+      </p>
+      <p className="text-sm text-slate-500 tabular-nums">
+        {due.booking.reference} · {formatPaise(due.amountPaidPaise)} of {formatPaise(due.pricePaise)} paid
+      </p>
+      {due.ageing && (
+        <p className="mt-2 flex items-center gap-2">
+          <Badge tone={AGEING_TONES[due.ageing]}>{DUES_AGEING_LABELS[due.ageing]}</Badge>
+          <span className="text-xs text-slate-500">{plural(due.daysOutstanding ?? 0, 'day')}</span>
+        </p>
+      )}
+    </Link>
+  );
 }
 
 function readDuesQuery(params: URLSearchParams): OutstandingDuesQuery {
@@ -182,7 +211,7 @@ export function OutstandingDuesReportPage() {
               aria-selected={query.scope === scope}
               onClick={() => changeScope(scope)}
               className={cn(
-                'rounded-md px-3 py-1.5 text-sm font-medium',
+                'rounded-md px-3 py-1.5 text-sm font-medium mobile-app:min-h-11',
                 query.scope === scope ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900',
               )}
             >
@@ -210,7 +239,9 @@ export function OutstandingDuesReportPage() {
         columns={columns(query.scope)}
         rows={dues.data?.items ?? []}
         getRowId={(row) => row.booking.id}
+        renderCard={(row) => <DueCard due={row} />}
         isLoading={dues.isPending}
+        isUpdating={dues.isPlaceholderData}
         error={dues.error}
         onRetry={() => void dues.refetch()}
         sort={sort}

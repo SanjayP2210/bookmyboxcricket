@@ -20,8 +20,8 @@ const variantClasses: Record<ButtonVariant, string> = {
 };
 
 const sizeClasses: Record<ButtonSize, string> = {
-  sm: 'h-8 gap-1.5 px-3 text-xs',
-  md: 'h-9 gap-2 px-4 text-sm',
+  sm: 'h-8 gap-1.5 px-3 text-xs mobile-app:h-11 mobile-app:min-w-11 mobile-app:text-sm',
+  md: 'h-9 gap-2 px-4 text-sm mobile-app:h-11',
 };
 
 export function Button({ variant = 'primary', size = 'md', type = 'button', className, ...props }: ButtonProps) {

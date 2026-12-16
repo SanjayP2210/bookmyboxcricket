@@ -8,10 +8,11 @@ import type {
 } from '@bookmyboxcricket/shared';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RequireAuth } from '@/features/auth/RequireAuth';
 import { fetchedUrls, ok, stubBusinessApi } from '@/test/business-session';
 import { jsonResponse, renderRoutes } from '@/test/render';
+import { setScreen } from '@/test/screen-size';
 import { BookingsReportPage } from './BookingsReportPage';
 import { CollectionsReportPage } from './CollectionsReportPage';
 import { CustomersReportPage } from './CustomersReportPage';
@@ -203,6 +204,8 @@ describe('Bookings report page', () => {
 });
 
 describe('Outstanding dues report page', () => {
+  beforeEach(() => setScreen('desktop'));
+
   it('shows started and upcoming totals with ageing, and rows that link to their booking', async () => {
     stubBusinessApi('BUSINESS_OWNER', (url) => {
       if (url.includes('/reports/outstanding-dues/summary')) return ok(duesSummary);

@@ -125,11 +125,11 @@ function CollectionsContent({ data, periodText }: { data: CollectionsReportDto; 
       </Card>
 
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
-        <section aria-labelledby="by-facility">
+        <section aria-labelledby="by-facility" className="mobile-app:min-w-0">
           <h2 id="by-facility" className="mb-2 text-sm font-semibold text-slate-900">By facility</h2>
           <DataTable label="Collections by facility" columns={FACILITY_COLUMNS} rows={data.byFacility} getRowId={(row) => row.facility.id} emptyState={empty('No collections by facility')} />
         </section>
-        <section aria-labelledby="by-method">
+        <section aria-labelledby="by-method" className="mobile-app:min-w-0">
           <h2 id="by-method" className="mb-2 text-sm font-semibold text-slate-900">By payment method</h2>
           <DataTable
             label="Collections by payment method"

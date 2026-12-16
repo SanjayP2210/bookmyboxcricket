@@ -17,7 +17,7 @@ export function StatCard({ label, value, icon: Icon, hint }: StatCardProps) {
           <Icon className="size-4.5" aria-hidden="true" />
         </div>
       </div>
-      <p className="mt-3 text-2xl font-semibold tracking-tight text-slate-900 tabular-nums">{value}</p>
+      <p className="mt-3 text-2xl font-semibold tracking-tight text-slate-900 tabular-nums mobile-app:text-lg mobile-app:[overflow-wrap:anywhere]">{value}</p>
       {hint && <p className="mt-1 text-xs text-slate-500">{hint}</p>}
     </div>
   );

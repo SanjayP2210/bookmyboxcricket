@@ -63,7 +63,7 @@ export function CustomerDetailPage() {
         title={data.name}
         {...(data.mobile ? { description: formatMobileNumber(data.mobile) } : {})}
         actions={
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 mobile-app:flex-wrap">
             <CustomerStatusBadge status={data.status} />
             {canManage && (
               <>
@@ -87,7 +87,7 @@ export function CustomerDetailPage() {
         </Alert>
       )}
       <div className="grid gap-6 lg:grid-cols-3">
-        <div className="space-y-6 lg:col-span-2">
+        <div className="space-y-6 mobile-app:min-w-0 lg:col-span-2">
           <Card title="Contact details">
             <dl className="space-y-3 text-sm">
               <DetailRow label="Mobile">{data.mobile ? formatMobileNumber(data.mobile) : NO_VALUE}</DetailRow>
@@ -97,7 +97,7 @@ export function CustomerDetailPage() {
               </DetailRow>
             </dl>
           </Card>
-          <Card title="Bookings" bodyClassName="p-0">
+          <Card title="Bookings" bodyClassName="p-0 mobile-app:p-3">
             <CustomerBookings customerId={data.id} />
           </Card>
         </div>
@@ -164,7 +164,7 @@ function DetailRow({ label, children }: { label: string; children: ReactNode }) 
   return (
     <div className="flex justify-between gap-4">
       <dt className="shrink-0 text-slate-500">{label}</dt>
-      <dd className="text-right font-medium text-slate-900">{children}</dd>
+      <dd className="min-w-0 text-right font-medium [overflow-wrap:anywhere] text-slate-900">{children}</dd>
     </div>
   );
 }
