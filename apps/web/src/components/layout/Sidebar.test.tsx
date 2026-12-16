@@ -39,6 +39,17 @@ describe('Sidebar (mobile drawer)', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  it('stays open on Escape while a dialog is on top of it', () => {
+    const { onClose } = renderSidebar();
+    const dialog = document.body.appendChild(document.createElement('dialog'));
+    dialog.open = true;
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(onClose).not.toHaveBeenCalled();
+    dialog.remove();
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
   it('closes when the close button is pressed', () => {
     const { onClose } = renderSidebar();
     fireEvent.click(screen.getByRole('button', { name: 'Close navigation' }));
