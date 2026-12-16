@@ -26,6 +26,7 @@ import { PageLoader } from '@/components/ui/Spinner';
 import { StatCard, StatGrid } from '@/components/ui/StatCard';
 import { useSession } from '@/features/auth/use-session';
 import { BookingCard } from '@/features/bookings/BookingCard';
+import { useActiveBusiness } from '@/features/bookings/booking-ui';
 import { toBookingsSearchParams } from '@/features/bookings/bookings-query';
 import { ADD_CUSTOMER_STATE } from '@/features/customers/add-customer-state';
 import { plural } from '@/features/reports/report-ui';
@@ -34,9 +35,11 @@ import { getErrorMessage } from '@/lib/api-client';
 import { cn } from '@/lib/cn';
 import { formatLocalDate } from '@/lib/format';
 import { parseDashboardPeriod, toDashboardSearchParams } from './dashboard-period';
+import { OngoingBookingCard } from './OngoingBookingCard';
 import { describePeriod, PeriodPicker } from './PeriodPicker';
 import { RecentBookingsCard, RecentPaymentsCard } from './RecentActivity';
 import { useDashboard } from './use-dashboard';
+import { useOngoingBookings } from './use-ongoing-bookings';
 import { useUpcomingBookings } from './use-upcoming-bookings';
 
 const UPCOMING_LIMIT = 4;
@@ -87,6 +90,7 @@ export function MobileDashboard({ today }: { today: string }) {
           </Link>
         ))}
       </nav>
+      <OngoingBookings />
       <UpcomingBookings today={today} />
       <PeriodFigures today={today} canSeeReports={canSeeReports} />
     </div>
@@ -178,6 +182,50 @@ function SectionHeading({ title, action }: { title: string; action?: ReactNode }
   );
 }
 
+/** Bookings being played right now, highlighted, with what they owe and have paid. */
+function OngoingBookings() {
+  const business = useActiveBusiness();
+  return business ? <OngoingBookingsList timeZone={business.timezone} /> : null;
+}
+
+function OngoingBookingsList({ timeZone }: { timeZone: string }) {
+  const ongoing = useOngoingBookings(timeZone);
+  let content;
+  if (ongoing.isPending) {
+    content = <PageLoader label="Loading live bookings…" />;
+  } else if (ongoing.error) {
+    content = (
+      <ErrorState title="Live bookings could not be loaded" message={getErrorMessage(ongoing.error)} onRetry={ongoing.refetch} />
+    );
+  } else {
+    content =
+      ongoing.bookings.length === 0 ? (
+        <div className="rounded-xl border border-slate-200 bg-white shadow-sm">
+          <EmptyState
+            icon={CalendarClock}
+            title="No booking in play right now"
+            description="Bookings being played appear here."
+            className="py-8"
+          />
+        </div>
+      ) : (
+        <ul className="grid gap-3">
+          {ongoing.bookings.map((booking) => (
+            <li key={booking.id} className="min-w-0 rounded-xl border border-emerald-300 bg-emerald-50 shadow-sm">
+              <OngoingBookingCard booking={booking} />
+            </li>
+          ))}
+        </ul>
+      );
+  }
+  return (
+    <section aria-label="Currently ongoing">
+      <SectionHeading title="Currently Ongoing" />
+      {content}
+    </section>
+  );
+}
+
 function UpcomingBookings({ today }: { today: string }) {
   const upcoming = useUpcomingBookings(today, UPCOMING_LIMIT);
   let content;
@@ -207,7 +255,7 @@ function UpcomingBookings({ today }: { today: string }) {
       <ul className="grid gap-3 md:grid-cols-2">
         {upcoming.bookings.map((booking) => (
           <li key={booking.id} className="min-w-0 rounded-xl border border-slate-200 bg-white shadow-sm">
-            <BookingCard booking={booking} />
+            <BookingCard booking={booking} showReference={false} />
           </li>
         ))}
       </ul>
@@ -338,7 +386,7 @@ function PeriodActivity({
           />
         </Card>
       )}
-      <RecentBookingsCard bookings={recentBookings} />
+      <RecentBookingsCard bookings={recentBookings} showReference={false} />
       {money && <RecentPaymentsCard payments={recentPayments ?? []} />}
     </>
   );

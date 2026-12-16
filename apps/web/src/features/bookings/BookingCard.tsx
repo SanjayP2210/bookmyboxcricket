@@ -7,10 +7,12 @@ interface BookingCardProps {
   booking: BookingDto;
   /** Leave the customer out where every booking is theirs. */
   showCustomer?: boolean;
+  /** The booking reference after the facility. Lists elsewhere show it; the dashboard does not. */
+  showReference?: boolean;
 }
 
 /** A booking in the mobile lists. The whole card opens the booking. */
-export function BookingCard({ booking, showCustomer = true }: BookingCardProps) {
+export function BookingCard({ booking, showCustomer = true, showReference = true }: BookingCardProps) {
   const { local, payment, status } = booking;
   const cancelled = status === 'cancelled';
   return (
@@ -30,7 +32,13 @@ export function BookingCard({ booking, showCustomer = true }: BookingCardProps) 
       </div>
       {showCustomer && <p className="mt-2 font-medium wrap-anywhere text-slate-900">{booking.customer.name}</p>}
       <p className={showCustomer ? 'text-sm wrap-anywhere text-slate-500' : 'mt-2 text-sm wrap-anywhere text-slate-500'}>
-        {booking.facility.name} · <span className="whitespace-nowrap tabular-nums">{booking.reference}</span>
+        {booking.facility.name}
+        {showReference && (
+          <>
+            {' · '}
+            <span className="whitespace-nowrap tabular-nums">{booking.reference}</span>
+          </>
+        )}
       </p>
       <div className="mt-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-slate-100 pt-3 text-sm">
         <span className="text-slate-600 tabular-nums">

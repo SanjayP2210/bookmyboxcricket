@@ -19,6 +19,15 @@ export function parseBookingsQuery(params: URLSearchParams, today: string): List
   return parsed.success ? parsed.data : defaults(today);
 }
 
+/**
+ * The list for one day with no other filters, first page, earliest first. Where to send someone after a booking is made,
+ * so no earlier filter, search or page can hide it.
+ */
+export function bookingsDayPath(date: string, today: string): string {
+  const params = toBookingsSearchParams({ ...defaults(today), from: date, to: date }, today);
+  return `/bookings?${params.toString()}`;
+}
+
 export function toBookingsSearchParams(query: ListBookingsQuery, today: string): URLSearchParams {
   const base = defaults(today);
   const params = new URLSearchParams();
