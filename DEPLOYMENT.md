@@ -80,7 +80,7 @@ The API refuses to start if any entry is not a valid origin. Credentialed reques
 
 The verified public production URL is **https://bookmyboxcricket.vercel.app/** (`<project-host>` below). The other production domain, `bookmyboxcricket-sanjayp2210s-projects.vercel.app`, and the per-deployment URLs are protected by Vercel Authentication: they answer `302` and need a Vercel login.
 
-- `https://<project-host>/api/v1/health` returns `{"success":true,"data":{"status":"degraded","environment":"production","database":"not_configured",...}}` until a database is connected.
+- `https://<project-host>/api/v1/health` returns `{"success":true,"data":{"status":"degraded","environment":"production","database":"not_configured",...}}` while no database is configured, and `"status":"ok"` with `"database":"connected"` once one is. `"disconnected"` means the API tried and could not reach Atlas: check Network Access and the function log. The first request to a new instance waits for the connection.
 - `https://<project-host>/api/v1/unknown` returns the JSON `NOT_FOUND` envelope (status 404), not the SPA.
 - `https://<project-host>/api/v1/auth/me` returns `401 UNAUTHORIZED` when signed out (or `503 SERVICE_UNAVAILABLE` while no database is configured).
 - Open `/platform` directly while signed out: it redirects to `/login`. Sign in as the Super Admin: you land on `/platform`, and the session cookie (DevTools → Application → Cookies) is `__Host-byb_session`, `HttpOnly`, `Secure`, `SameSite=Strict`. A first successful sign-in also confirms the Argon2 native module loaded in the function; a `500` on sign-in means it did not (check the function log).

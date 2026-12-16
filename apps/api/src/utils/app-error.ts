@@ -58,6 +58,10 @@ export class AppError extends Error {
     return new AppError(503, 'SERVICE_UNAVAILABLE', message);
   }
 
+  static databaseUnavailable(): AppError {
+    return AppError.serviceUnavailable('We could not reach the database. Please try again in a few minutes.');
+  }
+
   static internal(message = 'An unexpected error occurred'): AppError {
     return new AppError(500, 'INTERNAL_ERROR', message);
   }
