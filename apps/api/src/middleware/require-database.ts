@@ -1,11 +1,20 @@
 import type { RequestHandler } from 'express';
-import { getDatabaseStatus } from '../config/database.js';
+import { ensureDatabaseConnected, getDatabaseStatus } from '../config/database.js';
 import { AppError } from '../utils/app-error.js';
 
-/** Fails fast (503) instead of waiting for a query timeout when no database is configured (UI preview). */
-export const requireDatabase: RequestHandler = (_req, _res, next) => {
+/**
+ * Lets a request through once the database is connected, connecting again if an earlier attempt failed, so an
+ * instance recovers without a redeploy. Answers 503 when there is no database or it cannot be reached.
+ */
+export const requireDatabase: RequestHandler = async (_req, _res, next) => {
   if (getDatabaseStatus() === 'not_configured') {
-    throw AppError.serviceUnavailable('Sign-in is unavailable because the database is not configured.');
+    throw AppError.serviceUnavailable('The service is unavailable because the database is not configured.');
+  }
+  try {
+    await ensureDatabaseConnected();
+  } catch (error) {
+    console.error('[db] Connection attempt failed', error);
+    throw AppError.databaseUnavailable();
   }
   next();
 };

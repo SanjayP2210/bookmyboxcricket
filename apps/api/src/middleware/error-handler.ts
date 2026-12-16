@@ -24,6 +24,18 @@ function isDuplicateKeyError(error: unknown): boolean {
   return error instanceof Error && 'code' in error && error.code === 11000;
 }
 
+/**
+ * The query never reached MongoDB: no server was reachable, or Mongoose gave up waiting for a lost connection
+ * (it has no error class for that, only a message).
+ */
+function isDatabaseUnreachableError(error: unknown): boolean {
+  return (
+    error instanceof mongoose.Error.MongooseServerSelectionError ||
+    error instanceof mongoose.mongo.MongoServerSelectionError ||
+    (error instanceof mongoose.Error && error.message.includes('buffering timed out'))
+  );
+}
+
 function toAppError(error: unknown): AppError {
   if (error instanceof AppError) return error;
 
@@ -45,6 +57,10 @@ function toAppError(error: unknown): AppError {
 
   if (isDuplicateKeyError(error)) {
     return AppError.conflict('A record with the same unique value already exists');
+  }
+
+  if (isDatabaseUnreachableError(error)) {
+    return AppError.databaseUnavailable();
   }
 
   // Errors raised by Express/body-parser (malformed JSON, payload too large, ...).
