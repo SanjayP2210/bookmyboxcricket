@@ -1,9 +1,10 @@
 import { getBusinessPermissions, type AuthSession, type BookingImportBatchDto, type BusinessRole } from '@bookmyboxcricket/shared';
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RequireAuth } from '@/features/auth/RequireAuth';
 import { batchDto, importRowDto } from '@/test/booking-imports';
 import { jsonResponse, renderRoutes } from '@/test/render';
+import { setScreen } from '@/test/screen-size';
 import { BookingImportDetailPage } from './BookingImportDetailPage';
 import { BookingImportPage } from './BookingImportPage';
 import { BookingImportsPage } from './BookingImportsPage';
@@ -50,6 +51,9 @@ const processCalls = (fetchMock: ReturnType<typeof vi.fn>) =>
   (fetchMock.mock.calls as Array<[string, RequestInit | undefined]>).filter(([url]) => url.endsWith('/process'));
 
 const renderDetail = () => renderRoutes([{ path: '/bookings/imports/:id', element: <BookingImportDetailPage /> }], '/bookings/imports/imp1');
+
+// The tables of the desktop layout. Their cards are covered by `test/responsive-records.test.tsx`.
+beforeEach(() => setScreen('desktop'));
 
 afterEach(() => {
   vi.useRealTimers();

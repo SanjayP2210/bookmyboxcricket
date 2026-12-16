@@ -7,6 +7,7 @@ import {
   type BookingImportCheckRow,
 } from '@bookmyboxcricket/shared';
 import type { BadgeTone } from '@/components/ui/Badge';
+import { buttonClasses } from '@/components/ui/Button';
 
 export const ACCEPTED_FILE_EXTENSIONS = BOOKING_IMPORT_FILE_TYPES.map((type) => `.${type}`).join(',');
 export const MAX_FILE_MEGABYTES = BOOKING_IMPORT_LIMITS.maxFileBytes / (1024 * 1024);
@@ -74,8 +75,7 @@ export function errorReportFileName(sourceFileName: string): string {
 }
 
 /** A link styled as a secondary button. */
-export const LINK_BUTTON_CLASSES =
-  'inline-flex h-9 items-center gap-2 rounded-lg bg-white px-4 text-sm font-medium text-slate-700 shadow-sm ring-1 ring-slate-300 ring-inset hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-400';
+export const LINK_BUTTON_CLASSES = buttonClasses({ variant: 'secondary' });
 
 export const BATCH_STATUS_TONES: Record<BookingImportBatchStatus, BadgeTone> = {
   pending: 'neutral',

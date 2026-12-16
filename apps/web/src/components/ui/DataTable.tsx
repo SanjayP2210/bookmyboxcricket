@@ -1,8 +1,10 @@
 import { ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-react';
 import { useRef, type ReactNode } from 'react';
 import { cn } from '@/lib/cn';
+import { useIsDesktop } from '@/lib/hooks/use-media-query';
 import { useHorizontalOverflow } from '@/lib/hooks/use-horizontal-overflow';
 import { ErrorState } from './ErrorState';
+import { Select } from './Input';
 import { PageLoader } from './Spinner';
 
 export interface DataTableColumn<TRow> {
@@ -13,6 +15,8 @@ export interface DataTableColumn<TRow> {
   /** Sortable by `key`. The first click sorts in `defaultDirection` (ascending unless set). */
   sortable?: boolean;
   defaultDirection?: SortDirection;
+  /** Names for the sort menu of the card layout, e.g. "Newest first". Needed for sortable columns of tables with cards. */
+  sortLabels?: Record<SortDirection, string>;
   /** Keep the column pinned to the right edge while the table scrolls sideways (e.g. row actions). */
   pinned?: boolean;
 }
@@ -38,6 +42,47 @@ interface DataTableProps<TRow> {
   emptyState: ReactNode;
   sort?: DataTableSort;
   onSortChange?: (sort: DataTableSort) => void;
+  /** Draws a row as a card. When given, phones and tablets show a list of cards instead of the table. */
+  renderCard?: (row: TRow) => ReactNode;
+  /** The rows still belong to the previous filters or page. Cards are dimmed until the new ones arrive. */
+  isUpdating?: boolean;
+}
+
+const SORT_DIRECTIONS = ['asc', 'desc'] as const;
+
+/** Sorting for the card layout, which has no column headers to press. */
+function SortMenu<TRow>({
+  columns,
+  sort,
+  onSortChange,
+}: {
+  columns: DataTableColumn<TRow>[];
+  sort: DataTableSort;
+  onSortChange: (sort: DataTableSort) => void;
+}) {
+  const options = columns.flatMap(({ key, sortable, sortLabels }) =>
+    sortable && sortLabels ? SORT_DIRECTIONS.map((direction) => ({ key, direction, label: sortLabels[direction] })) : [],
+  );
+  if (options.length === 0) return null;
+  const valueOf = ({ key, direction }: DataTableSort) => `${key}:${direction}`;
+  return (
+    <div className="mb-3">
+      <Select
+        aria-label="Sort by"
+        value={valueOf(sort)}
+        onChange={(event) => {
+          const option = options.find((candidate) => valueOf(candidate) === event.target.value);
+          if (option) onSortChange({ key: option.key, direction: option.direction });
+        }}
+      >
+        {options.map((option) => (
+          <option key={valueOf(option)} value={valueOf(option)}>
+            {option.label}
+          </option>
+        ))}
+      </Select>
+    </div>
+  );
 }
 
 /** Table with built-in loading, error and empty states, and a visible cue when columns overflow. */
@@ -52,7 +97,10 @@ export function DataTable<TRow>({
   emptyState,
   sort,
   onSortChange,
+  renderCard,
+  isUpdating = false,
 }: DataTableProps<TRow>) {
+  const isDesktop = useIsDesktop();
   const scrollRef = useRef<HTMLDivElement>(null);
   const overflow = useHorizontalOverflow(scrollRef);
   const isScrollable = overflow.start || overflow.end;
@@ -61,6 +109,29 @@ export function DataTable<TRow>({
   if (isLoading) body = <PageLoader />;
   else if (error) body = <ErrorState message={error.message} {...(onRetry ? { onRetry } : {})} />;
   else if (rows.length === 0) body = emptyState;
+
+  if (renderCard && !isDesktop) {
+    return (
+      <div>
+        {sort && onSortChange && rows.length > 1 && <SortMenu columns={columns} sort={sort} onSortChange={onSortChange} />}
+        {body ? (
+          <div className="rounded-xl border border-slate-200 bg-white shadow-sm">{body}</div>
+        ) : (
+          <ul
+            aria-label={label}
+            aria-busy={isUpdating}
+            className={cn('grid gap-3 transition-opacity md:grid-cols-2', isUpdating && 'opacity-50')}
+          >
+            {rows.map((row) => (
+              <li key={getRowId(row)} className="min-w-0 rounded-xl border border-slate-200 bg-white shadow-sm">
+                {renderCard(row)}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">

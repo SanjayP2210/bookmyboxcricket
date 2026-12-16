@@ -3,7 +3,9 @@ import type { ReactNode } from 'react';
 import { Navigate, useLocation } from 'react-router';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { PageLoader } from '@/components/ui/Spinner';
+import { OfflineScreen } from '@/features/system/ConnectionNotice';
 import { getErrorMessage } from '@/lib/api-client';
+import { useIsOnline } from '@/lib/connection';
 import { getHomePath } from './redirects';
 import { useSession } from './use-session';
 
@@ -17,13 +19,16 @@ interface RequireAuthProps {
 
 export function RequireAuth({ permission, redirectTo, children }: RequireAuthProps) {
   const session = useSession();
+  const online = useIsOnline();
   const location = useLocation();
 
   // Undefined: not known yet. A failed background refresh keeps the last known session, so it is not an error here.
   if (session.data === undefined) {
     return (
       <div className="flex min-h-dvh items-center justify-center">
-        {session.isError ? (
+        {!online ? (
+          <OfflineScreen />
+        ) : session.isError ? (
           <ErrorState
             title="Sign-in is unavailable"
             message={getErrorMessage(session.error)}

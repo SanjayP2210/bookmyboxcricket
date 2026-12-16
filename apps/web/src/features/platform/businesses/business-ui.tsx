@@ -1,7 +1,6 @@
 import { BUSINESS_STATUS_LABELS, type BusinessStatus } from '@bookmyboxcricket/shared';
-import { ArrowLeft } from 'lucide-react';
 import type { ComponentProps } from 'react';
-import { Link } from 'react-router';
+import { BackLink } from '@/components/ui/BackLink';
 import { Badge } from '@/components/ui/Badge';
 import { Select } from '@/components/ui/Input';
 
@@ -10,15 +9,7 @@ export function BusinessStatusBadge({ status }: { status: BusinessStatus }) {
 }
 
 export function BackToBusinesses() {
-  return (
-    <Link
-      to="/platform/businesses"
-      className="mb-4 inline-flex items-center gap-1.5 text-sm text-slate-500 hover:text-slate-900"
-    >
-      <ArrowLeft className="size-4" aria-hidden="true" />
-      All businesses
-    </Link>
-  );
+  return <BackLink to="/platform/businesses">All businesses</BackLink>;
 }
 
 const resolvedZone = (zone: string): string => new Intl.DateTimeFormat('en-US', { timeZone: zone }).resolvedOptions().timeZone;

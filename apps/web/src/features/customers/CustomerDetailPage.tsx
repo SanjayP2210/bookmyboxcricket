@@ -1,10 +1,13 @@
 import { formatMobileNumber, hasPermission, type CustomerDto } from '@bookmyboxcricket/shared';
-import { Archive, ArrowLeft, Pencil, RotateCcw, UserRound } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
-import { Link, useParams } from 'react-router';
+import { Archive, Pencil, RotateCcw, UserRound } from 'lucide-react';
+import { useState } from 'react';
+import { useParams } from 'react-router';
+import { ActionGroup } from '@/components/ui/ActionGroup';
 import { Alert } from '@/components/ui/Alert';
+import { BackLink } from '@/components/ui/BackLink';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
+import { DetailRow } from '@/components/ui/DetailRow';
 import { Dialog } from '@/components/ui/Dialog';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
@@ -19,12 +22,7 @@ import { CustomerStatusBadge } from './CustomerStatusBadge';
 import { useCustomer, useUpdateCustomerStatus } from './use-customers';
 
 function BackToCustomers() {
-  return (
-    <Link to="/customers" className="mb-4 inline-flex items-center gap-1.5 text-sm text-slate-500 hover:text-slate-900">
-      <ArrowLeft className="size-4" aria-hidden="true" />
-      All customers
-    </Link>
-  );
+  return <BackLink to="/customers">All customers</BackLink>;
 }
 
 export function CustomerDetailPage() {
@@ -63,8 +61,10 @@ export function CustomerDetailPage() {
         title={data.name}
         {...(data.mobile ? { description: formatMobileNumber(data.mobile) } : {})}
         actions={
-          <div className="flex items-center gap-2">
-            <CustomerStatusBadge status={data.status} />
+          <ActionGroup className="lg:flex-nowrap">
+            <span className="max-sm:basis-full!">
+              <CustomerStatusBadge status={data.status} />
+            </span>
             {canManage && (
               <>
                 <Button variant="secondary" onClick={() => setEditing(true)}>
@@ -77,7 +77,7 @@ export function CustomerDetailPage() {
                 </Button>
               </>
             )}
-          </div>
+          </ActionGroup>
         }
       />
       {archived && (
@@ -87,7 +87,7 @@ export function CustomerDetailPage() {
         </Alert>
       )}
       <div className="grid gap-6 lg:grid-cols-3">
-        <div className="space-y-6 lg:col-span-2">
+        <div className="space-y-6 mobile-app:min-w-0 lg:col-span-2">
           <Card title="Contact details">
             <dl className="space-y-3 text-sm">
               <DetailRow label="Mobile">{data.mobile ? formatMobileNumber(data.mobile) : NO_VALUE}</DetailRow>
@@ -97,7 +97,7 @@ export function CustomerDetailPage() {
               </DetailRow>
             </dl>
           </Card>
-          <Card title="Bookings" bodyClassName="p-0">
+          <Card title="Bookings" bodyClassName="p-0 mobile-app:p-3">
             <CustomerBookings customerId={data.id} />
           </Card>
         </div>
@@ -157,14 +157,5 @@ function CustomerStatusDialog({ customer, open, onClose }: { customer: CustomerD
     >
       {updateStatus.isError && <Alert tone="error">{getErrorMessage(updateStatus.error)}</Alert>}
     </Dialog>
-  );
-}
-
-function DetailRow({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="flex justify-between gap-4">
-      <dt className="shrink-0 text-slate-500">{label}</dt>
-      <dd className="text-right font-medium text-slate-900">{children}</dd>
-    </div>
   );
 }

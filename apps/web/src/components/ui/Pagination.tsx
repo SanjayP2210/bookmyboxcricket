@@ -21,7 +21,7 @@ export function Pagination({ meta, onPageChange, disabled = false }: PaginationP
         <span className="font-medium text-slate-700">{last}</span> of{' '}
         <span className="font-medium text-slate-700">{totalItems}</span>
       </p>
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-2 mobile-app:justify-between">
         <Button variant="secondary" size="sm" disabled={disabled || page <= 1} onClick={() => onPageChange(page - 1)}>
           <ChevronLeft className="size-3.5" aria-hidden="true" />
           Previous

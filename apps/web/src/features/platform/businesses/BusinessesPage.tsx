@@ -10,11 +10,13 @@ import {
 import { Building2, Plus } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
+import { buttonClasses } from '@/components/ui/Button';
 import { DataTable, type DataTableColumn, type DataTableSort } from '@/components/ui/DataTable';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Select } from '@/components/ui/Input';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Pagination } from '@/components/ui/Pagination';
+import { RecordCard } from '@/components/ui/RecordCard';
 import { SearchInput } from '@/components/ui/SearchInput';
 import { useSession } from '@/features/auth/use-session';
 import { formatDate } from '@/lib/format';
@@ -23,8 +25,6 @@ import { useBusinesses } from './use-businesses';
 
 const SEARCH_DEBOUNCE_MS = 300;
 const DEFAULT_QUERY: ListBusinessesQuery = listBusinessesQuerySchema.parse({});
-const linkButtonClasses =
-  'inline-flex h-9 items-center gap-2 rounded-lg bg-emerald-600 px-4 text-sm font-medium text-white shadow-sm hover:bg-emerald-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600';
 
 /** The list query from the URL. Invalid or tampered values fall back to defaults. */
 function parseQuery(params: URLSearchParams): ListBusinessesQuery {
@@ -70,17 +70,23 @@ export function BusinessesPage() {
     return () => window.clearTimeout(timer);
   }, [searchText]);
 
+  const nameLink = (business: BusinessDto) => (
+    <Link to={`/platform/businesses/${business.id}`} className="font-medium text-slate-900 hover:text-emerald-700">
+      {business.name}
+    </Link>
+  );
+  const manageLink = (business: BusinessDto) => (
+    <Link
+      to={`/platform/businesses/${business.id}`}
+      className="inline-flex h-8 items-center justify-center rounded-lg px-3 text-xs font-medium text-emerald-700 hover:bg-emerald-50 focus-visible:outline-2 focus-visible:outline-emerald-600 max-lg:h-11 max-lg:text-sm"
+      aria-label={`${canManage ? 'Manage' : 'View'} ${business.name}`}
+    >
+      {canManage ? 'Manage' : 'View'}
+    </Link>
+  );
+
   const columns: DataTableColumn<BusinessDto>[] = [
-    {
-      key: 'name',
-      header: 'Business',
-      sortable: true,
-      render: (business) => (
-        <Link to={`/platform/businesses/${business.id}`} className="font-medium text-slate-900 hover:text-emerald-700">
-          {business.name}
-        </Link>
-      ),
-    },
+    { key: 'name', header: 'Business', sortable: true, sortLabels: { asc: 'Name, A to Z', desc: 'Name, Z to A' }, render: nameLink },
     { key: 'members', header: 'Members', align: 'right', render: (business) => business.memberCount },
     { key: 'timezone', header: 'Timezone', render: (business) => business.timezone },
     { key: 'status', header: 'Status', render: (business) => <BusinessStatusBadge status={business.status} /> },
@@ -89,23 +95,10 @@ export function BusinessesPage() {
       header: 'Created',
       sortable: true,
       defaultDirection: 'desc',
+      sortLabels: { desc: 'Newest first', asc: 'Oldest first' },
       render: (business) => formatDate(business.createdAt),
     },
-    {
-      key: 'actions',
-      header: 'Actions',
-      align: 'right',
-      pinned: true,
-      render: (business) => (
-        <Link
-          to={`/platform/businesses/${business.id}`}
-          className="inline-flex h-8 items-center rounded-lg px-3 text-xs font-medium text-emerald-700 hover:bg-emerald-50 focus-visible:outline-2 focus-visible:outline-emerald-600"
-          aria-label={`${canManage ? 'Manage' : 'View'} ${business.name}`}
-        >
-          {canManage ? 'Manage' : 'View'}
-        </Link>
-      ),
-    },
+    { key: 'actions', header: 'Actions', align: 'right', pinned: true, render: manageLink },
   ];
 
   const sort: DataTableSort = { key: query.sortBy, direction: query.sortOrder };
@@ -118,7 +111,7 @@ export function BusinessesPage() {
         description="Box cricket businesses on the platform, and who can work in each."
         actions={
           canManage ? (
-            <Link to="/platform/businesses/new" className={linkButtonClasses}>
+            <Link to="/platform/businesses/new" className={buttonClasses()}>
               <Plus className="size-4" aria-hidden="true" />
               Create business
             </Link>
@@ -153,6 +146,18 @@ export function BusinessesPage() {
         columns={columns}
         rows={businesses.data?.items ?? []}
         getRowId={(business) => business.id}
+        renderCard={(business) => (
+          <RecordCard
+            title={nameLink(business)}
+            aside={<BusinessStatusBadge status={business.status} />}
+            fields={[
+              { label: 'Members', value: business.memberCount },
+              { label: 'Timezone', value: business.timezone },
+              { label: 'Created', value: formatDate(business.createdAt) },
+            ]}
+            actions={manageLink(business)}
+          />
+        )}
         isLoading={businesses.isPending}
         error={businesses.error}
         onRetry={() => void businesses.refetch()}

@@ -116,9 +116,9 @@ export function BookingImportPage() {
           <div className="min-w-0 space-y-6 lg:col-span-2">
             {step === 'map' && preview && mapping ? (
               <>
-                <p className="flex items-center gap-2 text-sm text-slate-600">
+                <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-slate-600">
                   <FileSpreadsheet className="size-4 text-emerald-700" aria-hidden="true" />
-                  <span className="font-medium text-slate-900">{preview.sheet.fileName}</span>
+                  <span className="min-w-0 font-medium wrap-anywhere text-slate-900 max-sm:flex-1">{preview.sheet.fileName}</span>
                   {preview.sheet.sheetName && <span>· sheet “{preview.sheet.sheetName}”</span>}
                   <span>
                     · {preview.sheet.rows.length} {preview.sheet.rows.length === 1 ? 'row' : 'rows'}

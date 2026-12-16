@@ -1,6 +1,6 @@
-import { ArrowLeft, Download } from 'lucide-react';
+import { Download } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { Link } from 'react-router';
+import { BackLink } from '@/components/ui/BackLink';
 import { Button } from '@/components/ui/Button';
 import { Select } from '@/components/ui/Input';
 import { PageHeader } from '@/components/ui/PageHeader';
@@ -12,10 +12,9 @@ import { useReportExport } from './use-reports';
 export function ReportHeader({ title, description, actions }: { title: string; description: string; actions?: ReactNode }) {
   return (
     <>
-      <Link to="/reports" className="mb-3 inline-flex items-center gap-1.5 text-sm font-medium text-slate-500 hover:text-slate-900">
-        <ArrowLeft className="size-4" aria-hidden="true" />
+      <BackLink to="/reports" className="mb-3 font-medium">
         Reports
-      </Link>
+      </BackLink>
       <PageHeader title={title} description={description} actions={actions} />
     </>
   );
@@ -25,7 +24,7 @@ export function ReportHeader({ title, description, actions }: { title: string; d
 export function FacilityFilter({ value, onChange }: { value: string | undefined; onChange: (facilityId: string | undefined) => void }) {
   const facilities = useFacilities();
   return (
-    <div className="w-48">
+    <div className="max-sm:min-w-36 max-sm:flex-1 sm:w-48">
       <Select aria-label="Facility" value={value ?? ''} onChange={(event) => onChange(event.target.value || undefined)}>
         <option value="">All facilities</option>
         {(facilities.data ?? []).map((facility) => (
@@ -64,11 +63,6 @@ export function ExportButton({
       )}
     </div>
   );
-}
-
-/** A stat grid row. */
-export function StatGrid({ children }: { children: ReactNode }) {
-  return <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">{children}</div>;
 }
 
 export const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`;

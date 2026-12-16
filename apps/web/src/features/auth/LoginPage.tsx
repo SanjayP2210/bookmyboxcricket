@@ -11,6 +11,7 @@ import { PasswordInput } from '@/components/ui/PasswordInput';
 import { Spinner } from '@/components/ui/Spinner';
 import { ApiClientError, getErrorMessage } from '@/lib/api-client';
 import { describedBy } from '@/lib/form-errors';
+import { useInstall } from '@/lib/install';
 import { AuthHeading } from './AuthLayout';
 import { getFromLocation, resolvePostLoginPath } from './redirects';
 import { useLogin, useSession } from './use-session';
@@ -26,6 +27,9 @@ function loginErrorMessage(error: unknown): string {
         return 'This account has been disabled. Contact your platform administrator.';
       case 'RATE_LIMITED':
         return 'Too many sign-in attempts. Wait a few minutes and try again.';
+      case 'OFFLINE':
+      case 'NETWORK_ERROR':
+        return 'Unable to reach the server. Check your connection and try again.';
       default:
         return error.message;
     }
@@ -38,6 +42,7 @@ export function LoginPage() {
   const login = useLogin();
   const navigate = useNavigate();
   const location = useLocation();
+  const installed = useInstall().state === 'standalone';
   const from = getFromLocation(location.state);
 
   const {
@@ -80,7 +85,7 @@ export function LoginPage() {
           label="Password"
           error={errors.password?.message}
           labelAction={
-            <Link to="/forgot-password" className="text-xs font-medium text-emerald-700 hover:text-emerald-800">
+            <Link to="/forgot-password" className="text-xs font-medium text-emerald-700 hover:text-emerald-800 max-lg:-mt-3 max-lg:-mb-1.5 max-lg:pt-3 max-lg:pb-1.5">
               Forgot password?
             </Link>
           }
@@ -94,14 +99,21 @@ export function LoginPage() {
           />
         </FormField>
 
-        <label className="flex items-center gap-2 text-sm text-slate-700">
-          <input
-            type="checkbox"
-            className="size-4 rounded border-slate-300 text-emerald-600 accent-emerald-600"
-            {...register('rememberMe')}
-          />
-          Remember me for 30 days
-        </label>
+        <div>
+          <label className="flex items-center gap-2 text-sm text-slate-700">
+            <input
+              type="checkbox"
+              className="size-4 rounded border-slate-300 text-emerald-600 accent-emerald-600"
+              aria-describedby="rememberMe-hint"
+              {...register('rememberMe')}
+            />
+            Remember me for 30 days
+          </label>
+          <p id="rememberMe-hint" className="mt-1 pl-6 text-xs text-slate-500">
+            Only on your own device. Without it, you may have to sign in again after closing the {installed ? 'app' : 'browser'}, and
+            always after 12 hours.{installed && ' Installing the app does not keep you signed in.'}
+          </p>
+        </div>
 
         <Button type="submit" className="w-full" disabled={login.isPending}>
           {login.isPending && <Spinner className="size-4 text-white" />}

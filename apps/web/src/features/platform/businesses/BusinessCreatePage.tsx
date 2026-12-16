@@ -4,7 +4,7 @@ import { useForm } from 'react-hook-form';
 import { Link, useNavigate } from 'react-router';
 import type { z } from 'zod';
 import { Alert } from '@/components/ui/Alert';
-import { Button } from '@/components/ui/Button';
+import { Button, buttonClasses } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { FormField } from '@/components/ui/FormField';
 import { Input } from '@/components/ui/Input';
@@ -79,7 +79,7 @@ export function BusinessCreatePage() {
           <div className="flex justify-end gap-2 border-t border-slate-100 pt-5">
             <Link
               to="/platform/businesses"
-              className="inline-flex h-9 items-center rounded-lg px-4 text-sm font-medium text-slate-600 hover:bg-slate-100"
+              className={buttonClasses({ variant: 'ghost' })}
             >
               Cancel
             </Link>

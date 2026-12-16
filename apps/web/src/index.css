@@ -1,5 +1,14 @@
 @import 'tailwindcss';
 
+/*
+ * Styles for the business app's touch layout (bottom tabs, below the desktop breakpoint). `AppLayout` sets the attribute
+ * on <html>, so dialogs, which render outside the layout, get them too. Never applies on desktop or in the platform area.
+ */
+@custom-variant mobile-app (html[data-mobile-app] &);
+
+/* A screen too low for a dialog with a fixed title and buttons, e.g. a phone on its side. */
+@custom-variant short-screen (@media (max-height: 26rem));
+
 @theme {
   --color-brand-navy: #0b2348;
   --color-brand-green: #35b900;

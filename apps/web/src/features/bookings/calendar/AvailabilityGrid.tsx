@@ -33,10 +33,13 @@ interface AvailabilitySlotProps {
 /** One slot of the day: a button when it can be booked, plain text when booked or unavailable. */
 export function AvailabilitySlot({ slot, selected, onSelect }: AvailabilitySlotProps) {
   const time = (
-    <span className="text-xs font-semibold tabular-nums">
+    <span className="text-xs font-semibold tabular-nums mobile-app:text-sm">
       {slot.startTime}–{slot.endTime}
     </span>
   );
+
+  // The smallest text of the calendar is a little larger on phones.
+  const note = 'text-[11px] mobile-app:text-xs';
 
   if (slot.state === 'booked' && slot.booking) {
     const { booking } = slot;
@@ -46,8 +49,8 @@ export function AvailabilitySlot({ slot, selected, onSelect }: AvailabilitySlotP
         title={`${booking.reference} · ${booking.customer.name} · ${booking.local.startTime}–${booking.local.endTime}`}
       >
         {time}
-        <span className="truncate text-[11px] font-medium">{booking.customer.name}</span>
-        <span className="truncate text-[11px] text-rose-700/80">Booked · {booking.reference}</span>
+        <span className={cn(note, 'line-clamp-2 font-medium wrap-anywhere lg:line-clamp-1')}>{booking.customer.name}</span>
+        <span className={cn(note, 'break-keep text-rose-700/80 lg:truncate')}>Booked · {booking.reference}</span>
       </div>
     );
   }
@@ -59,7 +62,7 @@ export function AvailabilitySlot({ slot, selected, onSelect }: AvailabilitySlotP
         title="This time does not exist on this date"
       >
         {time}
-        <span className="text-[11px]">Unavailable</span>
+        <span className={note}>Unavailable</span>
       </div>
     );
   }
@@ -79,7 +82,7 @@ export function AvailabilitySlot({ slot, selected, onSelect }: AvailabilitySlotP
       )}
     >
       {time}
-      <span className={cn('text-[11px] font-medium', selected ? 'text-emerald-100' : 'text-emerald-700')}>
+      <span className={cn(note, 'font-medium', selected ? 'text-emerald-100' : 'text-emerald-700')}>
         {selected ? 'Selected' : 'Available'}
       </span>
     </button>

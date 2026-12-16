@@ -42,7 +42,7 @@ export function ImportSteps({ current }: { current: ImportStep }) {
               >
                 {done && !active ? <Check className="size-3.5" aria-hidden="true" /> : index + 1}
               </span>
-              <span className="min-w-0 truncate">
+              <span className="min-w-0">
                 {step.label}
                 {done && !active && <span className="sr-only"> (done)</span>}
               </span>

@@ -5,6 +5,7 @@ import { Link } from 'react-router';
 import { DataTable, type DataTableColumn } from '@/components/ui/DataTable';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Pagination } from '@/components/ui/Pagination';
+import { BookingCard } from './BookingCard';
 import { BalanceCell, BookingStatusBadge, PaymentStatusBadge, SlotLabel } from './booking-ui';
 import { useBookings } from './use-bookings';
 
@@ -40,13 +41,15 @@ export function CustomerBookings({ customerId }: { customerId: string }) {
         columns={columns}
         rows={bookings.data?.items ?? []}
         getRowId={(booking) => booking.id}
+        renderCard={(booking) => <BookingCard booking={booking} showCustomer={false} />}
         isLoading={bookings.isPending}
+        isUpdating={bookings.isPlaceholderData}
         error={bookings.error}
         onRetry={() => void bookings.refetch()}
         emptyState={<EmptyState icon={CalendarCheck} title="No bookings yet" description="This customer's bookings will appear here." />}
       />
       {bookings.data && (
-        <div className="px-4 pb-4">
+        <div className="px-4 pb-4 mobile-app:px-1 mobile-app:pb-1">
           <Pagination meta={bookings.data.meta} disabled={bookings.isFetching} onPageChange={setPage} />
         </div>
       )}

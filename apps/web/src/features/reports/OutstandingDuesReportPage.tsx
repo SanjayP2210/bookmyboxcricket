@@ -19,7 +19,7 @@ import { ErrorState } from '@/components/ui/ErrorState';
 import { Select } from '@/components/ui/Input';
 import { Pagination } from '@/components/ui/Pagination';
 import { PageLoader } from '@/components/ui/Spinner';
-import { StatCard } from '@/components/ui/StatCard';
+import { StatCard, StatGrid } from '@/components/ui/StatCard';
 import { BookingReferenceLink } from '@/features/payments/payment-ui';
 import { getErrorMessage } from '@/lib/api-client';
 import { cn } from '@/lib/cn';
@@ -55,6 +55,7 @@ function columns(scope: DuesScope): DataTableColumn<OutstandingDueDto>[] {
       key: 'startAt',
       header: 'Booking date',
       sortable: true,
+      sortLabels: { asc: 'Oldest booking first', desc: 'Newest booking first' },
       render: (row) => (
         <span className="whitespace-nowrap">
           {formatLocalDate(row.date)} <span className="text-slate-500">{row.startTime}</span>
@@ -69,6 +70,7 @@ function columns(scope: DuesScope): DataTableColumn<OutstandingDueDto>[] {
       align: 'right',
       sortable: true,
       defaultDirection: 'desc',
+      sortLabels: { desc: 'Highest balance first', asc: 'Lowest balance first' },
       render: (row) => <span className="font-medium tabular-nums text-slate-900">{formatPaise(row.balancePaise)}</span>,
     },
     ...(scope === 'started'
@@ -89,6 +91,33 @@ function columns(scope: DuesScope): DataTableColumn<OutstandingDueDto>[] {
         ]
       : []),
   ];
+}
+
+/** A balance owed, in the mobile list. Opens the booking, where a payment can be recorded. */
+function DueCard({ due }: { due: OutstandingDueDto }) {
+  return (
+    <Link
+      to={`/bookings/${due.booking.id}`}
+      className="block h-full rounded-xl p-4 hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-emerald-600"
+    >
+      <div className="flex items-start justify-between gap-3">
+        <p className="min-w-0 font-medium wrap-anywhere text-slate-900">{due.customer.name}</p>
+        <p className="shrink-0 text-base font-semibold text-brand-navy tabular-nums">{formatPaise(due.balancePaise)}</p>
+      </div>
+      <p className="mt-1 text-sm wrap-anywhere text-slate-500">
+        {formatLocalDate(due.date)} {due.startTime} · {due.facility.name}
+      </p>
+      <p className="text-sm text-slate-500 tabular-nums">
+        {due.booking.reference} · {formatPaise(due.amountPaidPaise)} of {formatPaise(due.pricePaise)} paid
+      </p>
+      {due.ageing && (
+        <p className="mt-2 flex items-center gap-2">
+          <Badge tone={AGEING_TONES[due.ageing]}>{DUES_AGEING_LABELS[due.ageing]}</Badge>
+          <span className="text-xs text-slate-500">{plural(due.daysOutstanding ?? 0, 'day')}</span>
+        </p>
+      )}
+    </Link>
+  );
 }
 
 function readDuesQuery(params: URLSearchParams): OutstandingDuesQuery {
@@ -133,7 +162,7 @@ export function OutstandingDuesReportPage() {
         <ErrorState title="The summary could not be loaded" message={getErrorMessage(summary.error)} onRetry={() => void summary.refetch()} />
       ) : (
         <>
-          <div className="grid grid-cols-2 gap-3 sm:gap-4">
+          <StatGrid className="sm:gap-4">
             <StatCard
               label="Outstanding dues"
               value={formatPaise(summary.data.started.balancePaise)}
@@ -146,9 +175,9 @@ export function OutstandingDuesReportPage() {
               icon={Hourglass}
               hint={`Still to collect on ${plural(summary.data.upcoming.bookings, 'upcoming booking')}`}
             />
-          </div>
-          <Card title="Ageing of outstanding dues" description="Started bookings, by days since the booking date" className="mt-4" bodyClassName="p-0">
-            <ul className="grid divide-y divide-slate-100 sm:grid-cols-4 sm:divide-x sm:divide-y-0">
+          </StatGrid>
+          <Card title="Ageing of outstanding dues" description="Started bookings, by days since the booking date" className="mt-4" flush>
+            <ul className="grid divide-y divide-slate-100 max-sm:grid-cols-1 sm:max-lg:grid-cols-2 lg:grid-cols-4 lg:divide-x lg:divide-y-0">
               {summary.data.ageing.map((bucket) => (
                 <li key={bucket.bucket}>
                   <button
@@ -159,10 +188,10 @@ export function OutstandingDuesReportPage() {
                       update(next);
                     }}
                     aria-pressed={query.ageing === bucket.bucket}
-                    className={cn('w-full px-5 py-4 text-left hover:bg-slate-50', query.ageing === bucket.bucket && 'bg-emerald-50 hover:bg-emerald-50')}
+                    className={cn('h-full w-full px-5 py-4 text-left max-sm:py-3 hover:bg-slate-50', query.ageing === bucket.bucket && 'bg-emerald-50 hover:bg-emerald-50')}
                   >
                     <p className="text-sm font-medium text-slate-500">{DUES_AGEING_LABELS[bucket.bucket]}</p>
-                    <p className="mt-1 text-lg font-semibold tabular-nums text-slate-900">{formatPaise(bucket.balancePaise)}</p>
+                    <p className="mt-1 text-lg font-semibold wrap-anywhere tabular-nums text-slate-900">{formatPaise(bucket.balancePaise)}</p>
                     <p className="text-xs text-slate-500">{plural(bucket.bookings, 'booking')}</p>
                   </button>
                 </li>
@@ -173,7 +202,7 @@ export function OutstandingDuesReportPage() {
       )}
 
       <div className="mt-6 mb-4 flex flex-wrap items-center gap-3">
-        <div role="tablist" aria-label="Bookings" className="inline-flex rounded-lg bg-slate-100 p-1">
+        <div role="tablist" aria-label="Bookings" className="inline-flex rounded-lg bg-slate-100 p-1 max-sm:w-full">
           {DUES_SCOPES.map((scope) => (
             <button
               key={scope}
@@ -182,7 +211,7 @@ export function OutstandingDuesReportPage() {
               aria-selected={query.scope === scope}
               onClick={() => changeScope(scope)}
               className={cn(
-                'rounded-md px-3 py-1.5 text-sm font-medium',
+                'rounded-md px-3 py-1.5 text-sm font-medium max-sm:flex-1 mobile-app:min-h-11',
                 query.scope === scope ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900',
               )}
             >
@@ -191,7 +220,7 @@ export function OutstandingDuesReportPage() {
           ))}
         </div>
         {query.scope === 'started' && (
-          <div className="w-44">
+          <div className="max-sm:min-w-32 max-sm:flex-1 sm:w-44">
             <Select aria-label="Ageing" value={query.ageing ?? ''} onChange={(event) => update(withParam(params, 'ageing', event.target.value))}>
               <option value="">Any age</option>
               {DUES_AGEING_BUCKETS.map((bucket) => (
@@ -210,7 +239,9 @@ export function OutstandingDuesReportPage() {
         columns={columns(query.scope)}
         rows={dues.data?.items ?? []}
         getRowId={(row) => row.booking.id}
+        renderCard={(row) => <DueCard due={row} />}
         isLoading={dues.isPending}
+        isUpdating={dues.isPlaceholderData}
         error={dues.error}
         onRetry={() => void dues.refetch()}
         sort={sort}

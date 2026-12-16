@@ -14,7 +14,7 @@ export function SearchInput({ label, className, ...props }: SearchInputProps) {
       <input
         type="search"
         aria-label={label}
-        className="h-9 w-full rounded-lg border-0 bg-white pr-3 pl-9 text-sm text-slate-900 shadow-sm ring-1 ring-slate-300 ring-inset placeholder:text-slate-400 focus:ring-2 focus:ring-emerald-600 focus:outline-none"
+        className="h-9 w-full rounded-lg border-0 bg-white pr-3 pl-9 text-sm text-slate-900 shadow-sm ring-1 ring-slate-300 ring-inset placeholder:text-slate-400 focus:ring-2 focus:ring-emerald-600 focus:outline-none max-lg:h-11 max-lg:text-base"
         {...props}
       />
     </div>

@@ -8,10 +8,11 @@ import type {
 } from '@bookmyboxcricket/shared';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RequireAuth } from '@/features/auth/RequireAuth';
 import { fetchedUrls, ok, stubBusinessApi } from '@/test/business-session';
 import { jsonResponse, renderRoutes } from '@/test/render';
+import { setScreen } from '@/test/screen-size';
 import { BookingsReportPage } from './BookingsReportPage';
 import { CollectionsReportPage } from './CollectionsReportPage';
 import { CustomersReportPage } from './CustomersReportPage';
@@ -141,6 +142,8 @@ describe('Reports landing page', () => {
 });
 
 describe('Collections report page', () => {
+  beforeEach(() => setScreen('desktop'));
+
   it('shows totals and breakdowns, and sends the period and facility to the API', async () => {
     const fetchMock = stubBusinessApi('BUSINESS_OWNER', (url) => (url.includes('/reports/collections') ? ok(collections) : undefined));
     renderReports('/reports/collections?period=custom&from=2026-12-01&to=2026-12-02');
@@ -190,6 +193,8 @@ describe('Collections report page', () => {
 });
 
 describe('Bookings report page', () => {
+  beforeEach(() => setScreen('desktop'));
+
   it('shows totals, the busiest hour and the status and facility breakdowns', async () => {
     stubBusinessApi('FACILITY_MANAGER', (url) => (url.includes('/reports/bookings') ? ok(bookingsReport) : undefined));
     renderReports('/reports/bookings');
@@ -203,6 +208,8 @@ describe('Bookings report page', () => {
 });
 
 describe('Outstanding dues report page', () => {
+  beforeEach(() => setScreen('desktop'));
+
   it('shows started and upcoming totals with ageing, and rows that link to their booking', async () => {
     stubBusinessApi('BUSINESS_OWNER', (url) => {
       if (url.includes('/reports/outstanding-dues/summary')) return ok(duesSummary);
@@ -258,6 +265,8 @@ describe('Outstanding dues report page', () => {
 });
 
 describe('Customers report page', () => {
+  beforeEach(() => setScreen('desktop'));
+
   it('shows unique and returning customers, top lists and the sortable list', async () => {
     const summary: CustomersReportSummaryDto = {
       from: '2026-12-01',

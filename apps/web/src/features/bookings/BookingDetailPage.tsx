@@ -7,31 +7,43 @@ import {
   type BookingSlotRules,
   type PaymentDto,
 } from '@bookmyboxcricket/shared';
-import { ArrowLeft, CalendarCheck, CalendarClock, CheckCircle2, Pencil, RotateCcw, UserX, XCircle } from 'lucide-react';
+import { CalendarCheck, CalendarClock, CheckCircle2, Pencil, RotateCcw, UserX, XCircle } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Link, useLocation, useParams } from 'react-router';
+import { ActionGroup } from '@/components/ui/ActionGroup';
 import { Alert } from '@/components/ui/Alert';
+import { BackLink } from '@/components/ui/BackLink';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { DataTable, type DataTableColumn } from '@/components/ui/DataTable';
+import { DetailRow } from '@/components/ui/DetailRow';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { PageHeader } from '@/components/ui/PageHeader';
+import { RecordCard } from '@/components/ui/RecordCard';
 import { PageLoader } from '@/components/ui/Spinner';
 import { useSession } from '@/features/auth/use-session';
-import { ApiClientError, getErrorMessage } from '@/lib/api-client';
+import { ApiClientError, getErrorMessage, isUnconfirmedChange } from '@/lib/api-client';
+import { cn } from '@/lib/cn';
 import { formatDateTime, formatLocalDate, NO_VALUE } from '@/lib/format';
+import { useIsDesktop } from '@/lib/hooks/use-media-query';
 import { BookingStatusBadge, PaymentStatusBadge, SlotLabel, slotRulesOf, useActiveBusiness } from './booking-ui';
 import { CancelBookingDialog, EditBookingDialog, PaymentDialog, RescheduleDialog, VoidPaymentDialog } from './BookingDialogs';
-import { useBooking, useChangeBookingStatus } from './use-bookings';
+import { useBooking, useChangeBookingStatus, useHasUnconfirmedChange } from './use-bookings';
 
 function BackToBookings() {
+  return <BackLink to="/bookings">All bookings</BackLink>;
+}
+
+/** Shown after a change the server did not confirm. The booking is reloaded before anything can be entered again. */
+function UnconfirmedChangeAlert({ reloaded }: { reloaded: boolean }) {
   return (
-    <Link to="/bookings" className="mb-4 inline-flex items-center gap-1.5 text-sm text-slate-500 hover:text-slate-900">
-      <ArrowLeft className="size-4" aria-hidden="true" />
-      All bookings
-    </Link>
+    <Alert tone="warning" className="mb-6" title="We could not confirm your last change">
+      {reloaded
+        ? 'The server did not answer in time. The booking has been reloaded: check whether your change is shown below before entering it again.'
+        : 'The server did not answer in time, so it may or may not have been saved. The booking must be reloaded before you try again.'}
+    </Alert>
   );
 }
 
@@ -41,15 +53,24 @@ export function BookingDetailPage() {
   const { id = '' } = useParams();
   const booking = useBooking(id);
   const business = useActiveBusiness();
+  const unconfirmed = useHasUnconfirmedChange(id);
   const location = useLocation();
   const justCreated = (location.state as { created?: boolean } | null)?.created === true;
 
-  if (booking.isPending || !business) return <PageLoader />;
+  if (booking.isPending || !business) {
+    return (
+      <>
+        {unconfirmed && <UnconfirmedChangeAlert reloaded={false} />}
+        <PageLoader />
+      </>
+    );
+  }
   if (booking.isError) {
     const notFound = booking.error instanceof ApiClientError && (booking.error.status === 404 || booking.error.status === 400);
     return (
       <>
         <BackToBookings />
+        {unconfirmed && <UnconfirmedChangeAlert reloaded={false} />}
         <Card>
           {notFound ? (
             <EmptyState icon={CalendarCheck} title="Booking not found" description="The link may be wrong." />
@@ -66,6 +87,7 @@ export function BookingDetailPage() {
       timeZone={business.timezone}
       rules={slotRulesOf(business)}
       justCreated={justCreated}
+      unconfirmed={unconfirmed}
     />
   );
 }
@@ -75,12 +97,15 @@ function BookingDetail({
   timeZone,
   rules,
   justCreated,
+  unconfirmed,
 }: {
   booking: BookingDetailDto;
   timeZone: string;
   rules: BookingSlotRules;
   justCreated: boolean;
+  unconfirmed: boolean;
 }) {
+  const isDesktop = useIsDesktop();
   const { data: session } = useSession();
   const can = (permission: Parameters<typeof hasPermission>[1]) =>
     session ? hasPermission(session.user.permissions, permission) : false;
@@ -141,6 +166,26 @@ function BookingDetail({
     );
   }
 
+  const moneyActions = (
+    <ActionGroup>
+      {can('payments.record') && !cancelled && payment.balancePaise > 0 && (
+        <Button size="sm" onClick={() => setDialog('payment')}>
+          Record payment
+        </Button>
+      )}
+      {canRefund && payment.netPaidPaise > 0 && (
+        <Button size="sm" variant="secondary" onClick={() => setDialog('refund')}>
+          Record refund
+        </Button>
+      )}
+    </ActionGroup>
+  );
+  const voidButton = (p: PaymentDto) => (
+    <Button variant="ghost" size="sm" onClick={() => setVoiding(p)} aria-label={`Void ${p.kind} of ${formatPaise(p.amountPaise)}`}>
+      Void
+    </Button>
+  );
+
   const paymentColumns: DataTableColumn<PaymentDto>[] = [
     { key: 'receivedOn', header: 'Date', render: (p) => formatLocalDate(p.receivedOn) },
     {
@@ -164,7 +209,7 @@ function BookingDetail({
       key: 'details',
       header: 'Details',
       render: (p) => (
-        <div className="max-w-xs text-xs text-slate-500">
+        <div className="max-w-xs min-w-64 text-xs whitespace-normal wrap-anywhere text-slate-500">
           <p>Recorded by {p.recordedBy?.fullName ?? 'unknown'}, {formatDateTime(p.createdAt)}</p>
           {p.notes && <p className="text-slate-600">{p.notes}</p>}
           {p.status === 'voided' && (
@@ -184,9 +229,7 @@ function BookingDetail({
         p.status === 'voided' ? (
           <Badge tone="neutral">Voided</Badge>
         ) : canRefund ? (
-          <Button variant="ghost" size="sm" onClick={() => setVoiding(p)} aria-label={`Void ${p.kind} of ${formatPaise(p.amountPaise)}`}>
-            Void
-          </Button>
+          voidButton(p)
         ) : (
           <Badge tone="success">Valid</Badge>
         ),
@@ -200,17 +243,20 @@ function BookingDetail({
         title={booking.reference}
         description={`${booking.facility.name} · ${booking.customer.name}`}
         actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <BookingStatusBadge status={status} />
+          <ActionGroup>
+            <span className="max-sm:basis-full!">
+              <BookingStatusBadge status={status} />
+            </span>
             {actions}
-          </div>
+          </ActionGroup>
         }
       />
       {/* Only until the booking is first changed. */}
       {justCreated && booking.updatedAt === booking.createdAt && (
         <Alert tone="success" className="mb-6" title="Booking created." />
       )}
-      {changeStatus.isError && (
+      {unconfirmed && <UnconfirmedChangeAlert reloaded />}
+      {changeStatus.isError && !isUnconfirmedChange(changeStatus.error) && (
         <Alert tone="error" className="mb-6">
           {getErrorMessage(changeStatus.error)}
         </Alert>
@@ -225,7 +271,7 @@ function BookingDetail({
       )}
 
       <div className="grid gap-6 lg:grid-cols-3">
-        <div className="lg:col-span-2">
+        <div className="mobile-app:min-w-0 lg:col-span-2">
           <Card title="Booking">
             <dl className="space-y-3 text-sm">
               <DetailRow label="When">
@@ -257,17 +303,17 @@ function BookingDetail({
           </Card>
         </div>
 
-        <Card title="Money" action={<PaymentStatusBadge status={payment.paymentStatus} />}>
+        <Card title="Money" className="mobile-app:order-first" action={<PaymentStatusBadge status={payment.paymentStatus} />}>
           <dl className="space-y-3 text-sm">
-            <DetailRow label="Price">{formatPaise(payment.pricePaise)}</DetailRow>
-            <DetailRow label="Paid">{formatPaise(payment.paidPaise)}</DetailRow>
-            <DetailRow label="Refunded">{formatPaise(payment.refundedPaise)}</DetailRow>
+            <DetailRow inline label="Price">{formatPaise(payment.pricePaise)}</DetailRow>
+            <DetailRow inline label="Paid">{formatPaise(payment.paidPaise)}</DetailRow>
+            <DetailRow inline label="Refunded">{formatPaise(payment.refundedPaise)}</DetailRow>
             <div className="border-t border-slate-100 pt-3">
               {cancelled ? (
-                <DetailRow label="Retained">{formatPaise(payment.retainedPaise)}</DetailRow>
+                <DetailRow inline label="Retained">{formatPaise(payment.retainedPaise)}</DetailRow>
               ) : (
-                <DetailRow label="Balance due">
-                  <span className={payment.balancePaise > 0 ? 'text-red-700' : ''}>{formatPaise(payment.balancePaise)}</span>
+                <DetailRow inline label="Balance due">
+                  <span className={cn('max-lg:text-lg max-lg:leading-5 max-lg:font-semibold', payment.balancePaise > 0 && 'text-red-700')}>{formatPaise(payment.balancePaise)}</span>
                 </DetailRow>
               )}
             </div>
@@ -277,33 +323,23 @@ function BookingDetail({
               A cancelled booking owes nothing. What was paid and not refunded is retained.
             </p>
           )}
+          {/* On phones the amount due and the way to take it belong together. */}
+          {!isDesktop && <div className="mt-4">{moneyActions}</div>}
         </Card>
         {/* Full width: the payment history needs room for its details. */}
-        <div className="lg:col-span-3">
+        <div className="mobile-app:min-w-0 lg:col-span-3">
           <Card
             title="Payments"
             description="Every payment and refund, including voided ones. Records are never edited or deleted."
-            action={
-              <div className="flex gap-2">
-                {can('payments.record') && !cancelled && payment.balancePaise > 0 && (
-                  <Button size="sm" onClick={() => setDialog('payment')}>
-                    Record payment
-                  </Button>
-                )}
-                {canRefund && payment.netPaidPaise > 0 && (
-                  <Button size="sm" variant="secondary" onClick={() => setDialog('refund')}>
-                    Record refund
-                  </Button>
-                )}
-              </div>
-            }
-            bodyClassName="p-0"
+            {...(isDesktop ? { action: moneyActions } : {})}
+            bodyClassName="p-0 mobile-app:p-3"
           >
             <DataTable
               label="Payments"
               columns={paymentColumns}
               rows={booking.payments}
               getRowId={(p) => p.id}
+              renderCard={(p) => <PaymentRecordCard payment={p} action={canRefund && p.status !== 'voided' ? voidButton(p) : undefined} />}
               emptyState={<EmptyState icon={CalendarCheck} title="No payments yet" description="Payments and refunds you record appear here." />}
             />
           </Card>
@@ -325,11 +361,37 @@ function BookingDetail({
   );
 }
 
-function DetailRow({ label, children }: { label: string; children: ReactNode }) {
+/** One payment or refund in the history of phones and tablets, with everything the table shows. */
+function PaymentRecordCard({ payment: p, action }: { payment: PaymentDto; action: ReactNode }) {
+  const voided = p.status === 'voided';
+  const type = p.kind === 'refund' ? 'Refund' : p.isAdvance ? 'Advance' : 'Payment';
   return (
-    <div className="flex justify-between gap-4">
-      <dt className="shrink-0 text-slate-500">{label}</dt>
-      <dd className="text-right font-medium text-slate-900">{children}</dd>
-    </div>
+    <RecordCard
+      title={type === 'Advance' ? 'Payment — Advance' : type}
+      aside={
+        <span
+          className={cn(
+            'text-base font-semibold tabular-nums',
+            voided ? 'text-slate-400 line-through' : p.kind === 'refund' ? 'text-red-700' : 'text-brand-navy',
+          )}
+        >
+          {p.kind === 'refund' ? '−' : ''}
+          {formatPaise(p.amountPaise)}
+        </span>
+      }
+      fields={[
+        { label: 'Date', value: formatLocalDate(p.receivedOn) },
+        { label: 'Type', value: type },
+        { label: 'Method', value: PAYMENT_METHOD_LABELS[p.method] },
+        { label: 'Status', value: voided ? <Badge tone="neutral">Voided</Badge> : <Badge tone="success">Valid</Badge> },
+        { label: 'Recorded by', value: `${p.recordedBy?.fullName ?? 'unknown'}, ${formatDateTime(p.createdAt)}` },
+        p.notes !== null && { label: 'Notes', value: p.notes },
+        voided && {
+          label: 'Voided by',
+          value: `${p.voidedBy?.fullName ?? 'unknown'}, ${formatDateTime(p.voidedAt)}: ${p.voidReason ?? ''}`,
+        },
+      ]}
+      actions={action}
+    />
   );
 }
