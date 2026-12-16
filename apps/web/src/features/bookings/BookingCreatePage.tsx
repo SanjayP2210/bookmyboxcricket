@@ -19,7 +19,7 @@ import { buildDaySlots, findConflict, mergeSchedules, slotsReachNextDay, toggleS
 import { AvailabilityGrid, AvailabilityLegend } from './calendar/AvailabilityGrid';
 import { DateSelector } from './calendar/DateSelector';
 import { FacilitySelector } from './calendar/FacilitySelector';
-import { NewBookingPanel } from './calendar/NewBookingPanel';
+import { NewBookingPanel, type CalendarState } from './calendar/NewBookingPanel';
 import { slotRulesOf, useActiveBusiness } from './booking-ui';
 import { useBookingSchedule } from './use-bookings';
 
@@ -125,6 +125,15 @@ function BookingWorkspace({ facilities, rules }: { facilities: FacilityDto[]; ru
   // The calendar waits for the next day only when its own slots need it, not for an end picked past midnight.
   const shown = slotsEndNextDay ? [schedule, nextDaySchedule] : [schedule];
   const failed = shown.find((query) => query.isError);
+  const calendar: CalendarState = {
+    updatedAt: Math.min(...shown.map((query) => query.dataUpdatedAt)),
+    status: shown.some((query) => query.isPaused)
+      ? 'waiting_for_connection'
+      : shown.some((query) => query.isFetching)
+        ? 'loading'
+        : 'idle',
+    reload: () => shown.forEach((query) => void query.refetch()),
+  };
   let availability;
   if (failed) {
     availability = <ErrorState message={getErrorMessage(failed.error)} onRetry={() => void failed.refetch()} />;
@@ -161,6 +170,7 @@ function BookingWorkspace({ facilities, rules }: { facilities: FacilityDto[]; ru
           selected={selected}
           onSelect={setSelected}
           conflict={conflict}
+          calendar={calendar}
         />
       </div>
 

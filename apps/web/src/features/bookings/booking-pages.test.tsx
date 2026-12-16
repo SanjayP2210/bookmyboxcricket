@@ -468,6 +468,41 @@ describe('Booking calendar under the business interval', () => {
     expect(times()).toEqual(['00:00', '21:00']);
   });
 
+  it('blocks another booking after an unconfirmed one until the calendar has been reloaded', async () => {
+    const schedules: Record<string, BookingDetailDto[]> = {};
+    let reachable = true;
+    const fetchMock = renderCalendar(90, schedules, {
+      handle: (url, init) => {
+        if (!reachable && url.includes('/bookings/schedule')) return jsonResponse(503, { success: false, error: { code: 'SERVICE_UNAVAILABLE', message: 'Down' } });
+        if (!isCreate(url, init)) return undefined;
+        // Saved, but a gateway answered instead of the API.
+        schedules[DATE] = [evening];
+        reachable = false;
+        return new Response('<html>Gateway timeout</html>', { status: 504 });
+      },
+    });
+    await goToDate(slotName('19:30', '21:00'));
+    clickSlot('19:30');
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Find a customer' }), { target: { value: 'Priya' } });
+    fireEvent.click(await screen.findByRole('button', { name: /Priya Sharma/ }));
+    fireEvent.change(screen.getByLabelText('Price (₹)'), { target: { value: '1500' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create Booking' }));
+    expect(await screen.findByText('We could not confirm your last booking')).toBeTruthy();
+    const create = () => screen.getByRole('button', { name: 'Create Booking' }) as HTMLButtonElement;
+    expect(create().disabled).toBe(true);
+    // Choosing other times does not lift the block.
+    fireEvent.change(screen.getByLabelText('Start'), { target: { value: '09:00' } });
+    expect(create().disabled).toBe(true);
+
+    reachable = true;
+    fireEvent.click(await screen.findByRole('button', { name: 'Reload calendar' }, { timeout: 8000 }));
+    expect(await screen.findByText(/The calendar has been reloaded/)).toBeTruthy();
+    expect(create().disabled).toBe(false);
+    expect(fetchMock.mock.calls.filter(([url, init]) => isCreate(url, init))).toHaveLength(1);
+    expect((await screen.findAllByText('Booked · BK-000007')).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/BK-.* booked$/)).toBeNull();
+  });
+
   it('sends several slots as one booking with one price, then shows each as booked', async () => {
     const schedules: Record<string, BookingDetailDto[]> = {};
     const created = bookingWith({
@@ -648,6 +683,59 @@ describe('Booking detail', () => {
     await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => url.endsWith('/bookings/bk1/reschedule'))).toBe(true));
     const call = fetchMock.mock.calls.find(([url]) => url.endsWith('/bookings/bk1/reschedule'));
     expect(JSON.parse(String(call?.[1]?.body))).toEqual({ facilityId: 'f1', date: '2030-06-15', startTime: '10:30', endTime: '12:00' });
+  });
+
+  const isPayment = (url: string, init?: RequestInit) => url.endsWith('/bookings/bk1/payments') && init?.method === 'POST';
+
+  async function submitPayment() {
+    fireEvent.click(await screen.findByRole('button', { name: 'Record payment' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Record payment' }));
+  }
+
+  it('reloads the booking after a payment the server did not confirm, instead of offering to send it again', async () => {
+    // Saved, but the answer was lost.
+    let saved = false;
+    let reachable = true;
+    const fetchMock = stubApi('FACILITY_MANAGER', (url, init) => {
+      if (isPayment(url, init)) {
+        saved = true;
+        reachable = false;
+        throw new TypeError('Failed to fetch');
+      }
+      if (!url.endsWith('/bookings/bk1')) return undefined;
+      if (!reachable) throw new TypeError('Failed to fetch');
+      return ok(bookingWith({ paidPaise: saved ? 150_000 : 0 }));
+    });
+    renderDetail();
+    await submitPayment();
+
+    // Still unreachable: no old balance and nothing to enter a payment with.
+    expect(await screen.findByText('We could not confirm your last change')).toBeTruthy();
+    const retry = await screen.findByRole('button', { name: 'Try again' });
+    expect(screen.getByText(/may or may not have been saved/)).toBeTruthy();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Record payment' })).toBeNull();
+
+    reachable = true;
+    fireEvent.click(retry);
+    expect(await screen.findByText(/The booking has been reloaded/)).toBeTruthy();
+    // It was saved: nothing is due, so it cannot be recorded twice.
+    expect(screen.queryByRole('button', { name: 'Record payment' })).toBeNull();
+    expect(fetchMock.mock.calls.filter(([url, init]) => isPayment(url, init))).toHaveLength(1);
+  });
+
+  it('keeps the payment form open, with nothing sent, when the device is offline', async () => {
+    const fetchMock = stubApi('FACILITY_MANAGER', (url) => (url.endsWith('/bookings/bk1') ? ok(bookingWith()) : undefined));
+    renderDetail();
+    await screen.findByRole('button', { name: 'Record payment' });
+    const onLine = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
+    await submitPayment();
+    expect(await screen.findByText('You are offline, so nothing was saved. Reconnect and try again.')).toBeTruthy();
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    expect(screen.queryByText('We could not confirm your last change')).toBeNull();
+    expect(fetchMock.mock.calls.filter(([url, init]) => isPayment(url, init))).toHaveLength(0);
+    onLine.mockRestore();
   });
 
   it('shows a cancelled booking as owing nothing, with the amount retained', async () => {

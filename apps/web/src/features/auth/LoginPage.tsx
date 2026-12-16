@@ -26,6 +26,9 @@ function loginErrorMessage(error: unknown): string {
         return 'This account has been disabled. Contact your platform administrator.';
       case 'RATE_LIMITED':
         return 'Too many sign-in attempts. Wait a few minutes and try again.';
+      case 'OFFLINE':
+      case 'NETWORK_ERROR':
+        return 'Unable to reach the server. Check your connection and try again.';
       default:
         return error.message;
     }

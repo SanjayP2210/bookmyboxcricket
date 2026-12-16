@@ -20,11 +20,11 @@ import { ErrorState } from '@/components/ui/ErrorState';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { PageLoader } from '@/components/ui/Spinner';
 import { useSession } from '@/features/auth/use-session';
-import { ApiClientError, getErrorMessage } from '@/lib/api-client';
+import { ApiClientError, getErrorMessage, isUnconfirmedChange } from '@/lib/api-client';
 import { formatDateTime, formatLocalDate, NO_VALUE } from '@/lib/format';
 import { BookingStatusBadge, PaymentStatusBadge, SlotLabel, slotRulesOf, useActiveBusiness } from './booking-ui';
 import { CancelBookingDialog, EditBookingDialog, PaymentDialog, RescheduleDialog, VoidPaymentDialog } from './BookingDialogs';
-import { useBooking, useChangeBookingStatus } from './use-bookings';
+import { useBooking, useChangeBookingStatus, useHasUnconfirmedChange } from './use-bookings';
 
 function BackToBookings() {
   return (
@@ -35,21 +35,41 @@ function BackToBookings() {
   );
 }
 
+/** Shown after a change the server did not confirm. The booking is reloaded before anything can be entered again. */
+function UnconfirmedChangeAlert({ reloaded }: { reloaded: boolean }) {
+  return (
+    <Alert tone="warning" className="mb-6" title="We could not confirm your last change">
+      {reloaded
+        ? 'The server did not answer in time. The booking has been reloaded: check whether your change is shown below before entering it again.'
+        : 'The server did not answer in time, so it may or may not have been saved. The booking must be reloaded before you try again.'}
+    </Alert>
+  );
+}
+
 type OpenDialog = 'payment' | 'refund' | 'edit' | 'reschedule' | 'cancel' | null;
 
 export function BookingDetailPage() {
   const { id = '' } = useParams();
   const booking = useBooking(id);
   const business = useActiveBusiness();
+  const unconfirmed = useHasUnconfirmedChange(id);
   const location = useLocation();
   const justCreated = (location.state as { created?: boolean } | null)?.created === true;
 
-  if (booking.isPending || !business) return <PageLoader />;
+  if (booking.isPending || !business) {
+    return (
+      <>
+        {unconfirmed && <UnconfirmedChangeAlert reloaded={false} />}
+        <PageLoader />
+      </>
+    );
+  }
   if (booking.isError) {
     const notFound = booking.error instanceof ApiClientError && (booking.error.status === 404 || booking.error.status === 400);
     return (
       <>
         <BackToBookings />
+        {unconfirmed && <UnconfirmedChangeAlert reloaded={false} />}
         <Card>
           {notFound ? (
             <EmptyState icon={CalendarCheck} title="Booking not found" description="The link may be wrong." />
@@ -66,6 +86,7 @@ export function BookingDetailPage() {
       timeZone={business.timezone}
       rules={slotRulesOf(business)}
       justCreated={justCreated}
+      unconfirmed={unconfirmed}
     />
   );
 }
@@ -75,11 +96,13 @@ function BookingDetail({
   timeZone,
   rules,
   justCreated,
+  unconfirmed,
 }: {
   booking: BookingDetailDto;
   timeZone: string;
   rules: BookingSlotRules;
   justCreated: boolean;
+  unconfirmed: boolean;
 }) {
   const { data: session } = useSession();
   const can = (permission: Parameters<typeof hasPermission>[1]) =>
@@ -210,7 +233,8 @@ function BookingDetail({
       {justCreated && booking.updatedAt === booking.createdAt && (
         <Alert tone="success" className="mb-6" title="Booking created." />
       )}
-      {changeStatus.isError && (
+      {unconfirmed && <UnconfirmedChangeAlert reloaded />}
+      {changeStatus.isError && !isUnconfirmedChange(changeStatus.error) && (
         <Alert tone="error" className="mb-6">
           {getErrorMessage(changeStatus.error)}
         </Alert>

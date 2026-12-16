@@ -23,7 +23,7 @@ import { Button } from '@/components/ui/Button';
 import { FormField } from '@/components/ui/FormField';
 import { Input, Select, Textarea } from '@/components/ui/Input';
 import { useSession } from '@/features/auth/use-session';
-import { ApiClientError, getErrorMessage } from '@/lib/api-client';
+import { ApiClientError, getErrorMessage, isUnconfirmedChange } from '@/lib/api-client';
 import { formatLocalDate } from '@/lib/format';
 import { applyServerFieldErrors, describedBy } from '@/lib/form-errors';
 import { rupeesSchema } from '../booking-ui';
@@ -58,6 +58,14 @@ type FormValues = z.input<typeof formSchema>;
 
 const EMPTY_FORM: FormValues = { price: '', advance: '', advanceMethod: 'cash', notes: '' };
 
+/** The calendar's data, which shows whether an unconfirmed booking was saved. */
+export interface CalendarState {
+  /** When it was last loaded (epoch ms). */
+  updatedAt: number;
+  status: 'idle' | 'loading' | 'waiting_for_connection';
+  reload: () => void;
+}
+
 interface NewBookingPanelProps {
   facility: { id: string; name: string } | null;
   date: string;
@@ -67,6 +75,7 @@ interface NewBookingPanelProps {
   onSelect: (times: BookingSlot | null) => void;
   /** A known booking in the way of the picked times, from the calendar's data. */
   conflict: BookingDto | null;
+  calendar: CalendarState;
 }
 
 function formatDuration(minutes: number): string {
@@ -75,8 +84,14 @@ function formatDuration(minutes: number): string {
   return [hours > 0 ? `${hours} h` : '', rest > 0 ? `${rest} min` : ''].filter(Boolean).join(' ');
 }
 
+const RELOAD_LABELS: Record<CalendarState['status'], string> = {
+  idle: 'Reload calendar',
+  loading: 'Reloading…',
+  waiting_for_connection: 'Waiting for a connection…',
+};
+
 /** The booking form beside the calendar. Creates through the normal booking API, which re-checks the slot. */
-export function NewBookingPanel({ facility, date, rules, selected, onSelect, conflict }: NewBookingPanelProps) {
+export function NewBookingPanel({ facility, date, rules, selected, onSelect, conflict, calendar }: NewBookingPanelProps) {
   const createBooking = useCreateBooking();
   const { data: session } = useSession();
   const canTakePayment = session ? hasPermission(session.user.permissions, 'payments.record') : false;
@@ -84,6 +99,10 @@ export function NewBookingPanel({ facility, date, rules, selected, onSelect, con
   const [customerError, setCustomerError] = useState<string | undefined>();
   const [timeError, setTimeError] = useState<string | undefined>();
   const [created, setCreated] = useState<BookingDetailDto | null>(null);
+  // When the server last failed to confirm a booking. It may have been saved, so the calendar is loaded again before
+  // another can be made, whatever times are picked by then.
+  const [unconfirmedAt, setUnconfirmedAt] = useState<number | null>(null);
+  const mustReload = unconfirmedAt !== null && calendar.updatedAt < unconfirmedAt;
   const {
     register,
     handleSubmit,
@@ -131,7 +150,8 @@ export function NewBookingPanel({ facility, date, rules, selected, onSelect, con
   }
 
   const submit = handleSubmit((values) => {
-    if (!checkSelection() || !customer || !facility || !selected || createBooking.isPending) return;
+    if (!checkSelection() || !customer || !facility || !selected || createBooking.isPending || mustReload) return;
+    setUnconfirmedAt(null);
     createBooking.mutate(
       {
         facilityId: facility.id,
@@ -153,6 +173,7 @@ export function NewBookingPanel({ facility, date, rules, selected, onSelect, con
           onSelect(null);
         },
         onError: (error) => {
+          if (isUnconfirmedChange(error)) setUnconfirmedAt(Date.now());
           applyServerFieldErrors(error, setError, ['notes']);
           if (!(error instanceof ApiClientError)) return;
           for (const detail of error.details ?? []) {
@@ -197,7 +218,21 @@ export function NewBookingPanel({ facility, date, rules, selected, onSelect, con
             </Link>
           </Alert>
         )}
-        {createBooking.isError && (
+        {unconfirmedAt !== null && (
+          <Alert tone="warning" title="We could not confirm your last booking">
+            {mustReload ? (
+              <>
+                <p>The server did not answer in time, so it may or may not have been saved. Reload the calendar to check.</p>
+                <Button variant="secondary" size="sm" className="mt-2" disabled={calendar.status !== 'idle'} onClick={calendar.reload}>
+                  {RELOAD_LABELS[calendar.status]}
+                </Button>
+              </>
+            ) : (
+              'The calendar has been reloaded. If it shows the time as booked, the booking was saved. Otherwise create it again.'
+            )}
+          </Alert>
+        )}
+        {createBooking.isError && !isUnconfirmedChange(createBooking.error) && (
           <Alert tone="error" title={isConflict ? 'That time is taken' : undefined}>
             {getErrorMessage(createBooking.error)}
           </Alert>
@@ -325,7 +360,7 @@ export function NewBookingPanel({ facility, date, rules, selected, onSelect, con
           <Textarea id="notes" rows={2} className="min-h-16" maxLength={BOOKING_NOTES_MAX_LENGTH} {...register('notes')} />
         </FormField>
 
-        <Button type="submit" className="w-full" disabled={createBooking.isPending}>
+        <Button type="submit" className="w-full" disabled={createBooking.isPending || mustReload}>
           {createBooking.isPending ? 'Booking…' : 'Create Booking'}
         </Button>
       </form>

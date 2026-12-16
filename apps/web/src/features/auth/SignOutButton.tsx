@@ -1,5 +1,6 @@
 import { LogOut } from 'lucide-react';
 import { useNavigate } from 'react-router';
+import { isConnectionError } from '@/lib/api-client';
 import { cn } from '@/lib/cn';
 import { useLogout } from './use-session';
 
@@ -21,9 +22,7 @@ export function SignOutButton({ className, variant }: SignOutButtonProps) {
         onClick={() =>
           logout.mutate(undefined, {
             onSettled: (_data, error) => {
-              if (!error || !('code' in error) || error.code !== 'NETWORK_ERROR') {
-                void navigate('/login', { replace: true });
-              }
+              if (!isConnectionError(error)) void navigate('/login', { replace: true });
             },
           })
         }
