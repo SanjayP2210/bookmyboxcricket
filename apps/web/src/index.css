@@ -6,6 +6,9 @@
  */
 @custom-variant mobile-app (html[data-mobile-app] &);
 
+/* A screen too low for a dialog with a fixed title and buttons, e.g. a phone on its side. */
+@custom-variant short-screen (@media (max-height: 26rem));
+
 @theme {
   --color-brand-navy: #0b2348;
   --color-brand-green: #35b900;

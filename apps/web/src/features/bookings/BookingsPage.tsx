@@ -12,6 +12,7 @@ import {
 import { CalendarCheck, FileUp, Plus } from 'lucide-react';
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { Link, useSearchParams } from 'react-router';
+import { buttonClasses } from '@/components/ui/Button';
 import { DataTable, type DataTableColumn, type DataTableSort } from '@/components/ui/DataTable';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { FilterField, FilterSheet } from '@/components/ui/FilterSheet';
@@ -30,10 +31,8 @@ import { DayNavigator } from './DayNavigator';
 import { useBookings } from './use-bookings';
 
 const SEARCH_DEBOUNCE_MS = 300;
-const primaryLinkClasses =
-  'inline-flex h-9 shrink-0 items-center gap-2 rounded-lg mobile-app:h-11 bg-emerald-600 px-4 text-sm font-medium text-white shadow-sm hover:bg-emerald-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600';
-const secondaryLinkClasses =
-  'inline-flex h-9 items-center gap-2 self-start rounded-lg bg-white px-4 text-sm font-medium text-slate-700 shadow-sm ring-1 ring-slate-300 ring-inset hover:bg-slate-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-slate-400';
+const primaryLinkClasses = buttonClasses();
+const secondaryLinkClasses = buttonClasses({ variant: 'secondary', className: 'self-start' });
 
 export function BookingsPage() {
   const business = useActiveBusiness();

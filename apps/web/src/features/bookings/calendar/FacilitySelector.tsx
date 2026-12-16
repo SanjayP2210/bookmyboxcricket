@@ -19,7 +19,7 @@ export function FacilitySelector({ facilities, value, onChange }: FacilitySelect
             aria-pressed={selected}
             onClick={() => onChange(facility.id)}
             className={cn(
-              'h-9 mobile-app:h-11 max-w-full truncate rounded-lg px-4 text-sm font-medium transition-colors',
+              'min-h-9 max-w-full rounded-lg px-4 wrap-anywhere max-lg:min-h-11 max-lg:py-1.5 max-lg:text-left lg:h-9 lg:truncate text-sm font-medium transition-colors',
               'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600',
               selected
                 ? 'bg-emerald-600 text-white shadow-sm'

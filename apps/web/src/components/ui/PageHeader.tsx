@@ -17,7 +17,7 @@ export function PageHeader({ title, description, actions, compactOnMobile = fals
         compactOnMobile && 'mobile-app:flex-row mobile-app:items-center mobile-app:justify-between',
       )}
     >
-      <div className="min-w-0">
+      <div className="min-w-0 wrap-anywhere">
         <h1 className="text-2xl font-semibold tracking-tight text-slate-900 mobile-app:text-xl">{title}</h1>
         {description && <p className={cn('mt-1 text-sm text-slate-500', compactOnMobile && 'mobile-app:hidden')}>{description}</p>}
       </div>

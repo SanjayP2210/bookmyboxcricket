@@ -14,7 +14,7 @@ const SETUP_STEPS = [
   { label: 'Create your first booking', path: '/bookings/new' },
 ];
 
-const linkClasses = 'text-sm font-medium text-emerald-700 hover:text-emerald-800';
+const linkClasses = 'inline-flex items-center text-sm font-medium text-emerald-700 hover:text-emerald-800 max-lg:-my-3 max-lg:min-h-11';
 
 function ActivityList({ children }: { children: ReactNode }) {
   return <ul className="-my-2 divide-y divide-slate-100">{children}</ul>;
@@ -41,11 +41,11 @@ export function RecentBookingsCard({ bookings, className }: { bookings: BookingD
           {bookings.map((booking) => (
             <li key={booking.id} className="flex items-center justify-between gap-3 py-2.5 text-sm">
               <div className="min-w-0">
-                <p className="flex items-center gap-2">
+                <p className="flex items-center gap-x-2 max-lg:flex-wrap">
                   <BookingReferenceLink booking={booking} />
-                  <span className="truncate text-slate-700">{booking.customer.name}</span>
+                  <span className="min-w-0 text-slate-700 max-lg:wrap-anywhere lg:truncate">{booking.customer.name}</span>
                 </p>
-                <p className="mt-0.5 text-xs text-slate-500">
+                <p className="mt-0.5 text-xs text-slate-500 max-lg:wrap-anywhere">
                   {booking.facility.name} · <SlotLabel booking={booking} />
                 </p>
               </div>
@@ -78,15 +78,17 @@ export function RecentPaymentsCard({ payments }: { payments: PaymentListItemDto[
           {payments.map((payment) => (
             <li key={payment.id} className="flex items-center justify-between gap-3 py-2.5 text-sm">
               <div className="min-w-0">
-                <p className="flex items-center gap-2">
+                <p className="flex items-center gap-x-2 max-lg:flex-wrap">
                   <BookingReferenceLink booking={payment.booking} />
-                  <span className="truncate text-slate-700">{payment.customer.name}</span>
+                  <span className="min-w-0 text-slate-700 max-lg:wrap-anywhere lg:truncate">{payment.customer.name}</span>
                 </p>
-                <p className="mt-0.5 text-xs text-slate-500">
+                <p className="mt-0.5 text-xs text-slate-500 max-lg:wrap-anywhere">
                   {formatLocalDate(payment.receivedOn)} · <PaymentTypeLabel payment={payment} />
                 </p>
               </div>
-              <PaymentAmount payment={payment} />
+              <span className="shrink-0">
+                <PaymentAmount payment={payment} />
+              </span>
             </li>
           ))}
         </ActivityList>

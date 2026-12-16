@@ -18,11 +18,11 @@ export function CustomerCard({ customer }: { customer: CustomerDto }) {
         {getInitials(customer.name)}
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block truncate font-medium text-slate-900">{customer.name}</span>
-        <span className="block truncate text-sm text-slate-500 tabular-nums">
+        <span className="block font-medium wrap-anywhere text-slate-900">{customer.name}</span>
+        <span className="block text-sm text-slate-500 tabular-nums">
           {customer.mobile ? formatMobileNumber(customer.mobile) : 'No mobile number'}
         </span>
-        {customer.email && <span className="block truncate text-sm text-slate-500">{customer.email}</span>}
+        {customer.email && <span className="block text-sm wrap-anywhere text-slate-500">{customer.email}</span>}
         <span className="block text-xs text-slate-500">Added {formatDate(customer.createdAt)}</span>
       </span>
       {customer.status === 'archived' && <CustomerStatusBadge status={customer.status} />}

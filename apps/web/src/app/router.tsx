@@ -2,7 +2,6 @@ import { lazy, type ReactNode } from 'react';
 import { createBrowserRouter } from 'react-router';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { BUSINESS_NAVIGATION, BUSINESS_PROFILE_PATH, MORE_TAB } from '@/components/layout/navigation';
-import { PreviewNotice } from '@/components/layout/PreviewNotice';
 import type { RouteHandle } from '@/components/layout/route-title';
 import { AuthLayout } from '@/features/auth/AuthLayout';
 import { RequireAuth } from '@/features/auth/RequireAuth';
@@ -148,7 +147,7 @@ export const router = createBrowserRouter([
     element: (
       <RequireAuth>
         <RequireBusiness>
-          <AppLayout navigation={BUSINESS_NAVIGATION} notice={<PreviewNotice />} profilePath={BUSINESS_PROFILE_PATH} showBusinessName />
+          <AppLayout navigation={BUSINESS_NAVIGATION} profilePath={BUSINESS_PROFILE_PATH} showBusinessName />
         </RequireBusiness>
       </RequireAuth>
     ),

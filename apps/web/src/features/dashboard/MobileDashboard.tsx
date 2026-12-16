@@ -23,7 +23,7 @@ import { Card } from '@/components/ui/Card';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { PageLoader } from '@/components/ui/Spinner';
-import { StatCard } from '@/components/ui/StatCard';
+import { StatCard, StatGrid } from '@/components/ui/StatCard';
 import { useSession } from '@/features/auth/use-session';
 import { BookingCard } from '@/features/bookings/BookingCard';
 import { toBookingsSearchParams } from '@/features/bookings/bookings-query';
@@ -111,7 +111,7 @@ function TodaySummary({ today, canSeeReports }: { today: string; canSeeReports: 
     <section aria-label="Today" className="space-y-3">
       <div className="rounded-xl bg-brand-navy p-4 text-white shadow-sm">
         <p className="text-sm text-slate-300">Today · {formatLocalDate(today)}</p>
-        <div className="mt-3 grid grid-cols-2 gap-4">
+        <div className="mt-3 grid grid-cols-2 gap-4 max-sm:grid-cols-[auto_minmax(0,1fr)]">
           <Link
             to={bookingsLink(today, { from: today, to: today })}
             className="rounded-lg focus-visible:outline-2 focus-visible:outline-brand-green"
@@ -130,7 +130,7 @@ function TodaySummary({ today, canSeeReports }: { today: string; canSeeReports: 
         </div>
       </div>
       {money && (
-        <div className="grid grid-cols-2 gap-3">
+        <StatGrid>
           <BalanceTile
             label="Outstanding dues"
             paise={money.outstandingPaise}
@@ -143,7 +143,7 @@ function TodaySummary({ today, canSeeReports }: { today: string; canSeeReports: 
             hint={`On ${plural(money.upcomingBookings, 'upcoming booking')}`}
             to={canSeeReports ? `${DUES_PATH}?scope=upcoming` : null}
           />
-        </div>
+        </StatGrid>
       )}
     </section>
   );
@@ -151,11 +151,11 @@ function TodaySummary({ today, canSeeReports }: { today: string; canSeeReports: 
 
 /** A balance owed. Opens the bookings that owe it when `to` is given. */
 function BalanceTile({ label, paise, hint, to }: { label: string; paise: number; hint: string; to: string | null }) {
-  const className = 'block min-w-0 rounded-xl border border-slate-200 bg-white p-4 shadow-sm';
+  const className = 'block rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:min-w-0';
   const content = (
     <>
       <span className="block text-sm font-medium text-slate-500">{label}</span>{' '}
-      <span className="mt-1 block text-lg font-semibold [overflow-wrap:anywhere] text-slate-900 tabular-nums">
+      <span className="mt-1 block text-lg font-semibold text-slate-900 tabular-nums max-sm:whitespace-nowrap sm:wrap-anywhere">
         {formatPaise(paise)}
       </span>
       <span className="mt-0.5 block text-xs text-slate-500">{hint}</span>

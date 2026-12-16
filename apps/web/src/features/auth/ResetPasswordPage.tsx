@@ -5,7 +5,7 @@ import { useForm } from 'react-hook-form';
 import { Link } from 'react-router';
 import { z } from 'zod';
 import { Alert } from '@/components/ui/Alert';
-import { Button } from '@/components/ui/Button';
+import { Button, buttonClasses } from '@/components/ui/Button';
 import { FormField } from '@/components/ui/FormField';
 import { PasswordInput } from '@/components/ui/PasswordInput';
 import { getErrorMessage } from '@/lib/api-client';
@@ -62,7 +62,7 @@ export function ResetPasswordPage() {
         <Alert tone="success">{reset.data.message}</Alert>
         <Link
           to="/login"
-          className="mt-6 inline-flex h-9 w-full items-center justify-center rounded-lg bg-emerald-600 text-sm font-medium text-white hover:bg-emerald-700"
+          className={buttonClasses({ className: 'mt-6 w-full' })}
         >
           Sign in
         </Link>

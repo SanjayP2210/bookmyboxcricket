@@ -85,7 +85,7 @@ export function LoginPage() {
           label="Password"
           error={errors.password?.message}
           labelAction={
-            <Link to="/forgot-password" className="text-xs font-medium text-emerald-700 hover:text-emerald-800">
+            <Link to="/forgot-password" className="text-xs font-medium text-emerald-700 hover:text-emerald-800 max-lg:-mt-3 max-lg:-mb-1.5 max-lg:pt-3 max-lg:pb-1.5">
               Forgot password?
             </Link>
           }

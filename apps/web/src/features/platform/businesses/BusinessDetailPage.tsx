@@ -10,7 +10,7 @@ import {
 } from '@bookmyboxcricket/shared';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Ban, Building2, RotateCcw, UserPlus, Users } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { useLocation, useParams } from 'react-router';
 import type { z } from 'zod';
@@ -19,12 +19,14 @@ import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { DataTable, type DataTableColumn } from '@/components/ui/DataTable';
+import { DetailRow } from '@/components/ui/DetailRow';
 import { Dialog } from '@/components/ui/Dialog';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { FormField } from '@/components/ui/FormField';
 import { Input, Select, Textarea } from '@/components/ui/Input';
 import { PageHeader } from '@/components/ui/PageHeader';
+import { RecordCard } from '@/components/ui/RecordCard';
 import { PageLoader } from '@/components/ui/Spinner';
 import { useSession } from '@/features/auth/use-session';
 import { ApiClientError, getErrorMessage } from '@/lib/api-client';
@@ -75,7 +77,7 @@ export function BusinessDetailPage() {
           Add its owner below. Members get a one-time link to set their password if they are new.
         </Alert>
       )}
-      <div className="grid gap-6 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <div className="lg:col-span-2">
           {canManage ? <EditBusinessCard business={business.data} /> : <BusinessDetailsCard business={business.data} />}
         </div>
@@ -168,6 +170,51 @@ function MembersCard({ business, canManage }: { business: BusinessDto; canManage
   const updateMember = useUpdateMember(business.id);
   const [adding, setAdding] = useState(false);
 
+  const roleControl = (member: MembershipDto) =>
+    canManage && member.status === 'active' ? (
+      // The wrapper sets the width: the control's own classes make it full width.
+      <div className="lg:w-44">
+        <Select
+          aria-label={`Role of ${member.user.fullName}`}
+          className="h-8 text-xs"
+          value={member.role}
+          disabled={updateMember.isPending}
+          onChange={(event) => {
+            const role = BUSINESS_ROLES.find((value) => value === event.target.value);
+            if (role) updateMember.mutate({ membershipId: member.id, role });
+          }}
+        >
+          {BUSINESS_ROLES.map((role) => (
+            <option key={role} value={role}>
+              {BUSINESS_ROLE_LABELS[role]}
+            </option>
+          ))}
+        </Select>
+      </div>
+    ) : (
+      BUSINESS_ROLE_LABELS[member.role]
+    );
+  const statusBadge = (member: MembershipDto) => {
+    if (member.status === 'disabled') return <Badge tone="neutral">{MEMBERSHIP_STATUS_LABELS.disabled}</Badge>;
+    if (member.user.status === 'disabled') return <Badge tone="danger">Account disabled</Badge>;
+    if (!member.user.passwordSet) return <Badge tone="warning">Invitation pending</Badge>;
+    return <Badge tone="success">{MEMBERSHIP_STATUS_LABELS.active}</Badge>;
+  };
+  const accessButton = (member: MembershipDto) => {
+    const active = member.status === 'active';
+    return (
+      <Button
+        variant={active ? 'dangerGhost' : 'ghost'}
+        size="sm"
+        disabled={updateMember.isPending}
+        onClick={() => updateMember.mutate({ membershipId: member.id, status: active ? 'disabled' : 'active' })}
+        aria-label={`${active ? 'Remove' : 'Restore'} ${member.user.fullName}`}
+      >
+        {active ? 'Remove' : 'Restore'}
+      </Button>
+    );
+  };
+
   const columns: DataTableColumn<MembershipDto>[] = [
     {
       key: 'name',
@@ -179,68 +226,9 @@ function MembersCard({ business, canManage }: { business: BusinessDto; canManage
         </div>
       ),
     },
-    {
-      key: 'role',
-      header: 'Role',
-      render: (member) =>
-        canManage && member.status === 'active' ? (
-          // The wrapper sets the width: the control's own classes make it full width.
-          <div className="w-44">
-            <Select
-              aria-label={`Role of ${member.user.fullName}`}
-              className="h-8 text-xs"
-              value={member.role}
-              disabled={updateMember.isPending}
-              onChange={(event) => {
-                const role = BUSINESS_ROLES.find((value) => value === event.target.value);
-                if (role) updateMember.mutate({ membershipId: member.id, role });
-              }}
-            >
-              {BUSINESS_ROLES.map((role) => (
-                <option key={role} value={role}>
-                  {BUSINESS_ROLE_LABELS[role]}
-                </option>
-              ))}
-            </Select>
-          </div>
-        ) : (
-          BUSINESS_ROLE_LABELS[member.role]
-        ),
-    },
-    {
-      key: 'status',
-      header: 'Status',
-      render: (member) => {
-        if (member.status === 'disabled') return <Badge tone="neutral">{MEMBERSHIP_STATUS_LABELS.disabled}</Badge>;
-        if (member.user.status === 'disabled') return <Badge tone="danger">Account disabled</Badge>;
-        if (!member.user.passwordSet) return <Badge tone="warning">Invitation pending</Badge>;
-        return <Badge tone="success">{MEMBERSHIP_STATUS_LABELS.active}</Badge>;
-      },
-    },
-    ...(canManage
-      ? [
-          {
-            key: 'actions',
-            header: 'Actions',
-            align: 'right' as const,
-            pinned: true,
-            render: (member: MembershipDto) => {
-              const active = member.status === 'active';
-              return (
-                <Button
-                  variant={active ? 'dangerGhost' : 'ghost'}
-                  size="sm"
-                  disabled={updateMember.isPending}
-                  onClick={() => updateMember.mutate({ membershipId: member.id, status: active ? 'disabled' : 'active' })}
-                  aria-label={`${active ? 'Remove' : 'Restore'} ${member.user.fullName}`}
-                >
-                  {active ? 'Remove' : 'Restore'}
-                </Button>
-              );
-            },
-          },
-        ]
-      : []),
+    { key: 'role', header: 'Role', render: roleControl },
+    { key: 'status', header: 'Status', render: statusBadge },
+    ...(canManage ? [{ key: 'actions', header: 'Actions', align: 'right' as const, pinned: true, render: accessButton }] : []),
   ];
 
   return (
@@ -255,10 +243,10 @@ function MembersCard({ business, canManage }: { business: BusinessDto; canManage
           </Button>
         ) : undefined
       }
-      bodyClassName="p-0"
+      bodyClassName="max-lg:p-3"
     >
       {updateMember.isError && (
-        <div className="p-4 pb-0">
+        <div className="pb-3 lg:p-4 lg:pb-0">
           <Alert tone="error">{getErrorMessage(updateMember.error)}</Alert>
         </div>
       )}
@@ -267,6 +255,15 @@ function MembersCard({ business, canManage }: { business: BusinessDto; canManage
         columns={columns}
         rows={members.data ?? []}
         getRowId={(member) => member.id}
+        renderCard={(member) => (
+          <RecordCard
+            title={member.user.fullName}
+            note={member.user.email}
+            aside={statusBadge(member)}
+            fields={[{ label: 'Role', value: roleControl(member) }]}
+            actions={canManage ? accessButton(member) : undefined}
+          />
+        )}
         isLoading={members.isPending}
         error={members.error}
         onRetry={() => void members.refetch()}
@@ -295,9 +292,9 @@ function StatusCard({ business, canManage }: { business: BusinessDto; canManage:
   return (
     <Card title="Business">
       <dl className="space-y-3 text-sm">
-        <DetailRow label="Active members">{business.memberCount}</DetailRow>
-        <DetailRow label="Currency">{business.currency}</DetailRow>
-        <DetailRow label="Booking time step">{business.bookingTimeStepMinutes} min</DetailRow>
+        <DetailRow inline label="Active members">{business.memberCount}</DetailRow>
+        <DetailRow inline label="Currency">{business.currency}</DetailRow>
+        <DetailRow inline label="Booking time step">{business.bookingTimeStepMinutes} min</DetailRow>
         <DetailRow label="Created">
           {formatDateTime(business.createdAt)}
           {business.createdBy && <span className="block text-xs text-slate-500">by {business.createdBy.fullName}</span>}
@@ -383,14 +380,5 @@ function BusinessStatusDialog({ business, open, onClose }: { business: BusinessD
         )}
       </div>
     </Dialog>
-  );
-}
-
-function DetailRow({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="flex justify-between gap-4">
-      <dt className="text-slate-500">{label}</dt>
-      <dd className="text-right font-medium text-slate-900">{children}</dd>
-    </div>
   );
 }

@@ -19,8 +19,9 @@ import { ErrorState } from '@/components/ui/ErrorState';
 import { Select } from '@/components/ui/Input';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { Pagination } from '@/components/ui/Pagination';
+import { RecordCard } from '@/components/ui/RecordCard';
 import { PageLoader, Spinner } from '@/components/ui/Spinner';
-import { StatCard } from '@/components/ui/StatCard';
+import { StatCard, StatGrid } from '@/components/ui/StatCard';
 import { ApiClientError, getErrorMessage } from '@/lib/api-client';
 import { formatDateTime, NO_VALUE } from '@/lib/format';
 import { ImportSteps } from './ImportSteps';
@@ -37,61 +38,46 @@ const ROW_STATUS_TONES: Record<BookingImportRowStatus, BadgeTone> = {
   failed: 'danger',
 };
 
+const statusBadge = (row: BookingImportRowDto) => (
+  <Badge tone={ROW_STATUS_TONES[row.status]}>{BOOKING_IMPORT_ROW_STATUS_LABELS[row.status]}</Badge>
+);
+const bookingLink = (row: BookingImportRowDto) =>
+  row.booking ? (
+    <Link to={`/bookings/${row.booking.id}`} className="font-medium text-emerald-700 hover:underline">
+      {row.booking.reference}
+    </Link>
+  ) : (
+    NO_VALUE
+  );
+const errorList = (row: BookingImportRowDto) => (
+  <ul className="space-y-1 text-red-700 lg:min-w-72 lg:whitespace-normal">
+    {row.errors.map((error, index) => (
+      <li key={index}>{error}</li>
+    ))}
+  </ul>
+);
+const time = (row: BookingImportRowDto) => (row.startTime && row.endTime ? `${row.startTime}–${row.endTime}` : NO_VALUE);
+const customer = (row: BookingImportRowDto) =>
+  row.customer ? (
+    <span className="inline-flex items-center gap-1.5 max-lg:flex-wrap">
+      <Link to={`/customers/${row.customer.id}`} className="text-emerald-700 hover:underline">
+        {row.customer.name}
+      </Link>
+      {row.customer.created && <Badge tone="info">New</Badge>}
+    </span>
+  ) : (
+    (row.customerName ?? NO_VALUE)
+  );
+
 const ROW_COLUMNS: DataTableColumn<BookingImportRowDto>[] = [
   { key: 'row', header: 'Row', align: 'right', render: (row) => row.rowNumber },
-  {
-    key: 'status',
-    header: 'Status',
-    render: (row) => <Badge tone={ROW_STATUS_TONES[row.status]}>{BOOKING_IMPORT_ROW_STATUS_LABELS[row.status]}</Badge>,
-  },
-  {
-    key: 'booking',
-    header: 'Booking',
-    render: (row) =>
-      row.booking ? (
-        <Link to={`/bookings/${row.booking.id}`} className="font-medium text-emerald-700 hover:underline">
-          {row.booking.reference}
-        </Link>
-      ) : (
-        NO_VALUE
-      ),
-  },
-  {
-    key: 'reasons',
-    header: 'Why it failed',
-    render: (row) =>
-      row.errors.length === 0 ? (
-        NO_VALUE
-      ) : (
-        <ul className="min-w-72 space-y-1 whitespace-normal text-red-700">
-          {row.errors.map((error, index) => (
-            <li key={index}>{error}</li>
-          ))}
-        </ul>
-      ),
-  },
+  { key: 'status', header: 'Status', render: statusBadge },
+  { key: 'booking', header: 'Booking', render: bookingLink },
+  { key: 'reasons', header: 'Why it failed', render: (row) => (row.errors.length === 0 ? NO_VALUE : errorList(row)) },
   { key: 'date', header: 'Date', render: (row) => row.bookingDate ?? NO_VALUE },
-  {
-    key: 'time',
-    header: 'Time',
-    render: (row) => (row.startTime && row.endTime ? `${row.startTime}–${row.endTime}` : NO_VALUE),
-  },
+  { key: 'time', header: 'Time', render: time },
   { key: 'ground', header: 'Ground', render: (row) => row.groundName ?? NO_VALUE },
-  {
-    key: 'customer',
-    header: 'Customer',
-    render: (row) =>
-      row.customer ? (
-        <span className="inline-flex items-center gap-1.5">
-          <Link to={`/customers/${row.customer.id}`} className="text-emerald-700 hover:underline">
-            {row.customer.name}
-          </Link>
-          {row.customer.created && <Badge tone="info">New</Badge>}
-        </span>
-      ) : (
-        (row.customerName ?? NO_VALUE)
-      ),
-  },
+  { key: 'customer', header: 'Customer', render: customer },
 ];
 
 export function BookingImportDetailPage() {
@@ -193,7 +179,7 @@ function ImportDetail({ batch }: { batch: BookingImportBatchDto }) {
 
       <Card className="mb-6">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
             <Badge tone={BATCH_STATUS_TONES[batch.status]}>{BOOKING_IMPORT_BATCH_STATUS_LABELS[batch.status]}</Badge>
             <p className="flex items-center gap-2 text-sm text-slate-600" role="status">
               {runner.running && <Spinner className="size-4" />}
@@ -243,12 +229,12 @@ function ImportDetail({ batch }: { batch: BookingImportBatchDto }) {
         )}
       </Card>
 
-      <div className="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
+      <StatGrid className="mb-6 sm:gap-4 lg:grid-cols-4">
         <StatCard label="Imported" value={String(batch.importedRows)} icon={CircleCheck} />
         <StatCard label="Failed" value={String(batch.failedRows)} icon={CircleAlert} />
         <StatCard label="Pending" value={String(batch.pendingRows)} icon={Clock} />
         <StatCard label="New customers" value={String(batch.customersCreated)} icon={UserPlus} />
-      </div>
+      </StatGrid>
 
       {runner.done && (
         <Alert tone={batch.failedRows > 0 ? 'warning' : 'success'} className="mb-6" title="Import finished">
@@ -299,6 +285,20 @@ function ImportDetail({ batch }: { batch: BookingImportBatchDto }) {
           columns={ROW_COLUMNS}
           rows={rows.data?.items ?? []}
           getRowId={(row) => row.id}
+          renderCard={(row) => (
+            <RecordCard
+              title={`Row ${row.rowNumber}`}
+              aside={statusBadge(row)}
+              note={row.errors.length > 0 && errorList(row)}
+              fields={[
+                { label: 'Booking', value: bookingLink(row) },
+                { label: 'Date', value: row.bookingDate ?? NO_VALUE },
+                { label: 'Time', value: time(row) },
+                { label: 'Ground', value: row.groundName ?? NO_VALUE },
+                { label: 'Customer', value: customer(row) },
+              ]}
+            />
+          )}
           isLoading={rows.isPending}
           error={rows.error}
           onRetry={() => void rows.refetch()}

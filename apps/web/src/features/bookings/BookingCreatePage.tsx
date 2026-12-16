@@ -27,20 +27,20 @@ import { useBookingSchedule } from './use-bookings';
 
 function PageHeading() {
   return (
-    <header className="flex items-center justify-between gap-4 rounded-xl bg-gradient-to-r from-slate-900 via-slate-800 to-emerald-800 px-5 py-4 text-white shadow-sm">
+    <header className="flex items-center justify-between gap-3 rounded-xl bg-gradient-to-r sm:gap-4 from-slate-900 via-slate-800 to-emerald-800 px-4 py-4 text-white shadow-sm sm:px-5">
       <div className="flex min-w-0 items-center gap-3">
-        <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-emerald-600">
+        <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-emerald-600 max-[26rem]:hidden">
           <CalendarDays className="size-5" aria-hidden="true" />
         </span>
         <div className="min-w-0">
           <p className="text-[11px] font-medium tracking-wider text-emerald-300 uppercase">BookMyBox</p>
-          <h1 className="truncate text-lg leading-6 font-semibold">Booking Calendar</h1>
-          <p className="truncate text-sm text-slate-300">Create a new booking</p>
+          <h1 className="text-lg leading-6 font-semibold">Booking Calendar</h1>
+          <p className="text-sm text-slate-300">Create a new booking</p>
         </div>
       </div>
       <Link
         to="/bookings"
-        className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-3 text-xs font-medium text-slate-200 ring-1 ring-white/25 hover:bg-white/10"
+        className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-3 text-xs font-medium text-slate-200 ring-1 ring-white/25 hover:bg-white/10 max-lg:h-11 max-lg:text-sm"
       >
         <ArrowLeft className="size-3.5" aria-hidden="true" />
         <span className="hidden sm:inline">All bookings</span>
@@ -161,7 +161,7 @@ function BookingWorkspace({ facilities, rules }: { facilities: FacilityDto[]; ru
   }
 
   return (
-    <div className={`grid gap-4 xl:grid-cols-[minmax(0,1fr)_23rem] xl:items-start ${selected ? 'pb-16 xl:pb-0' : ''}`}>
+    <div className={`grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_23rem] xl:items-start ${selected ? 'pb-16 xl:pb-0' : ''}`}>
       <section aria-label="Availability" className="min-w-0 rounded-xl border border-slate-200 bg-white shadow-sm">
         <div className="space-y-4 border-b border-slate-100 p-4">
           <FacilitySelector facilities={facilities} value={facilityId} onChange={changeFacility} />
@@ -201,7 +201,7 @@ function BookingWorkspace({ facilities, rules }: { facilities: FacilityDto[]; ru
       {selected && !formInView && (
         <div className="fixed inset-x-0 bottom-[var(--bottom-nav-height,0px)] z-20 border-t border-slate-200 bg-white/95 px-4 py-2.5 shadow-lg backdrop-blur lg:left-64 xl:hidden">
           <div className="mx-auto flex max-w-3xl items-center justify-between gap-3">
-            <p className="min-w-0 truncate text-sm">
+            <p className="line-clamp-2 min-w-0 text-sm wrap-anywhere">
               <span className="font-semibold text-slate-900 tabular-nums">
                 {selected.startTime}–{selected.endTime}
               </span>

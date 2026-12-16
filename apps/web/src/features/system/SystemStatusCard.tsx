@@ -9,7 +9,7 @@ import { useApiHealth } from './use-api-health';
 
 function StatusRow({ icon, label, value }: { icon: ReactNode; label: string; value: ReactNode }) {
   return (
-    <div className="flex items-center justify-between gap-3 py-2.5">
+    <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 py-2.5">
       <div className="flex items-center gap-2.5 text-sm text-slate-600">
         {icon}
         {label}

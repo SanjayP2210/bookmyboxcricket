@@ -5,7 +5,7 @@ import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { PageLoader } from '@/components/ui/Spinner';
-import { StatCard } from '@/components/ui/StatCard';
+import { StatCard, StatGrid } from '@/components/ui/StatCard';
 import { getErrorMessage } from '@/lib/api-client';
 import { formatDateTime, formatRelativeTime } from '@/lib/format';
 import { describeActivity } from './activity';
@@ -30,7 +30,7 @@ export function PlatformDashboardPage() {
 
       {dashboard.data && (
         <>
-          <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+          <StatGrid className="sm:gap-4 xl:grid-cols-4">
             <StatCard
               label="Registered businesses"
               value={count(dashboard.data.totalBusinesses)}
@@ -39,17 +39,17 @@ export function PlatformDashboardPage() {
             <StatCard label="Total users" value={count(dashboard.data.totalUsers)} icon={Users} />
             <StatCard label="Active users" value={count(dashboard.data.activeUsers)} icon={UserCheck} />
             <StatCard label="Disabled users" value={count(dashboard.data.disabledUsers)} icon={UserX} />
-          </div>
+          </StatGrid>
 
           <div className="mt-6 grid gap-6 lg:grid-cols-2">
             <Card
               title="Recently created users"
               action={
-                <Link to="/platform/users" className="text-sm font-medium text-emerald-700 hover:text-emerald-800">
+                <Link to="/platform/users" className="inline-flex items-center text-sm font-medium text-emerald-700 hover:text-emerald-800 max-lg:-my-3 max-lg:min-h-11">
                   View all
                 </Link>
               }
-              bodyClassName="p-0"
+              flush
             >
               {dashboard.data.recentUsers.length === 0 ? (
                 <EmptyState icon={UserPlus} title="No users yet" />
@@ -62,8 +62,8 @@ export function PlatformDashboardPage() {
                         className="flex items-center justify-between gap-3 px-5 py-3 hover:bg-slate-50"
                       >
                         <span className="min-w-0">
-                          <span className="block truncate text-sm font-medium text-slate-900">{user.fullName}</span>
-                          <span className="block truncate text-xs text-slate-500">
+                          <span className="block text-sm font-medium max-lg:wrap-anywhere lg:truncate text-slate-900">{user.fullName}</span>
+                          <span className="block text-xs text-slate-500 max-lg:wrap-anywhere lg:truncate">
                             {user.email} · {formatDateTime(user.createdAt)}
                           </span>
                         </span>
@@ -75,14 +75,14 @@ export function PlatformDashboardPage() {
               )}
             </Card>
 
-            <Card title="Recent platform activity" bodyClassName="p-0">
+            <Card title="Recent platform activity" flush>
               {dashboard.data.recentActivity.length === 0 ? (
                 <EmptyState icon={Activity} title="No activity yet" />
               ) : (
                 <ul className="divide-y divide-slate-100">
                   {dashboard.data.recentActivity.map((entry) => (
                     <li key={entry.id} className="flex items-start justify-between gap-3 px-5 py-3 text-sm">
-                      <span className="text-slate-700">{describeActivity(entry)}</span>
+                      <span className="min-w-0 wrap-anywhere text-slate-700">{describeActivity(entry)}</span>
                       <time
                         dateTime={entry.createdAt}
                         title={formatDateTime(entry.createdAt)}

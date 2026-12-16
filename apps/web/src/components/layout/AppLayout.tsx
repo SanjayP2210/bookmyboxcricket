@@ -1,4 +1,4 @@
-import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Outlet } from 'react-router';
 import { PageLoader } from '@/components/ui/Spinner';
 import { useBodyScrollLock } from '@/lib/hooks/use-body-scroll-lock';
@@ -15,15 +15,13 @@ import { Sidebar } from './Sidebar';
 
 interface AppLayoutProps {
   navigation: Navigation;
-  /** A banner under the header, e.g. the preview notice. */
-  notice?: ReactNode;
   /** The signed-in user's profile page in this area, if it has one. */
   profilePath?: string;
   /** Business app: label the sidebar with the active business's name. */
   showBusinessName?: boolean;
 }
 
-export function AppLayout({ navigation, notice, profilePath, showBusinessName = false }: AppLayoutProps) {
+export function AppLayout({ navigation, profilePath, showBusinessName = false }: AppLayoutProps) {
   const { data: session } = useSession();
   const businessName = showBusinessName ? session?.activeBusiness?.name : undefined;
   const visibleNavigation = {
@@ -89,7 +87,6 @@ export function AppLayout({ navigation, notice, profilePath, showBusinessName = 
           <ConnectionNotice />
           <UpdateNotice />
         </div>
-        {notice}
         <main
           className={cn(
             'mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8 lg:py-8',

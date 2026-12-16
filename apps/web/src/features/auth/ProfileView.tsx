@@ -1,11 +1,11 @@
 import { changePasswordSchema, PASSWORD_MIN_LENGTH } from '@bookmyboxcricket/shared';
 import { zodResolver } from '@hookform/resolvers/zod';
-import type { ReactNode } from 'react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { Alert } from '@/components/ui/Alert';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
+import { DetailRow } from '@/components/ui/DetailRow';
 import { FormField } from '@/components/ui/FormField';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { PasswordInput } from '@/components/ui/PasswordInput';
@@ -77,14 +77,14 @@ export function ProfileView({ details, contactNote }: ProfileViewProps) {
       <div className="grid gap-6 lg:grid-cols-3">
         <Card title="Account" className="lg:self-start">
           <dl className="space-y-3 text-sm">
-            <Row label="Name">{user.fullName}</Row>
-            <Row label="Email">{user.email}</Row>
+            <DetailRow label="Name">{user.fullName}</DetailRow>
+            <DetailRow label="Email">{user.email}</DetailRow>
             {details.map(({ label, value }) => (
-              <Row key={label} label={label}>
+              <DetailRow key={label} label={label}>
                 {value}
-              </Row>
+              </DetailRow>
             ))}
-            <Row label="Last sign-in">{formatDateTime(user.lastLoginAt)}</Row>
+            <DetailRow label="Last sign-in">{formatDateTime(user.lastLoginAt)}</DetailRow>
           </dl>
           <p className="mt-4 text-xs text-slate-500">{contactNote}</p>
         </Card>
@@ -116,14 +116,5 @@ export function ProfileView({ details, contactNote }: ProfileViewProps) {
         </Card>
       </div>
     </>
-  );
-}
-
-function Row({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="flex justify-between gap-4">
-      <dt className="text-slate-500">{label}</dt>
-      <dd className="truncate text-right font-medium text-slate-900">{children}</dd>
-    </div>
   );
 }

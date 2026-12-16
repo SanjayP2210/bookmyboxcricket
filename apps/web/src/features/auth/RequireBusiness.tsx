@@ -4,6 +4,7 @@ import { Fragment, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { Alert } from '@/components/ui/Alert';
 import { BrandLogo } from '@/components/ui/BrandLogo';
+import { buttonClasses } from '@/components/ui/Button';
 import { getErrorMessage } from '@/lib/api-client';
 import { SignOutButton } from './SignOutButton';
 import { getAccountKey, useSession, useSwitchBusiness } from './use-session';
@@ -48,7 +49,7 @@ export function NoBusinessAccessScreen() {
         {canOpenPlatform && (
           <Link
             to="/platform"
-            className="flex h-9 items-center justify-center rounded-lg bg-emerald-600 px-4 text-sm font-medium text-white hover:bg-emerald-700"
+            className={buttonClasses({ className: 'w-full' })}
           >
             Go to platform administration
           </Link>
@@ -80,11 +81,11 @@ export function ChooseBusinessScreen({ businesses }: { businesses: BusinessAcces
               onClick={() => switchBusiness.mutate({ businessId: business.id })}
               className="flex w-full items-center justify-between gap-3 rounded-lg border border-slate-200 px-4 py-3 text-left hover:border-emerald-300 hover:bg-emerald-50/50 focus-visible:outline-2 focus-visible:outline-emerald-600 disabled:opacity-60"
             >
-              <span>
-                <span className="block text-sm font-semibold text-slate-900">{business.name}</span>
+              <span className="min-w-0">
+                <span className="block text-sm font-semibold wrap-anywhere text-slate-900">{business.name}</span>
                 <span className="block text-xs text-slate-500">{BUSINESS_ROLE_LABELS[business.role]}</span>
               </span>
-              <ChevronRight className="size-4 text-slate-400" aria-hidden="true" />
+              <ChevronRight className="size-4 shrink-0 text-slate-400" aria-hidden="true" />
             </button>
           </li>
         ))}

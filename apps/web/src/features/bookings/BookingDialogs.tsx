@@ -163,7 +163,7 @@ export function PaymentDialog({ booking, open, onClose, kind, timeZone }: Dialog
             <Input id="pay-receivedOn" type="date" max={today} {...a11y('receivedOn')} {...register('receivedOn')} />
           </FormField>
           {kind === 'payment' && (
-            <label className="flex items-center gap-2 self-end pb-2 text-sm font-medium text-slate-700">
+            <label className="flex items-center gap-2 text-sm max-sm:min-h-11 sm:self-end sm:pb-2 font-medium text-slate-700">
               <input type="checkbox" className="size-4 accent-emerald-600" {...register('isAdvance')} />
               This is an advance
             </label>

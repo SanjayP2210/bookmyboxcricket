@@ -7,17 +7,21 @@ import {
   type BookingSlotRules,
   type PaymentDto,
 } from '@bookmyboxcricket/shared';
-import { ArrowLeft, CalendarCheck, CalendarClock, CheckCircle2, Pencil, RotateCcw, UserX, XCircle } from 'lucide-react';
+import { CalendarCheck, CalendarClock, CheckCircle2, Pencil, RotateCcw, UserX, XCircle } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Link, useLocation, useParams } from 'react-router';
+import { ActionGroup } from '@/components/ui/ActionGroup';
 import { Alert } from '@/components/ui/Alert';
+import { BackLink } from '@/components/ui/BackLink';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { DataTable, type DataTableColumn } from '@/components/ui/DataTable';
+import { DetailRow } from '@/components/ui/DetailRow';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ErrorState } from '@/components/ui/ErrorState';
 import { PageHeader } from '@/components/ui/PageHeader';
+import { RecordCard } from '@/components/ui/RecordCard';
 import { PageLoader } from '@/components/ui/Spinner';
 import { useSession } from '@/features/auth/use-session';
 import { ApiClientError, getErrorMessage, isUnconfirmedChange } from '@/lib/api-client';
@@ -29,12 +33,7 @@ import { CancelBookingDialog, EditBookingDialog, PaymentDialog, RescheduleDialog
 import { useBooking, useChangeBookingStatus, useHasUnconfirmedChange } from './use-bookings';
 
 function BackToBookings() {
-  return (
-    <Link to="/bookings" className="mb-4 inline-flex items-center gap-1.5 text-sm text-slate-500 hover:text-slate-900">
-      <ArrowLeft className="size-4" aria-hidden="true" />
-      All bookings
-    </Link>
-  );
+  return <BackLink to="/bookings">All bookings</BackLink>;
 }
 
 /** Shown after a change the server did not confirm. The booking is reloaded before anything can be entered again. */
@@ -168,7 +167,7 @@ function BookingDetail({
   }
 
   const moneyActions = (
-    <div className="flex flex-wrap gap-2 empty:hidden mobile-app:mt-4 mobile-app:*:flex-1">
+    <ActionGroup>
       {can('payments.record') && !cancelled && payment.balancePaise > 0 && (
         <Button size="sm" onClick={() => setDialog('payment')}>
           Record payment
@@ -179,7 +178,7 @@ function BookingDetail({
           Record refund
         </Button>
       )}
-    </div>
+    </ActionGroup>
   );
   const voidButton = (p: PaymentDto) => (
     <Button variant="ghost" size="sm" onClick={() => setVoiding(p)} aria-label={`Void ${p.kind} of ${formatPaise(p.amountPaise)}`}>
@@ -210,7 +209,7 @@ function BookingDetail({
       key: 'details',
       header: 'Details',
       render: (p) => (
-        <div className="max-w-xs text-xs text-slate-500">
+        <div className="max-w-xs min-w-64 text-xs whitespace-normal wrap-anywhere text-slate-500">
           <p>Recorded by {p.recordedBy?.fullName ?? 'unknown'}, {formatDateTime(p.createdAt)}</p>
           {p.notes && <p className="text-slate-600">{p.notes}</p>}
           {p.status === 'voided' && (
@@ -244,12 +243,12 @@ function BookingDetail({
         title={booking.reference}
         description={`${booking.facility.name} · ${booking.customer.name}`}
         actions={
-          <div className="flex flex-wrap items-center gap-2 mobile-app:grid mobile-app:w-full mobile-app:grid-cols-2 mobile-app:*:last:even:col-span-2">
-            <span className="mobile-app:col-span-2">
+          <ActionGroup>
+            <span className="max-sm:basis-full!">
               <BookingStatusBadge status={status} />
             </span>
             {actions}
-          </div>
+          </ActionGroup>
         }
       />
       {/* Only until the booking is first changed. */}
@@ -306,15 +305,15 @@ function BookingDetail({
 
         <Card title="Money" className="mobile-app:order-first" action={<PaymentStatusBadge status={payment.paymentStatus} />}>
           <dl className="space-y-3 text-sm">
-            <DetailRow label="Price">{formatPaise(payment.pricePaise)}</DetailRow>
-            <DetailRow label="Paid">{formatPaise(payment.paidPaise)}</DetailRow>
-            <DetailRow label="Refunded">{formatPaise(payment.refundedPaise)}</DetailRow>
+            <DetailRow inline label="Price">{formatPaise(payment.pricePaise)}</DetailRow>
+            <DetailRow inline label="Paid">{formatPaise(payment.paidPaise)}</DetailRow>
+            <DetailRow inline label="Refunded">{formatPaise(payment.refundedPaise)}</DetailRow>
             <div className="border-t border-slate-100 pt-3">
               {cancelled ? (
-                <DetailRow label="Retained">{formatPaise(payment.retainedPaise)}</DetailRow>
+                <DetailRow inline label="Retained">{formatPaise(payment.retainedPaise)}</DetailRow>
               ) : (
-                <DetailRow label="Balance due">
-                  <span className={payment.balancePaise > 0 ? 'text-red-700' : ''}>{formatPaise(payment.balancePaise)}</span>
+                <DetailRow inline label="Balance due">
+                  <span className={cn('max-lg:text-lg max-lg:leading-5 max-lg:font-semibold', payment.balancePaise > 0 && 'text-red-700')}>{formatPaise(payment.balancePaise)}</span>
                 </DetailRow>
               )}
             </div>
@@ -325,7 +324,7 @@ function BookingDetail({
             </p>
           )}
           {/* On phones the amount due and the way to take it belong together. */}
-          {!isDesktop && moneyActions}
+          {!isDesktop && <div className="mt-4">{moneyActions}</div>}
         </Card>
         {/* Full width: the payment history needs room for its details. */}
         <div className="mobile-app:min-w-0 lg:col-span-3">
@@ -362,18 +361,14 @@ function BookingDetail({
   );
 }
 
-/** One payment or refund in the mobile history. */
+/** One payment or refund in the history of phones and tablets, with everything the table shows. */
 function PaymentRecordCard({ payment: p, action }: { payment: PaymentDto; action: ReactNode }) {
   const voided = p.status === 'voided';
+  const type = p.kind === 'refund' ? 'Refund' : p.isAdvance ? 'Advance' : 'Payment';
   return (
-    <div className="p-4 text-sm">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="font-medium text-slate-900">
-            {p.kind === 'refund' ? 'Refund' : p.isAdvance ? 'Advance' : 'Payment'} · {PAYMENT_METHOD_LABELS[p.method]}
-          </p>
-          <p className="text-slate-500">{formatLocalDate(p.receivedOn)}</p>
-        </div>
+    <RecordCard
+      title={type === 'Advance' ? 'Payment — Advance' : type}
+      aside={
         <span
           className={cn(
             'text-base font-semibold tabular-nums',
@@ -383,30 +378,20 @@ function PaymentRecordCard({ payment: p, action }: { payment: PaymentDto; action
           {p.kind === 'refund' ? '−' : ''}
           {formatPaise(p.amountPaise)}
         </span>
-      </div>
-      {p.notes && <p className="mt-2 [overflow-wrap:anywhere] text-slate-600">{p.notes}</p>}
-      <div className="mt-2 flex items-end justify-between gap-3">
-        <div className="min-w-0 text-xs text-slate-500">
-          <p>
-            Recorded by {p.recordedBy?.fullName ?? 'unknown'}, {formatDateTime(p.createdAt)}
-          </p>
-          {voided && (
-            <p className="mt-1 font-medium text-slate-700">
-              Voided by {p.voidedBy?.fullName ?? 'unknown'}, {formatDateTime(p.voidedAt)}: {p.voidReason}
-            </p>
-          )}
-        </div>
-        {voided ? <Badge tone="neutral">Voided</Badge> : action}
-      </div>
-    </div>
-  );
-}
-
-function DetailRow({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="flex justify-between gap-4">
-      <dt className="shrink-0 text-slate-500">{label}</dt>
-      <dd className="min-w-0 text-right font-medium [overflow-wrap:anywhere] text-slate-900">{children}</dd>
-    </div>
+      }
+      fields={[
+        { label: 'Date', value: formatLocalDate(p.receivedOn) },
+        { label: 'Type', value: type },
+        { label: 'Method', value: PAYMENT_METHOD_LABELS[p.method] },
+        { label: 'Status', value: voided ? <Badge tone="neutral">Voided</Badge> : <Badge tone="success">Valid</Badge> },
+        { label: 'Recorded by', value: `${p.recordedBy?.fullName ?? 'unknown'}, ${formatDateTime(p.createdAt)}` },
+        p.notes !== null && { label: 'Notes', value: p.notes },
+        voided && {
+          label: 'Voided by',
+          value: `${p.voidedBy?.fullName ?? 'unknown'}, ${formatDateTime(p.voidedAt)}: ${p.voidReason ?? ''}`,
+        },
+      ]}
+      actions={action}
+    />
   );
 }

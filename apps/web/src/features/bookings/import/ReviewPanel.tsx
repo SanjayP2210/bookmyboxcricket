@@ -18,7 +18,8 @@ import { DataTable, type DataTableColumn } from '@/components/ui/DataTable';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Select } from '@/components/ui/Input';
 import { Pagination } from '@/components/ui/Pagination';
-import { StatCard } from '@/components/ui/StatCard';
+import { RecordCard } from '@/components/ui/RecordCard';
+import { StatCard, StatGrid } from '@/components/ui/StatCard';
 import { saveBlob } from '@/lib/download';
 import { NO_VALUE } from '@/lib/format';
 import { checkRowState, errorReportFileName, filterCheckRows, ROW_FILTER_LABELS, ROW_FILTERS, type RowFilter } from './import-helpers';
@@ -31,100 +32,77 @@ const STATE_BADGES: Record<ReturnType<typeof checkRowState>, { tone: BadgeTone; 
   invalid: { tone: 'danger', label: 'Will not import' },
 };
 
+const stateBadge = (row: BookingImportCheckRow) => {
+  const badge = STATE_BADGES[checkRowState(row)];
+  return <Badge tone={badge.tone}>{badge.label}</Badge>;
+};
+const issueList = (row: BookingImportCheckRow) => (
+  <ul className="space-y-1 lg:min-w-72 lg:whitespace-normal">
+    {row.issues.map((issue, index) => (
+      <li key={index} className={issue.severity === 'error' ? 'text-red-700' : 'text-amber-800'}>
+        {issue.field && <span className="font-medium">{BOOKING_IMPORT_COLUMN_BY_FIELD[issue.field].header}: </span>}
+        {issue.message}
+      </li>
+    ))}
+  </ul>
+);
+const date = (row: BookingImportCheckRow) => row.plan?.date ?? row.values.bookingDate ?? NO_VALUE;
+const time = ({ values }: BookingImportCheckRow) =>
+  values.startTime && values.endTime ? (
+    <span className="inline-flex items-center gap-1.5 max-lg:flex-wrap">
+      {values.startTime}–{values.endTime}
+      {values.crossesMidnight && <Badge tone="info">Next day</Badge>}
+    </span>
+  ) : (
+    NO_VALUE
+  );
+const facility = (row: BookingImportCheckRow) => row.plan?.facility.name ?? row.values.groundName ?? NO_VALUE;
+const customer = (row: BookingImportCheckRow) =>
+  row.plan ? (
+    <span className="inline-flex items-center gap-1.5 max-lg:flex-wrap">
+      {row.plan.customer.name}
+      {row.plan.customer.action === 'new' && (
+        <Badge tone="info">
+          {row.plan.customer.addedByRow === row.rowNumber ? 'New' : `New (row ${row.plan.customer.addedByRow ?? '?'})`}
+        </Badge>
+      )}
+    </span>
+  ) : (
+    (row.values.customerName ?? NO_VALUE)
+  );
+const price = (row: BookingImportCheckRow) =>
+  row.plan ? (
+    <span title={row.plan.priceFromPayments ? 'Advance + Cash + Online' : 'From the Price column'}>{formatPaise(row.plan.pricePaise)}</span>
+  ) : (
+    NO_VALUE
+  );
+const payments = (row: BookingImportCheckRow) =>
+  row.plan && row.plan.payments.length > 0 ? (
+    <ul className="space-y-0.5">
+      {row.plan.payments.map((payment) => (
+        <li key={payment.source}>
+          {formatPaise(payment.amountPaise)} · {payment.isAdvance ? 'Advance, ' : ''}
+          {PAYMENT_METHOD_LABELS[payment.method]}
+        </li>
+      ))}
+    </ul>
+  ) : (
+    NO_VALUE
+  );
+const bookingStatus = (row: BookingImportCheckRow) =>
+  row.plan ? <Badge tone={row.plan.status === 'completed' ? 'neutral' : 'info'}>{BOOKING_STATUS_LABELS[row.plan.status]}</Badge> : NO_VALUE;
+
 const COLUMNS: DataTableColumn<BookingImportCheckRow>[] = [
   { key: 'row', header: 'Row', align: 'right', render: (row) => row.rowNumber },
-  {
-    key: 'status',
-    header: 'Status',
-    render: (row) => {
-      const badge = STATE_BADGES[checkRowState(row)];
-      return <Badge tone={badge.tone}>{badge.label}</Badge>;
-    },
-  },
-  {
-    key: 'problems',
-    header: 'Problems',
-    render: (row) =>
-      row.issues.length === 0 ? (
-        NO_VALUE
-      ) : (
-        <ul className="min-w-72 space-y-1 whitespace-normal">
-          {row.issues.map((issue, index) => (
-            <li key={index} className={issue.severity === 'error' ? 'text-red-700' : 'text-amber-800'}>
-              {issue.field && <span className="font-medium">{BOOKING_IMPORT_COLUMN_BY_FIELD[issue.field].header}: </span>}
-              {issue.message}
-            </li>
-          ))}
-        </ul>
-      ),
-  },
-  { key: 'date', header: 'Date', render: (row) => row.plan?.date ?? row.values.bookingDate ?? NO_VALUE },
-  {
-    key: 'time',
-    header: 'Time',
-    render: ({ values }) =>
-      values.startTime && values.endTime ? (
-        <span className="inline-flex items-center gap-1.5">
-          {values.startTime}–{values.endTime}
-          {values.crossesMidnight && <Badge tone="info">Next day</Badge>}
-        </span>
-      ) : (
-        NO_VALUE
-      ),
-  },
-  { key: 'facility', header: 'Facility', render: (row) => row.plan?.facility.name ?? row.values.groundName ?? NO_VALUE },
-  {
-    key: 'customer',
-    header: 'Customer',
-    render: (row) =>
-      row.plan ? (
-        <span className="inline-flex items-center gap-1.5">
-          {row.plan.customer.name}
-          {row.plan.customer.action === 'new' && (
-            <Badge tone="info">
-              {row.plan.customer.addedByRow === row.rowNumber ? 'New' : `New (row ${row.plan.customer.addedByRow ?? '?'})`}
-            </Badge>
-          )}
-        </span>
-      ) : (
-        (row.values.customerName ?? NO_VALUE)
-      ),
-  },
-  {
-    key: 'price',
-    header: 'Price',
-    align: 'right',
-    render: (row) =>
-      row.plan ? (
-        <span title={row.plan.priceFromPayments ? 'Advance + Cash + Online' : 'From the Price column'}>
-          {formatPaise(row.plan.pricePaise)}
-        </span>
-      ) : (
-        NO_VALUE
-      ),
-  },
-  {
-    key: 'payments',
-    header: 'Payments',
-    render: (row) =>
-      row.plan && row.plan.payments.length > 0 ? (
-        <ul className="space-y-0.5">
-          {row.plan.payments.map((payment) => (
-            <li key={payment.source}>
-              {formatPaise(payment.amountPaise)} · {payment.isAdvance ? 'Advance, ' : ''}
-              {PAYMENT_METHOD_LABELS[payment.method]}
-            </li>
-          ))}
-        </ul>
-      ) : (
-        NO_VALUE
-      ),
-  },
-  {
-    key: 'bookingStatus',
-    header: 'Booking',
-    render: (row) => (row.plan ? <Badge tone={row.plan.status === 'completed' ? 'neutral' : 'info'}>{BOOKING_STATUS_LABELS[row.plan.status]}</Badge> : NO_VALUE),
-  },
+  { key: 'status', header: 'Status', render: stateBadge },
+  { key: 'problems', header: 'Problems', render: (row) => (row.issues.length === 0 ? NO_VALUE : issueList(row)) },
+  { key: 'date', header: 'Date', render: date },
+  { key: 'time', header: 'Time', render: time },
+  { key: 'facility', header: 'Facility', render: facility },
+  { key: 'customer', header: 'Customer', render: customer },
+  { key: 'price', header: 'Price', align: 'right', render: price },
+  { key: 'payments', header: 'Payments', render: payments },
+  { key: 'bookingStatus', header: 'Booking', render: bookingStatus },
 ];
 
 interface ReviewPanelProps {
@@ -153,16 +131,16 @@ export function ReviewPanel({ sheet, check, onBack, onStartOver, onImport }: Rev
 
   return (
     <div className="space-y-6">
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+      <StatGrid className="sm:gap-4 lg:grid-cols-4">
         <StatCard label="Total rows" value={String(summary.totalRows)} icon={Rows3} />
         <StatCard label="Ready to import" value={String(summary.readyRows)} icon={CircleCheck} hint={`${summary.warningRows} to review`} />
         <StatCard label="Will not import" value={String(summary.invalidRows)} icon={CircleAlert} hint="Listed as failed rows" />
         <StatCard label="New customers" value={String(summary.newCustomers)} icon={UserPlus} />
-      </div>
+      </StatGrid>
 
       <div className="grid gap-6 lg:grid-cols-2">
         <Card title="What will be imported" description="Ready rows only.">
-          <dl className="grid grid-cols-2 gap-4">
+          <dl className="grid grid-cols-2 gap-4 max-[26rem]:grid-cols-1">
             <div>
               <dt className="text-xs font-medium text-slate-500">Booking prices</dt>
               <dd className="mt-1 text-lg font-semibold text-slate-900 tabular-nums">{formatPaise(summary.totalPricePaise)}</dd>
@@ -199,7 +177,7 @@ export function ReviewPanel({ sheet, check, onBack, onStartOver, onImport }: Rev
             <h2 id="import-rows-heading" className="text-base font-semibold text-slate-900">
               Rows
             </h2>
-            <p className="text-sm text-slate-500">
+            <p className="text-sm wrap-anywhere text-slate-500">
               {sheet.fileName}
               {sheet.sheetName ? ` · sheet “${sheet.sheetName}”` : ''}
             </p>
@@ -235,6 +213,22 @@ export function ReviewPanel({ sheet, check, onBack, onStartOver, onImport }: Rev
           columns={COLUMNS}
           rows={pageRows}
           getRowId={(row) => String(row.rowNumber)}
+          renderCard={(row) => (
+            <RecordCard
+              title={`Row ${row.rowNumber}`}
+              aside={stateBadge(row)}
+              note={row.issues.length > 0 && issueList(row)}
+              fields={[
+                { label: 'Date', value: date(row) },
+                { label: 'Time', value: time(row) },
+                { label: 'Facility', value: facility(row) },
+                { label: 'Customer', value: customer(row) },
+                { label: 'Price', value: price(row) },
+                { label: 'Payments', value: payments(row) },
+                { label: 'Booking', value: bookingStatus(row) },
+              ]}
+            />
+          )}
           emptyState={
             <EmptyState
               icon={FileSearch}
