@@ -26,7 +26,7 @@ import { PageLoader } from '@/components/ui/Spinner';
 import { StatCard, StatGrid } from '@/components/ui/StatCard';
 import { useSession } from '@/features/auth/use-session';
 import { BookingCard } from '@/features/bookings/BookingCard';
-import { BookingStatusBadge, useActiveBusiness } from '@/features/bookings/booking-ui';
+import { useActiveBusiness } from '@/features/bookings/booking-ui';
 import { toBookingsSearchParams } from '@/features/bookings/bookings-query';
 import { ADD_CUSTOMER_STATE } from '@/features/customers/add-customer-state';
 import { plural } from '@/features/reports/report-ui';
@@ -35,6 +35,7 @@ import { getErrorMessage } from '@/lib/api-client';
 import { cn } from '@/lib/cn';
 import { formatLocalDate } from '@/lib/format';
 import { parseDashboardPeriod, toDashboardSearchParams } from './dashboard-period';
+import { OngoingBookingCard } from './OngoingBookingCard';
 import { describePeriod, PeriodPicker } from './PeriodPicker';
 import { RecentBookingsCard, RecentPaymentsCard } from './RecentActivity';
 import { useDashboard } from './use-dashboard';
@@ -181,7 +182,7 @@ function SectionHeading({ title, action }: { title: string; action?: ReactNode }
   );
 }
 
-/** Bookings being played right now, highlighted. Renders nothing when there are none. */
+/** Bookings being played right now, highlighted, with what they owe and have paid. */
 function OngoingBookings() {
   const business = useActiveBusiness();
   return business ? <OngoingBookingsList timeZone={business.timezone} /> : null;
@@ -189,37 +190,38 @@ function OngoingBookings() {
 
 function OngoingBookingsList({ timeZone }: { timeZone: string }) {
   const ongoing = useOngoingBookings(timeZone);
-  if (ongoing.length === 0) return null;
+  let content;
+  if (ongoing.isPending) {
+    content = <PageLoader label="Loading live bookings…" />;
+  } else if (ongoing.error) {
+    content = (
+      <ErrorState title="Live bookings could not be loaded" message={getErrorMessage(ongoing.error)} onRetry={ongoing.refetch} />
+    );
+  } else {
+    content =
+      ongoing.bookings.length === 0 ? (
+        <div className="rounded-xl border border-slate-200 bg-white shadow-sm">
+          <EmptyState
+            icon={CalendarClock}
+            title="No booking in play right now"
+            description="Bookings being played appear here."
+            className="py-8"
+          />
+        </div>
+      ) : (
+        <ul className="grid gap-3">
+          {ongoing.bookings.map((booking) => (
+            <li key={booking.id} className="min-w-0 rounded-xl border border-emerald-300 bg-emerald-50 shadow-sm">
+              <OngoingBookingCard booking={booking} />
+            </li>
+          ))}
+        </ul>
+      );
+  }
   return (
     <section aria-label="Currently ongoing">
       <SectionHeading title="Currently Ongoing" />
-      <ul className="grid gap-3">
-        {ongoing.map((booking) => (
-          <li key={booking.id} className="min-w-0 rounded-xl border border-emerald-300 bg-emerald-50 shadow-sm">
-            <Link
-              to={`/bookings/${booking.id}`}
-              className="block rounded-xl p-4 focus-visible:outline-2 focus-visible:outline-emerald-600"
-            >
-              <div className="flex items-start justify-between gap-3">
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-600 px-2.5 py-0.5 text-xs font-semibold tracking-wide text-white">
-                  <span className="size-1.5 rounded-full bg-white" aria-hidden="true" />
-                  LIVE NOW
-                </span>
-                <BookingStatusBadge status={booking.status} />
-              </div>
-              <p className="mt-2 font-semibold wrap-anywhere text-slate-900">{booking.customer.name}</p>
-              <p className="text-sm wrap-anywhere text-slate-600">{booking.facility.name}</p>
-              <p className="mt-1 text-sm font-medium text-brand-navy tabular-nums">
-                {booking.local.startTime}–{booking.local.endTime}
-                {booking.local.endsNextDay && <span className="text-xs font-normal text-slate-500"> (next day)</span>}
-              </p>
-              {booking.payment.balancePaise > 0 && (
-                <p className="mt-1 text-sm text-slate-700 tabular-nums">{formatPaise(booking.payment.balancePaise)} due</p>
-              )}
-            </Link>
-          </li>
-        ))}
-      </ul>
+      {content}
     </section>
   );
 }

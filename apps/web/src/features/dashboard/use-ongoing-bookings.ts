@@ -27,11 +27,21 @@ export function useNow(onVisible?: () => void): number {
   return now;
 }
 
+export interface OngoingBookings {
+  bookings: BookingDto[];
+  /** Nothing is known yet: the schedules are still loading. */
+  isPending: boolean;
+  /** A schedule could not be loaded and there is nothing earlier to show in its place. */
+  error: Error | null;
+  refetch: () => void;
+}
+
 /**
  * Bookings in play right now. Works from the real current time and the business's own calendar day (never the
- * dashboard's filter), and reads yesterday's schedule too so a booking that began before midnight is found.
+ * dashboard's filter), and reads yesterday's schedule too so a booking that began before midnight is found. These are
+ * the schedules other pages use, so no request is added.
  */
-export function useOngoingBookings(timeZone: string): BookingDto[] {
+export function useOngoingBookings(timeZone: string): OngoingBookings {
   const [refreshToken, setRefreshToken] = useState(0);
   const now = useNow(() => setRefreshToken((token) => token + 1));
   const today = todayInTimeZone(timeZone, new Date(now));
@@ -46,5 +56,15 @@ export function useOngoingBookings(timeZone: string): BookingDto[] {
     void refetchYesterday();
   }, [refreshToken, refetchToday, refetchYesterday]);
 
-  return findOngoingBookings([...(yesterdays.data ?? []), ...(todays.data ?? [])], now);
+  // A failed refresh keeps the last good data; only a schedule that never loaded is an error.
+  const failed = [yesterdays, todays].find((schedule) => schedule.isError && schedule.data === undefined);
+  return {
+    bookings: findOngoingBookings([...(yesterdays.data ?? []), ...(todays.data ?? [])], now),
+    isPending: !failed && (todays.isPending || yesterdays.isPending),
+    error: failed?.error ?? null,
+    refetch: () => {
+      void refetchToday();
+      void refetchYesterday();
+    },
+  };
 }
