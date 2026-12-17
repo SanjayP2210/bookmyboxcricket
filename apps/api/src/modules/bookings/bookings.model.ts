@@ -7,6 +7,11 @@ import mongoose, { Schema, type Types } from 'mongoose';
  *
  * `paidPaise` and `refundedPaise` are a stored copy of the sums of the booking's valid payment records, kept so lists
  * can filter by payment status. They change only in the same transaction as the payment record they reflect.
+ *
+ * `balancePaise` is a derived copy of what the booking still owes (`bookingBalancePaise`: 0 when cancelled, otherwise
+ * price − net paid, never below 0), to let dues queries use an index. It is never authoritative: the payment records are,
+ * and `pricePaise`, `paidPaise` and `refundedPaise` stay the stored financial fields. Optional while it is being
+ * introduced: bookings written before it have none until they are backfilled, so nothing may rely on it yet.
  */
 export interface BookingRecord {
   tenantId: Types.ObjectId;
@@ -22,6 +27,7 @@ export interface BookingRecord {
   pricePaise: number;
   paidPaise: number;
   refundedPaise: number;
+  balancePaise?: number;
   source: 'manual' | 'import';
   /** For imported bookings: the import batch and spreadsheet row the booking came from. Null otherwise. */
   importBatchId: Types.ObjectId | null;
@@ -56,6 +62,8 @@ const bookingSchema = new Schema<BookingRecord>(
     pricePaise: integerPaise,
     paidPaise: { ...integerPaise, default: 0 },
     refundedPaise: { ...integerPaise, default: 0 },
+    // No default and not required: absent until written by a booking change or the backfill.
+    balancePaise: { type: Number, min: 0, validate: Number.isSafeInteger },
     source: { type: String, enum: ['manual', 'import'], required: true, default: 'manual' },
     importBatchId: { type: Schema.Types.ObjectId, ref: 'BookingImportBatch', default: null },
     importRowNumber: { type: Number, default: null },

@@ -5,6 +5,8 @@ import {
   recordPaymentSchema,
   recordRefundSchema,
   summarizePayments,
+  bookingBalancePaise,
+  BOOKING_STATUSES,
   updateBookingSchema,
 } from './bookings.js';
 
@@ -45,6 +47,49 @@ describe('summarizePayments', () => {
       retainedPaise: 0,
       paymentStatus: 'none',
     });
+  });
+});
+
+describe('bookingBalancePaise', () => {
+  /** The formula `summarizePayments` used before the helper existed, kept here so the two can never drift apart. */
+  const reference = (b: { pricePaise: number; paidPaise: number; refundedPaise: number; status: string }) =>
+    b.status === 'cancelled' ? 0 : Math.max(0, b.pricePaise - (b.paidPaise - b.refundedPaise));
+
+  it('owes price minus net paid, and nothing once cancelled', () => {
+    expect(bookingBalancePaise({ pricePaise: 150_000, paidPaise: 0, refundedPaise: 0, status: 'confirmed' })).toBe(150_000);
+    expect(bookingBalancePaise({ pricePaise: 150_000, paidPaise: 50_000, refundedPaise: 0, status: 'confirmed' })).toBe(100_000);
+    expect(bookingBalancePaise({ pricePaise: 150_000, paidPaise: 150_000, refundedPaise: 0, status: 'confirmed' })).toBe(0);
+    // A refund puts the refunded amount back on the balance.
+    expect(bookingBalancePaise({ pricePaise: 150_000, paidPaise: 150_000, refundedPaise: 50_000, status: 'confirmed' })).toBe(50_000);
+    expect(bookingBalancePaise({ pricePaise: 0, paidPaise: 0, refundedPaise: 0, status: 'confirmed' })).toBe(0);
+    expect(bookingBalancePaise({ pricePaise: 150_000, paidPaise: 50_000, refundedPaise: 0, status: 'cancelled' })).toBe(0);
+  });
+
+  it('keeps completed and no-show bookings owing their balance', () => {
+    for (const status of ['completed', 'no_show'] as const) {
+      expect(bookingBalancePaise({ pricePaise: 100_000, paidPaise: 40_000, refundedPaise: 0, status })).toBe(60_000);
+    }
+  });
+
+  it('never goes negative, even for an overpaid record the API would not create', () => {
+    expect(bookingBalancePaise({ pricePaise: 100_000, paidPaise: 120_000, refundedPaise: 0, status: 'confirmed' })).toBe(0);
+    expect(bookingBalancePaise({ pricePaise: 100_000, paidPaise: 0, refundedPaise: 30_000, status: 'confirmed' })).toBe(130_000);
+  });
+
+  it('matches summarizePayments and the original formula for every combination', () => {
+    const amounts = [0, 1, 50_000, 100_000, 150_000, 200_000];
+    for (const status of BOOKING_STATUSES) {
+      for (const pricePaise of amounts) {
+        for (const paidPaise of amounts) {
+          for (const refundedPaise of amounts) {
+            const booking = { pricePaise, paidPaise, refundedPaise, status };
+            expect(bookingBalancePaise(booking)).toBe(reference(booking));
+            expect(summarizePayments(booking).balancePaise).toBe(reference(booking));
+            expect(Number.isInteger(bookingBalancePaise(booking))).toBe(true);
+          }
+        }
+      }
+    }
   });
 });
 

@@ -1,4 +1,5 @@
 import {
+  bookingBalancePaise,
   describeSlot,
   formatPaise,
   localDateTimeToUtc,
@@ -16,6 +17,7 @@ import { Customer } from '../customers/customers.model.js';
 import { Facility } from '../facilities/facilities.model.js';
 import { Booking, type BookingRecord } from './bookings.model.js';
 import { Counter, nextSequence } from './counters.model.js';
+import { BOOKING_BALANCE_EXPR } from './payment-expressions.js';
 import { Payment, type PaymentRecord } from './payments.model.js';
 
 /**
@@ -101,6 +103,33 @@ export async function ensureBookingCounter(tenantId: Types.ObjectId) {
   }
 }
 
+// ── Money totals ───────────────────────────────────────────────
+
+/**
+ * Adds to (or, with a negative amount, takes from) a booking's stored paid and refunded totals and re-derives its
+ * `balancePaise` from the resulting totals and status, in ONE atomic update: the balance is never moved by its own
+ * increment, so it cannot drift from the totals, and a refund on a cancelled booking leaves it at 0. Call it in the same
+ * transaction as the payment record it reflects. A pipeline update skips the model's validators, so the caller's
+ * money-rule checks (read inside the transaction) stay the guard. Fails, aborting the transaction, if the business's
+ * booking is not found, so a payment record can never be written without its booking update.
+ */
+export async function applyBookingTotals(
+  tenantId: Types.ObjectId,
+  bookingId: Types.ObjectId,
+  change: { paidPaise?: number; refundedPaise?: number },
+  session: ClientSession,
+): Promise<void> {
+  const totals: Record<string, unknown> = {};
+  if (change.paidPaise) totals.paidPaise = { $add: ['$paidPaise', change.paidPaise] };
+  if (change.refundedPaise) totals.refundedPaise = { $add: ['$refundedPaise', change.refundedPaise] };
+  const result = await Booking.updateOne(
+    { _id: bookingId, tenantId },
+    [...(Object.keys(totals).length > 0 ? [{ $set: totals }] : []), { $set: { balancePaise: BOOKING_BALANCE_EXPR } }],
+    { session, updatePipeline: true },
+  );
+  if (result.matchedCount !== 1) throw new Error('The booking was not found while updating its totals');
+}
+
 // ── Creating a booking ─────────────────────────────────────────
 
 export interface NewBookingInput {
@@ -163,6 +192,7 @@ export async function createBookingInSession(
         pricePaise: input.pricePaise,
         paidPaise: 0,
         refundedPaise: 0,
+        balancePaise: bookingBalancePaise({ pricePaise: input.pricePaise, paidPaise: 0, refundedPaise: 0, status }),
         source: input.importedFrom ? 'import' : 'manual',
         importBatchId: input.importedFrom?.batchId ?? null,
         importRowNumber: input.importedFrom?.rowNumber ?? null,
@@ -257,7 +287,7 @@ export async function recordPaymentInSession(
     { session },
   );
   if (!payment) throw new Error('The payment was not recorded');
-  await Booking.updateOne({ _id: booking._id, tenantId: tenant.tenantId }, { $inc: { paidPaise: input.amountPaise } }, { session });
+  await applyBookingTotals(tenant.tenantId, booking._id, { paidPaise: input.amountPaise }, session);
   await recordAudit({
     action: 'payment.recorded',
     actorId,

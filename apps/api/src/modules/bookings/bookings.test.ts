@@ -1,5 +1,5 @@
-import { localSlotToUtc, type BookingDetailDto, type BookingDto, type CustomerDto, type FacilityDto } from '@bookmyboxcricket/shared';
-import { describe, expect, it } from 'vitest';
+import { bookingBalancePaise, localSlotToUtc, type BookingDetailDto, type BookingDto, type CustomerDto, type FacilityDto } from '@bookmyboxcricket/shared';
+import { describe, expect, it, vi } from 'vitest';
 import {
   createTestBusiness,
   createTestUser,
@@ -11,6 +11,7 @@ import {
   type TestResponse,
 } from '../../test/helpers.js';
 import { AuditLog } from '../audit-logs/audit-logs.model.js';
+import * as auditService from '../audit-logs/audit-logs.service.js';
 import { MAX_BOOKING_SPAN_MS } from './booking-transactions.js';
 import { Booking } from './bookings.model.js';
 import { Payment } from './payments.model.js';
@@ -56,13 +57,26 @@ function errorOf(response: TestResponse<unknown>) {
   return { status: response.status, ...response.body.error };
 }
 
-/** The booking's stored totals always equal the sums of its valid payment records. */
+/**
+ * The booking's stored totals always equal the sums of its valid payment records, and its stored balance equals the
+ * balance worked out from those ledger sums (independently of the stored totals), never below 0 and 0 once cancelled.
+ */
 async function expectTotalsReconcile(bookingId: string) {
   const booking = await Booking.findById(bookingId).lean();
+  if (!booking) throw new Error('Booking not found');
   const valid = await Payment.find({ bookingId, status: 'valid' }).lean();
   const sum = (kind: string) => valid.filter((p) => p.kind === kind).reduce((total, p) => total + p.amountPaise, 0);
-  expect(booking?.paidPaise).toBe(sum('payment'));
-  expect(booking?.refundedPaise).toBe(sum('refund'));
+  expect(booking.paidPaise).toBe(sum('payment'));
+  expect(booking.refundedPaise).toBe(sum('refund'));
+  const fromLedger = bookingBalancePaise({
+    pricePaise: booking.pricePaise,
+    paidPaise: sum('payment'),
+    refundedPaise: sum('refund'),
+    status: booking.status,
+  });
+  expect(booking.balancePaise).toBe(fromLedger);
+  expect(booking.balancePaise).toBeGreaterThanOrEqual(0);
+  if (booking.status === 'cancelled') expect(booking.balancePaise).toBe(0);
 }
 
 async function addFacility(s: Setup, name: string) {
@@ -582,6 +596,186 @@ describe('booking permissions', () => {
     expectData(await admin.login('admin@example.com'));
     expectError(await admin.request('GET', '/bookings'), 403, 'NO_ACTIVE_BUSINESS');
     expect(await Booking.countDocuments()).toBe(0);
+  });
+});
+
+describe('stored balance', () => {
+  const pay = (s: Setup, id: string, amountPaise: number, extra: Record<string, unknown> = {}) =>
+    s.agent.request<BookingDetailDto>('POST', `/bookings/${id}/payments`, { amountPaise, method: 'cash', ...extra });
+  const refund = (s: Setup, id: string, amountPaise: number) =>
+    s.agent.request<BookingDetailDto>('POST', `/bookings/${id}/refunds`, { amountPaise, method: 'cash' });
+  const stored = async (id: string) => (await Booking.findById(id).lean())?.balancePaise;
+
+  it('starts at the price, and at 0 for a free booking', async () => {
+    const s = await setup();
+    const unpaid = await book(s, { startTime: '20:00', endTime: '22:00' });
+    const free = await book(s, { startTime: '06:00', endTime: '07:00' }, { pricePaise: 0 });
+    expect(await stored(unpaid.id)).toBe(150_000);
+    expect(await stored(free.id)).toBe(0);
+    await expectTotalsReconcile(unpaid.id);
+    await expectTotalsReconcile(free.id);
+  });
+
+  it('counts an advance given with the booking, and follows every payment, refund and void', async () => {
+    const s = await setup();
+    const booking = await book(s, { startTime: '20:00', endTime: '22:00' }, { pricePaise: 100_000, advance: { amountPaise: 20_000, method: 'upi' } });
+    expect(await stored(booking.id)).toBe(80_000);
+    await expectTotalsReconcile(booking.id);
+
+    // More advances, a partial payment, then the rest.
+    expectData(await pay(s, booking.id, 10_000, { isAdvance: true }));
+    expectData(await pay(s, booking.id, 10_000, { isAdvance: true }));
+    expect(await stored(booking.id)).toBe(60_000);
+    const partial = expectData(await pay(s, booking.id, 25_000));
+    expect(partial.payment.balancePaise).toBe(35_000);
+    expect(await stored(booking.id)).toBe(35_000);
+    const full = expectData(await pay(s, booking.id, 35_000));
+    expect(await stored(booking.id)).toBe(0);
+    await expectTotalsReconcile(booking.id);
+
+    // A partial and then a full refund put the money back on the balance.
+    const partRefund = expectData(await refund(s, booking.id, 30_000));
+    expect(await stored(booking.id)).toBe(30_000);
+    const fullRefund = expectData(await refund(s, booking.id, 70_000));
+    expect(await stored(booking.id)).toBe(100_000);
+    expect(fullRefund.payment).toMatchObject({ netPaidPaise: 0, balancePaise: 100_000 });
+    await expectTotalsReconcile(booking.id);
+
+    // Voiding the full refund, then the partial one, and then a payment.
+    const voidIds = { full: fullRefund.payments.find((p) => p.kind === 'refund' && p.amountPaise === 70_000)?.id ?? '', part: partRefund.payments.find((p) => p.kind === 'refund' && p.amountPaise === 30_000)?.id ?? '' };
+    expectData(await s.agent.request('POST', `/bookings/${booking.id}/payments/${voidIds.full}/void`, { reason: 'Entered by mistake' }));
+    expect(await stored(booking.id)).toBe(30_000);
+    expectData(await s.agent.request('POST', `/bookings/${booking.id}/payments/${voidIds.part}/void`, { reason: 'Entered by mistake' }));
+    expect(await stored(booking.id)).toBe(0);
+    await expectTotalsReconcile(booking.id);
+    const lastPayment = full.payments.at(-1)?.id ?? '';
+    expectData(await s.agent.request('POST', `/bookings/${booking.id}/payments/${lastPayment}/void`, { reason: 'Wrong booking' }));
+    expect(await stored(booking.id)).toBe(35_000);
+    await expectTotalsReconcile(booking.id);
+  });
+
+  it('follows price changes, and keeps the balance when a price below what was paid is refused', async () => {
+    const s = await setup();
+    const booking = await book(s, { startTime: '20:00', endTime: '22:00' }, { pricePaise: 100_000, advance: { amountPaise: 40_000, method: 'cash' } });
+    expectData(await s.agent.request('PATCH', `/bookings/${booking.id}`, { pricePaise: 120_000 }));
+    expect(await stored(booking.id)).toBe(80_000);
+    expectData(await s.agent.request('PATCH', `/bookings/${booking.id}`, { pricePaise: 50_000 }));
+    expect(await stored(booking.id)).toBe(10_000);
+    expectError(await s.agent.request('PATCH', `/bookings/${booking.id}`, { pricePaise: 39_999 }), 400, 'VALIDATION_ERROR');
+    expect(await stored(booking.id)).toBe(10_000);
+    expectData(await s.agent.request('PATCH', `/bookings/${booking.id}`, { pricePaise: 40_000 }));
+    expect(await stored(booking.id)).toBe(0);
+    // Notes alone change nothing about the money.
+    expectData(await s.agent.request('PATCH', `/bookings/${booking.id}`, { notes: 'Bring own ball' }));
+    expect(await stored(booking.id)).toBe(0);
+    await expectTotalsReconcile(booking.id);
+  });
+
+  it('sets the balance to 0 on cancelling and keeps it there through refunds and voids', async () => {
+    const s = await setup();
+    const booking = await book(s, { startTime: '20:00', endTime: '22:00' }, { advance: { amountPaise: 50_000, method: 'cash' } });
+    expect(await stored(booking.id)).toBe(100_000);
+    const cancelled = expectData(await s.agent.request<BookingDetailDto>('POST', `/bookings/${booking.id}/cancel`, { reason: 'Rain' }));
+    expect(await stored(booking.id)).toBe(0);
+    expect(cancelled.payment).toMatchObject({ balancePaise: 0, retainedPaise: 50_000 });
+    expect(cancelled.payments).toHaveLength(1);
+
+    const refunded = expectData(await refund(s, booking.id, 20_000));
+    expect(await stored(booking.id)).toBe(0);
+    const refundId = refunded.payments.find((p) => p.kind === 'refund')?.id ?? '';
+    expectData(await s.agent.request('POST', `/bookings/${booking.id}/payments/${refundId}/void`, { reason: 'Entered twice' }));
+    expect(await stored(booking.id)).toBe(0);
+    const paymentId = refunded.payments.find((p) => p.kind === 'payment')?.id ?? '';
+    expectData(await s.agent.request('POST', `/bookings/${booking.id}/payments/${paymentId}/void`, { reason: 'Wrong booking' }));
+    expect(await stored(booking.id)).toBe(0);
+    await expectTotalsReconcile(booking.id);
+    expect(await Payment.countDocuments({ bookingId: booking.id })).toBe(2);
+  });
+
+  it('keeps completed and no-show bookings owing their balance', async () => {
+    const s = await setup();
+    const booking = await book(s, { date: PAST, startTime: '18:00', endTime: '19:00' }, { pricePaise: 90_000, advance: { amountPaise: 30_000, method: 'cash' } });
+    for (const status of ['completed', 'confirmed', 'no_show'] as const) {
+      expectData(await s.agent.request('POST', `/bookings/${booking.id}/status`, { status }));
+      expect(await stored(booking.id)).toBe(60_000);
+      await expectTotalsReconcile(booking.id);
+    }
+  });
+
+  it('never lets a payment racing a price change break the money rules', { timeout: SLOW }, async () => {
+    const s = await setup();
+    // Whichever commits first, the other is refused: 40,000 cannot be paid against a 30,000 price, nor a 30,000 price set under 40,000 paid.
+    for (let round = 0; round < 4; round += 1) {
+      const slot = { startTime: `${String(6 + round * 2).padStart(2, '0')}:00`, endTime: `${String(7 + round * 2).padStart(2, '0')}:00` };
+      const booking = await book(s, slot, { pricePaise: 100_000 });
+      const [payment, price] = await Promise.all([
+        pay(s, booking.id, 40_000),
+        s.agent.request('PATCH', `/bookings/${booking.id}`, { pricePaise: 30_000 }),
+      ]);
+      expect([payment.status, price.status].filter((status) => status < 300)).toHaveLength(1);
+      const after = await Booking.findById(booking.id).lean();
+      expect(after?.paidPaise).toBeLessThanOrEqual(after?.pricePaise ?? 0);
+      await expectTotalsReconcile(booking.id);
+    }
+  });
+
+  it('keeps simultaneous payments, refunds and voids reconciled, to the paisa', { timeout: SLOW }, async () => {
+    const s = await setup();
+    const booking = await book(s, { startTime: '20:00', endTime: '22:00' }, { pricePaise: 100_000 });
+    await Promise.all(Array.from({ length: 6 }, () => pay(s, booking.id, 20_000)));
+    expect(await stored(booking.id)).toBe(0);
+    await expectTotalsReconcile(booking.id);
+    const detail = expectData(await s.agent.request<BookingDetailDto>('GET', `/bookings/${booking.id}`));
+    const first = detail.payments[0]?.id ?? '';
+    await Promise.all([
+      refund(s, booking.id, 60_000),
+      refund(s, booking.id, 60_000),
+      s.agent.request('POST', `/bookings/${booking.id}/payments/${first}/void`, { reason: 'Race' }),
+    ]);
+    await expectTotalsReconcile(booking.id);
+    const after = await Booking.findById(booking.id).lean();
+    expect((after?.paidPaise ?? 0) - (after?.refundedPaise ?? 0)).toBeGreaterThanOrEqual(0);
+  });
+
+  it('writes nothing when a payment, refund or void fails after its ledger record was written', async () => {
+    const s = await setup();
+    const booking = await book(s, { startTime: '20:00', endTime: '22:00' }, { pricePaise: 100_000, advance: { amountPaise: 40_000, method: 'cash' } });
+    const detail = expectData(await s.agent.request<BookingDetailDto>('GET', `/bookings/${booking.id}`));
+    const paymentId = detail.payments[0]?.id ?? '';
+    const before = await Booking.findById(booking.id).lean();
+    const ledgerBefore = await Payment.find({ bookingId: booking.id }).sort({ _id: 1 }).lean();
+    const auditBefore = await AuditLog.countDocuments();
+
+    const failing = vi.spyOn(auditService, 'recordAudit').mockRejectedValue(new Error('audit store down'));
+    try {
+      expect((await pay(s, booking.id, 10_000)).status).toBe(500);
+      expect((await refund(s, booking.id, 10_000)).status).toBe(500);
+      expect((await s.agent.request('POST', `/bookings/${booking.id}/payments/${paymentId}/void`, { reason: 'Mistake' })).status).toBe(500);
+    } finally {
+      failing.mockRestore();
+    }
+
+    const after = await Booking.findById(booking.id).lean();
+    expect(after).toMatchObject({ paidPaise: 40_000, refundedPaise: 0, balancePaise: 60_000 });
+    expect(after?.updatedAt).toEqual(before?.updatedAt);
+    expect(await Payment.find({ bookingId: booking.id }).sort({ _id: 1 }).lean()).toEqual(ledgerBefore);
+    expect(await AuditLog.countDocuments()).toBe(auditBefore);
+    await expectTotalsReconcile(booking.id);
+  });
+
+  it('never moves another business’s booking balance', async () => {
+    const mine = await setup('Mine');
+    const theirs = await setup('Theirs');
+    const theirBooking = await book(theirs, { startTime: '20:00', endTime: '22:00' }, { advance: { amountPaise: 10_000, method: 'cash' } });
+    const before = await Booking.findById(theirBooking.id).lean();
+    const path = `/bookings/${theirBooking.id}`;
+    expectError(await pay(mine, theirBooking.id, 100), 404, 'NOT_FOUND');
+    expectError(await refund(mine, theirBooking.id, 100), 404, 'NOT_FOUND');
+    expectError(await mine.agent.request('PATCH', path, { pricePaise: 20_000 }), 404, 'NOT_FOUND');
+    expectError(await mine.agent.request('POST', `${path}/cancel`, { reason: 'Mine now' }), 404, 'NOT_FOUND');
+    expect(await Booking.findById(theirBooking.id).lean()).toEqual(before);
+    expect(before?.balancePaise).toBe(140_000);
+    await expectTotalsReconcile(theirBooking.id);
   });
 });
 
