@@ -22,7 +22,7 @@ npm run perf -w @bookmyboxcricket/api -- --label after --out ../../perf-results/
 npm run perf -w @bookmyboxcricket/api -- --compare ../../perf-results/before.json ../../perf-results/after.json
 ```
 
-Options: `--scale small|default` (default: 4 businesses, 25k bookings in the main one), `--samples N` (100), `--rtt-ms N`
+Options: `--legacy-balances` (seed bookings without the stored balance), `--scale small|default` (default: 4 businesses, 25k bookings in the main one), `--samples N` (100), `--rtt-ms N`
 (simulate a remote database round trip with a delay proxy), `--concurrency`/`--concurrent-requests`, `--only <id fragment>`,
 `--skip-profile|--skip-concurrency|--skip-writes`, `--anchor YYYY-MM-DD`. Keep result files outside version control.
 

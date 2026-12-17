@@ -17,7 +17,7 @@ import { startDelayProxy, type DelayProxy } from './delay-proxy.js';
 import { HttpClient, type HttpResult, type RequestSpec } from './http-client.js';
 import { CommandRecorder, summarizeCalls, type CallSummary } from './recorder.js';
 import { CONCURRENCY_SCENARIOS, permissionMatrix, READ_SCENARIOS, type Scenario } from './scenarios.js';
-import { BENCH_TIMEZONE, SCALES, seedWorld, type World } from './seed.js';
+import { BENCH_TIMEZONE, SCALES, seedWorld, setStoredBalances, type World } from './seed.js';
 import { round, summarize, type Summary } from './stats.js';
 
 /**
@@ -47,6 +47,7 @@ const { values: args, positionals } = parseArgs({
     'skip-profile': { type: 'boolean', default: false },
     'skip-concurrency': { type: 'boolean', default: false },
     'skip-writes': { type: 'boolean', default: false },
+    'legacy-balances': { type: 'boolean', default: false },
     compare: { type: 'boolean', default: false },
   },
 });
@@ -522,6 +523,7 @@ async function main(): Promise<void> {
     await mongoose.connect(direct, { dbName: DB_NAME, autoIndex: false, serverSelectionTimeoutMS: 30_000 });
 
     const seedStart = performance.now();
+    setStoredBalances(!args['legacy-balances']);
     const world = await seedWorld(scale, anchorDate);
     await ensureIndexes();
     console.info(`[perf] seeded ${JSON.stringify(world.counts)} in ${round((performance.now() - seedStart) / 1000, 1)} s`);

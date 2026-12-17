@@ -17,13 +17,14 @@ import {
 import { Types, type PipelineStage } from 'mongoose';
 import type { TenantContext } from '../auth/auth.types.js';
 import { Booking } from '../bookings/bookings.model.js';
-import { BALANCE_EXPR } from '../bookings/payment-expressions.js';
+import { OWES_MONEY_MATCH, READ_BALANCE_EXPR } from '../bookings/payment-expressions.js';
 import { assertExportSize, customerRefs, EXPORT_READ_LIMIT, facilityRefs, paginationMeta, unknownFacility } from './reports.lookups.js';
 
 /**
  * Outstanding dues, as of now, with the dashboard's definition: the balance (price − net paid, never below zero) of
- * bookings that are not cancelled. Started bookings (start time reached) are "outstanding"; the rest are "upcoming".
- * Balances come from `BALANCE_EXPR` in the query and `summarizePayments` on each row, the same as the booking's page.
+ * bookings that are not cancelled, read from the booking's stored `balancePaise` (worked out from its totals for a booking
+ * that has none yet). Started bookings (start time reached) are "outstanding"; the rest are "upcoming".
+ * Balances come from `READ_BALANCE_EXPR` in the query and `summarizePayments` on each row, the same as the booking's page.
  * Days outstanding count calendar days in the business's timezone from the booking's start date to today.
  */
 
@@ -33,18 +34,17 @@ function duesStages(tenant: TenantContext, facilityId: string | undefined, now: 
     {
       $match: {
         tenantId: tenant.tenantId,
-        status: { $ne: 'cancelled' },
+        ...OWES_MONEY_MATCH,
         ...(facilityId ? { facilityId: new Types.ObjectId(facilityId) } : {}),
       },
     },
     {
       $set: {
-        balance: BALANCE_EXPR,
+        balance: READ_BALANCE_EXPR,
         started: { $lte: ['$startAt', now] },
         days: { $dateDiff: { startDate: '$startAt', endDate: now, unit: 'day', timezone: tenant.business.timezone } },
       },
     },
-    { $match: { balance: { $gt: 0 } } },
   ];
 }
 
