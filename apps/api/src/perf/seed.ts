@@ -1,4 +1,4 @@
-import type { BusinessRole, PlatformRole } from '@bookmyboxcricket/shared';
+import { bookingBalancePaise, type BookingStatus, type BusinessRole, type PlatformRole } from '@bookmyboxcricket/shared';
 import { Types } from 'mongoose';
 import { AuditLog } from '../modules/audit-logs/audit-logs.model.js';
 import { Booking } from '../modules/bookings/bookings.model.js';
@@ -35,6 +35,15 @@ export const SCALES = {
   small: { facilities: 3, customers: 300, bookings: 2_000, noiseBusinesses: 2, noiseBookings: 600, noiseCustomers: 100 },
   default: { facilities: 5, customers: 3_000, bookings: 25_000, noiseBusinesses: 3, noiseBookings: 8_000, noiseCustomers: 800 },
 } as const satisfies Record<string, SeedScale>;
+
+/**
+ * Whether seeded bookings carry the stored `balancePaise` (the state after the production backfill). Off to benchmark
+ * bookings written before the field existed, which the readers must handle too.
+ */
+let storedBalances = true;
+export function setStoredBalances(enabled: boolean): void {
+  storedBalances = enabled;
+}
 
 export const BENCH_PASSWORD = 'Perf-Bench-Passw0rd!';
 export const BENCH_TIMEZONE = 'Asia/Kolkata';
@@ -385,6 +394,14 @@ async function seedTenant(input: TenantInput): Promise<TenantResult> {
   drafts.forEach((draft, index) => {
     const reference = `BK-${String(index + 1).padStart(6, '0')}`;
     draft.doc.reference = reference;
+    if (storedBalances) {
+      draft.doc.balancePaise = bookingBalancePaise({
+        pricePaise: draft.doc.pricePaise as number,
+        paidPaise: draft.doc.paidPaise as number,
+        refundedPaise: draft.doc.refundedPaise as number,
+        status: draft.doc.status as BookingStatus,
+      });
+    }
     bookingDocs.push(draft.doc);
     paymentDocs.push(...draft.payments);
     const createdAt = draft.doc.createdAt as Date;
