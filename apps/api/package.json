@@ -14,7 +14,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "bootstrap:super-admin": "tsx src/scripts/bootstrap-super-admin.ts",
-    "db:indexes": "tsx src/scripts/sync-indexes.ts"
+    "db:indexes": "tsx src/scripts/sync-indexes.ts",
+    "perf": "tsx src/perf/bench.ts"
   },
   "dependencies": {
     "@bookmyboxcricket/shared": "*",
