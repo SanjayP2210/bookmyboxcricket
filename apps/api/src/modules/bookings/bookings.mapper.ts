@@ -7,21 +7,12 @@ import {
   type PaymentDto,
   type PaymentListItemDto,
 } from '@bookmyboxcricket/shared';
-import type { PopulateOptions, Types } from 'mongoose';
-import { toUserRef, USER_REF_FIELDS, type PopulatedUserRef } from '../users/users.mapper.js';
+import type { Types } from 'mongoose';
+import { toUserRef, type PopulatedUserRef } from '../users/users.mapper.js';
 import type { BookingRecord } from './bookings.model.js';
 import type { PaymentRecord } from './payments.model.js';
 
 const toIso = (date: Date | null | undefined): string | null => (date ? date.toISOString() : null);
-
-export const BOOKING_POPULATE: PopulateOptions[] = [
-  { path: 'facilityId', select: 'name' },
-  { path: 'customerId', select: 'name mobile' },
-  { path: 'createdBy', select: USER_REF_FIELDS },
-  { path: 'updatedBy', select: USER_REF_FIELDS },
-  { path: 'statusChangedBy', select: USER_REF_FIELDS },
-  { path: 'cancelledBy', select: USER_REF_FIELDS },
-];
 
 type UserRefFields = 'createdBy' | 'updatedBy' | 'statusChangedBy' | 'cancelledBy';
 
@@ -63,11 +54,6 @@ export function toBookingDto(booking: BookingLean, timeZone: string): BookingDto
   };
 }
 
-export const PAYMENT_POPULATE: PopulateOptions[] = [
-  { path: 'recordedBy', select: USER_REF_FIELDS },
-  { path: 'voidedBy', select: USER_REF_FIELDS },
-];
-
 export type PaymentLean = Omit<PaymentRecord, 'recordedBy' | 'voidedBy'> & {
   _id: Types.ObjectId;
   recordedBy: PopulatedUserRef;
@@ -91,13 +77,6 @@ export function toPaymentDto(payment: Omit<PaymentLean, 'bookingId' | 'customerI
     voidReason: payment.voidReason ?? null,
   };
 }
-
-/** A payment record with its booking (and the booking's facility) and customer, for the payments list. */
-export const PAYMENT_LIST_POPULATE: PopulateOptions[] = [
-  ...PAYMENT_POPULATE,
-  { path: 'bookingId', select: 'reference status facilityId', populate: { path: 'facilityId', select: 'name' } },
-  { path: 'customerId', select: 'name mobile' },
-];
 
 export type PaymentListLean = Omit<PaymentLean, 'bookingId' | 'customerId'> & {
   bookingId: {

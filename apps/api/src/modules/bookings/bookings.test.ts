@@ -1,4 +1,4 @@
-import type { BookingDetailDto, BookingDto, CustomerDto, FacilityDto } from '@bookmyboxcricket/shared';
+import { localSlotToUtc, type BookingDetailDto, type BookingDto, type CustomerDto, type FacilityDto } from '@bookmyboxcricket/shared';
 import { describe, expect, it } from 'vitest';
 import {
   createTestBusiness,
@@ -11,6 +11,7 @@ import {
   type TestResponse,
 } from '../../test/helpers.js';
 import { AuditLog } from '../audit-logs/audit-logs.model.js';
+import { MAX_BOOKING_SPAN_MS } from './booking-transactions.js';
 import { Booking } from './bookings.model.js';
 import { Payment } from './payments.model.js';
 
@@ -198,6 +199,17 @@ describe('preventing double bookings', () => {
     // The evening before it, ending as it starts, is fine.
     await book(s, { date: '2030-06-15', startTime: '21:00', endTime: '23:00' });
     await book(s, { date: '2030-06-16', startTime: '02:00', endTime: '04:00' });
+  });
+
+  it('catches overlaps with the longest possible booking (23.5 hours), however early it started', async () => {
+    const s = await setup();
+    // 00:30 to 00:00 the next day is the longest booking a 30-minute business can make.
+    await book(s, { date: '2030-06-15', startTime: '00:30', endTime: '00:00' });
+    // Its last half hour, 23.5 hours after it began, is still taken.
+    expectError(await s.agent.request('POST', '/bookings', bookingBody(s, { date: '2030-06-15', startTime: '23:00', endTime: '23:30' })), 409, 'BOOKING_CONFLICT');
+    expectError(await s.agent.request('POST', '/bookings', bookingBody(s, { date: '2030-06-15', startTime: '23:30', endTime: '00:00' })), 409, 'BOOKING_CONFLICT');
+    // Touching its end is free.
+    await book(s, { date: '2030-06-16', startTime: '00:00', endTime: '01:00' });
   });
 
   it('lets only one of many simultaneous requests for the same slot through', { timeout: SLOW }, async () => {
@@ -486,6 +498,39 @@ describe('listing and the schedule', () => {
     const schedule = expectData(await s.agent.request<BookingDto[]>('GET', '/bookings/schedule?date=2030-06-16'));
     expect(schedule.map((b) => b.id)).toEqual([overnight.id, morning.id]);
     expectError(await s.agent.request('GET', '/bookings/schedule'), 400, 'VALIDATION_ERROR');
+  });
+
+  it('includes a 23.5-hour booking that began almost a day before the day asked for', async () => {
+    const s = await setup();
+    const longest = await book(s, { date: '2030-06-15', startTime: '23:30', endTime: '23:00' });
+    const schedule = expectData(await s.agent.request<BookingDto[]>('GET', '/bookings/schedule?date=2030-06-16'));
+    expect(schedule.map((b) => b.id)).toEqual([longest.id]);
+    // It has ended before the day after.
+    expect(expectData(await s.agent.request<BookingDto[]>('GET', '/bookings/schedule?date=2030-06-17'))).toEqual([]);
+  });
+
+  it('never has a real elapsed duration near the 48-hour margin the schedule and overlap queries rely on', () => {
+    // Clock changes make a day 23 to 25 hours (30 minutes in Lord Howe): the longest valid booking stays far below 48 h.
+    const marks = Array.from({ length: 48 }, (_, i) => `${String(Math.floor(i / 2)).padStart(2, '0')}:${i % 2 ? '30' : '00'}`);
+    const days = [
+      ['America/New_York', '2030-11-03'],
+      ['America/New_York', '2030-03-10'],
+      ['Australia/Lord_Howe', '2030-04-07'],
+      ['Australia/Lord_Howe', '2030-10-06'],
+      ['Asia/Kolkata', '2030-06-15'],
+    ] as const;
+    let longestHours = 0;
+    for (const [timeZone, date] of days) {
+      for (const startTime of marks) {
+        for (const endTime of marks) {
+          const result = localSlotToUtc({ date, startTime, endTime }, { timeZone, stepMinutes: 30 });
+          if (!result.ok) continue;
+          longestHours = Math.max(longestHours, result.durationMinutes / 60);
+        }
+      }
+    }
+    expect(longestHours).toBeGreaterThan(23);
+    expect(longestHours).toBeLessThan(MAX_BOOKING_SPAN_MS / 3_600_000 - 20);
   });
 });
 

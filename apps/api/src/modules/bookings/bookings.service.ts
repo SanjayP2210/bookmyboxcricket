@@ -25,14 +25,8 @@ import { runInTransaction } from '../../utils/transaction.js';
 import { recordAudit } from '../audit-logs/audit-logs.service.js';
 import type { TenantContext } from '../auth/auth.types.js';
 import { findCustomerIdsMatching } from '../customers/customers.service.js';
-import {
-  BOOKING_POPULATE,
-  PAYMENT_POPULATE,
-  toBookingDto,
-  toPaymentDto,
-  type BookingLean,
-  type PaymentLean,
-} from './bookings.mapper.js';
+import { attachBookingRefs, attachPaymentUsers, type BookingRaw, type PaymentRaw } from './booking-refs.js';
+import { toBookingDto, toPaymentDto } from './bookings.mapper.js';
 import { Booking, type BookingRecord } from './bookings.model.js';
 import { NET_PAID_EXPR } from './payment-expressions.js';
 import {
@@ -40,6 +34,7 @@ import {
   createBookingInSession,
   ensureBookingCounter,
   lockFacility,
+  MAX_BOOKING_SPAN_MS,
   recordPaymentInSession,
 } from './booking-transactions.js';
 import { Payment } from './payments.model.js';
@@ -100,14 +95,16 @@ function audit(
 // ── Reads ──────────────────────────────────────────────────────
 
 export async function getBooking(tenant: TenantContext, id: string): Promise<BookingDetailDto> {
-  const booking = await Booking.findOne({ _id: id, tenantId: tenant.tenantId })
-    .populate(BOOKING_POPULATE)
-    .lean<BookingLean>();
+  const raw = await Booking.findOne({ _id: id, tenantId: tenant.tenantId }).lean<BookingRaw>();
+  if (!raw) throw AppError.notFound('Booking not found');
+  const [booking, payments] = await Promise.all([
+    attachBookingRefs(tenant.tenantId, [raw]).then(([first]) => first),
+    Payment.find({ tenantId: tenant.tenantId, bookingId: raw._id })
+      .sort({ createdAt: 1, _id: 1 })
+      .lean<PaymentRaw[]>()
+      .then(attachPaymentUsers),
+  ]);
   if (!booking) throw AppError.notFound('Booking not found');
-  const payments = await Payment.find({ tenantId: tenant.tenantId, bookingId: booking._id })
-    .sort({ createdAt: 1, _id: 1 })
-    .populate(PAYMENT_POPULATE)
-    .lean<PaymentLean[]>();
   const timeZone = tenant.business.timezone;
   return { ...toBookingDto(booking, timeZone), payments: payments.map((payment) => toPaymentDto(payment, timeZone)) };
 }
@@ -155,11 +152,11 @@ export async function listBookings(
       .sort({ startAt: direction, _id: direction })
       .skip((query.page - 1) * query.pageSize)
       .limit(query.pageSize)
-      .populate(BOOKING_POPULATE)
-      .lean<BookingLean[]>(),
+      .lean<BookingRaw[]>(),
   ]);
+  const withRefs = await attachBookingRefs(tenant.tenantId, bookings);
   return {
-    items: bookings.map((booking) => toBookingDto(booking, timeZone)),
+    items: withRefs.map((booking) => toBookingDto(booking, timeZone)),
     meta: {
       page: query.page,
       pageSize: query.pageSize,
@@ -176,14 +173,13 @@ export async function getSchedule(tenant: TenantContext, date: string): Promise<
   const bookings = await Booking.find({
     tenantId: tenant.tenantId,
     status: { $in: SLOT_HOLDING_STATUSES },
-    startAt: { $lt: end },
+    startAt: { $gt: new Date(start.getTime() - MAX_BOOKING_SPAN_MS), $lt: end },
     endAt: { $gt: start },
   })
     .sort({ startAt: 1, _id: 1 })
     .limit(SCHEDULE_LIMIT)
-    .populate(BOOKING_POPULATE)
-    .lean<BookingLean[]>();
-  return bookings.map((booking) => toBookingDto(booking, timeZone));
+    .lean<BookingRaw[]>();
+  return (await attachBookingRefs(tenant.tenantId, bookings)).map((booking) => toBookingDto(booking, timeZone));
 }
 
 // ── Creating ───────────────────────────────────────────────────

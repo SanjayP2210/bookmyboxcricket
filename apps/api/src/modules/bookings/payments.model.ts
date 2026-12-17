@@ -56,6 +56,8 @@ paymentSchema.index({ tenantId: 1, bookingId: 1, createdAt: 1 });
 // The payments list and dashboard totals: by date received (with stable tie-breaks), by amount, and recent activity.
 paymentSchema.index({ tenantId: 1, receivedAt: -1, createdAt: -1, _id: -1 });
 paymentSchema.index({ tenantId: 1, amountPaise: -1, receivedAt: -1 });
+// The same, with the _id tie-break the list sorts by, so "largest first" reads the index instead of sorting in memory.
+paymentSchema.index({ tenantId: 1, amountPaise: -1, receivedAt: -1, _id: -1 });
 paymentSchema.index({ tenantId: 1, createdAt: -1, _id: -1 });
 
 export const Payment = mongoose.model<PaymentRecord>('Payment', paymentSchema);
