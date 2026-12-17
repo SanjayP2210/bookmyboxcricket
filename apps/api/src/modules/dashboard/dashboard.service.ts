@@ -13,9 +13,10 @@ import {
   type PaymentKind,
 } from '@bookmyboxcricket/shared';
 import type { TenantContext } from '../auth/auth.types.js';
-import { BOOKING_POPULATE, toBookingDto, type BookingLean } from '../bookings/bookings.mapper.js';
+import { attachBookingRefs, type BookingRaw } from '../bookings/booking-refs.js';
+import { toBookingDto } from '../bookings/bookings.mapper.js';
 import { Booking } from '../bookings/bookings.model.js';
-import { BALANCE_EXPR } from '../bookings/payment-expressions.js';
+import { OWES_MONEY_MATCH, READ_BALANCE_EXPR } from '../bookings/payment-expressions.js';
 import { Payment } from '../bookings/payments.model.js';
 import { listRecentPayments } from '../bookings/payments.service.js';
 
@@ -46,9 +47,8 @@ async function recentBookings(tenant: TenantContext): Promise<BookingDto[]> {
   const bookings = await Booking.find({ tenantId: tenant.tenantId })
     .sort({ createdAt: -1, _id: -1 })
     .limit(DASHBOARD_RECENT_LIMIT)
-    .populate(BOOKING_POPULATE)
-    .lean<BookingLean[]>();
-  return bookings.map((booking) => toBookingDto(booking, tenant.business.timezone));
+    .lean<BookingRaw[]>();
+  return (await attachBookingRefs(tenant.tenantId, bookings)).map((booking) => toBookingDto(booking, tenant.business.timezone));
 }
 
 interface DayKindTotal {
@@ -88,9 +88,8 @@ async function moneyStats(tenant: TenantContext, query: DashboardQuery, now: Dat
       },
     ]),
     Booking.aggregate<DuesTotal>([
-      { $match: { tenantId: tenant.tenantId, status: { $ne: 'cancelled' } } },
-      { $project: { balance: BALANCE_EXPR, started: { $lte: ['$startAt', now] } } },
-      { $match: { balance: { $gt: 0 } } },
+      { $match: { tenantId: tenant.tenantId, ...OWES_MONEY_MATCH } },
+      { $project: { balance: READ_BALANCE_EXPR, started: { $lte: ['$startAt', now] } } },
       { $group: { _id: '$started', totalPaise: { $sum: '$balance' }, bookings: { $sum: 1 } } },
     ]),
   ]);

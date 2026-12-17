@@ -18,9 +18,10 @@ import { runInTransaction } from '../../utils/transaction.js';
 import { recordAudit } from '../audit-logs/audit-logs.service.js';
 import type { TenantContext } from '../auth/auth.types.js';
 import { findCustomerIdsMatching } from '../customers/customers.service.js';
-import { PAYMENT_LIST_POPULATE, toPaymentListItemDto, type PaymentListLean } from './bookings.mapper.js';
+import { attachPaymentListRefs, type PaymentRaw } from './booking-refs.js';
+import { toPaymentListItemDto } from './bookings.mapper.js';
 import { Booking } from './bookings.model.js';
-import { recordPaymentInSession, resolveReceivedAt } from './booking-transactions.js';
+import { applyBookingTotals, recordPaymentInSession, resolveReceivedAt } from './booking-transactions.js';
 import { escapeRegExp, getBooking } from './bookings.service.js';
 import { Payment, type PaymentRecord } from './payments.model.js';
 
@@ -118,11 +119,7 @@ export async function recordRefund(
       { session },
     );
     if (!refund) throw new Error('The refund was not recorded');
-    await Booking.updateOne(
-      { _id: booking._id, tenantId: tenant.tenantId },
-      { $inc: { refundedPaise: input.amountPaise } },
-      { session },
-    );
+    await applyBookingTotals(tenant.tenantId, booking._id, { refundedPaise: input.amountPaise }, session);
     await audit(
       tenant,
       actorId,
@@ -171,11 +168,11 @@ export async function voidPayment(
     payment.voidedBy = new Types.ObjectId(actorId);
     payment.voidReason = input.reason;
     await payment.save({ session });
-    const field = payment.kind === 'payment' ? 'paidPaise' : 'refundedPaise';
-    await Booking.updateOne(
-      { _id: booking._id, tenantId: tenant.tenantId },
-      { $inc: { [field]: -payment.amountPaise } },
-      { session },
+    await applyBookingTotals(
+      tenant.tenantId,
+      booking._id,
+      payment.kind === 'payment' ? { paidPaise: -payment.amountPaise } : { refundedPaise: -payment.amountPaise },
+      session,
     );
     await audit(
       tenant,
@@ -232,11 +229,11 @@ export async function listPayments(
       .sort(sort)
       .skip((query.page - 1) * query.pageSize)
       .limit(query.pageSize)
-      .populate(PAYMENT_LIST_POPULATE)
-      .lean<PaymentListLean[]>(),
+      .lean<PaymentRaw[]>(),
   ]);
+  const withRefs = await attachPaymentListRefs(tenant.tenantId, payments);
   return {
-    items: payments.map((payment) => toPaymentListItemDto(payment, timeZone)),
+    items: withRefs.map((payment) => toPaymentListItemDto(payment, timeZone)),
     meta: {
       page: query.page,
       pageSize: query.pageSize,
@@ -251,7 +248,6 @@ export async function listRecentPayments(tenant: TenantContext, limit: number): 
   const payments = await Payment.find({ tenantId: tenant.tenantId })
     .sort({ createdAt: -1, _id: -1 })
     .limit(limit)
-    .populate(PAYMENT_LIST_POPULATE)
-    .lean<PaymentListLean[]>();
-  return payments.map((payment) => toPaymentListItemDto(payment, tenant.business.timezone));
+    .lean<PaymentRaw[]>();
+  return (await attachPaymentListRefs(tenant.tenantId, payments)).map((payment) => toPaymentListItemDto(payment, tenant.business.timezone));
 }

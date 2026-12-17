@@ -58,29 +58,52 @@ const groupBy = (key: unknown): PipelineStage.FacetPipelineStage => ({
   $group: { _id: { key, kind: '$kind' }, totalPaise: { $sum: '$amountPaise' }, records: { $sum: 1 } },
 });
 
+/** Brings each record's facility in from its booking (payments do not store one). Only a single stage's worth of work per input. */
+const bookingFacility = (tenant: TenantContext, bookingIdField: string): PipelineStage[] => [
+  {
+    $lookup: {
+      from: Booking.collection.name,
+      localField: bookingIdField,
+      foreignField: '_id',
+      pipeline: [{ $match: { tenantId: tenant.tenantId } }, { $project: { facilityId: 1 } }],
+      as: 'booking',
+    },
+  },
+  { $set: { facilityId: { $first: '$booking.facilityId' } } },
+];
+
 export async function getCollectionsReport(tenant: TenantContext, query: CollectionsReportQuery): Promise<CollectionsReportDto> {
   const timeZone = tenant.business.timezone;
-  const pipeline: PipelineStage[] = [
-    { $match: { tenantId: tenant.tenantId, status: 'valid', receivedAt: periodBounds(tenant, query) } },
-    {
-      $lookup: {
-        from: Booking.collection.name,
-        localField: 'bookingId',
-        foreignField: '_id',
-        pipeline: [{ $match: { tenantId: tenant.tenantId } }, { $project: { facilityId: 1 } }],
-        as: 'booking',
-      },
-    },
-    { $set: { facilityId: { $first: '$booking.facilityId' } } },
-    ...(query.facilityId ? [{ $match: { facilityId: new Types.ObjectId(query.facilityId) } }] : []),
-    {
-      $facet: {
-        byDay: [groupBy({ $dateToString: { format: '%Y-%m-%d', date: '$receivedAt', timezone: timeZone } })],
-        byFacility: [groupBy('$facilityId')],
-        byMethod: [groupBy('$method')],
-      },
-    },
-  ];
+  const match: PipelineStage = { $match: { tenantId: tenant.tenantId, status: 'valid', receivedAt: periodBounds(tenant, query) } };
+  const dayGroup = groupBy({ $dateToString: { format: '%Y-%m-%d', date: '$receivedAt', timezone: timeZone } });
+  // Without a facility filter, the facility is looked up once per booking that took money, not once per record.
+  const pipeline: PipelineStage[] = query.facilityId
+    ? [
+        match,
+        ...bookingFacility(tenant, 'bookingId'),
+        { $match: { facilityId: new Types.ObjectId(query.facilityId) } },
+        { $facet: { byDay: [dayGroup], byFacility: [groupBy('$facilityId')], byMethod: [groupBy('$method')] } },
+      ]
+    : [
+        match,
+        {
+          $facet: {
+            byDay: [dayGroup],
+            byFacility: [
+              { $group: { _id: { key: '$bookingId', kind: '$kind' }, totalPaise: { $sum: '$amountPaise' }, records: { $sum: 1 } } },
+              ...bookingFacility(tenant, '_id.key').map((stage) => stage as PipelineStage.FacetPipelineStage),
+              {
+                $group: {
+                  _id: { key: '$facilityId', kind: '$_id.kind' },
+                  totalPaise: { $sum: '$totalPaise' },
+                  records: { $sum: '$records' },
+                },
+              },
+            ],
+            byMethod: [groupBy('$method')],
+          },
+        },
+      ];
   const [facets] = await Payment.aggregate<CollectionsFacets>(pipeline);
   const byDay = fold(facets?.byDay ?? [], (date) => date);
   const byMethod = fold(facets?.byMethod ?? [], (method) => method);

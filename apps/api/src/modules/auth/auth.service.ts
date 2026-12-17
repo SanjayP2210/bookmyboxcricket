@@ -64,15 +64,17 @@ export async function login(
   // Checked only after the password, so the disabled message never reveals that an address is registered.
   if (user.status !== 'active') throw AppError.accountDisabled();
 
-  await resetRateLimit(emailKey);
-  const businesses = await listAccessibleBusinesses(user._id);
+  const [, businesses] = await Promise.all([resetRateLimit(emailKey), listAccessibleBusinesses(user._id)]);
   const defaultTenantId = defaultBusinessId(businesses);
   const tenant = defaultTenantId ? await resolveTenantContext(user._id, defaultTenantId) : null;
   const session = await createSession(user._id, input.rememberMe, context, tenant?.tenantId ?? null);
-  if (previousToken) await revokeSessionByToken(previousToken);
   const lastLoginAt = new Date();
-  await User.updateOne({ _id: user._id }, { $set: { lastLoginAt } });
-  await recordAudit({ action: 'auth.login', actorId: user._id, targetUserId: user._id, context });
+  // Independent of each other, so they run together.
+  await Promise.all([
+    previousToken ? revokeSessionByToken(previousToken) : undefined,
+    User.updateOne({ _id: user._id }, { $set: { lastLoginAt } }),
+    recordAudit({ action: 'auth.login', actorId: user._id, targetUserId: user._id, context }),
+  ]);
 
   const authUser = toAuthUser(
     { _id: user._id, fullName: user.fullName, email: user.email, platformRole: user.platformRole, lastLoginAt },
@@ -93,15 +95,19 @@ export async function authenticateSessionToken(token: string): Promise<AuthConte
   const session = await findActiveSession(token);
   if (!session) return null;
 
-  const user = await User.findById(session.userId);
+  // The user and the business access do not depend on each other, so they are read together. Both are still checked
+  // on every request: a disabled user or a removed membership takes effect at once.
+  const [user, tenant] = await Promise.all([
+    User.findById(session.userId).select('fullName email platformRole status lastLoginAt').lean(),
+    session.activeTenantId ? resolveTenantContext(session.userId, session.activeTenantId) : null,
+  ]);
   if (!user || user.status !== 'active') {
     await revokeUserSessions(session.userId);
     return null;
   }
 
-  const tenant = session.activeTenantId ? await resolveTenantContext(user._id, session.activeTenantId) : null;
   return {
-    sessionId: session.id,
+    sessionId: session._id.toString(),
     csrfToken: session.csrfToken,
     user: toAuthUser(user, tenant?.business.role ?? null),
     tenant,

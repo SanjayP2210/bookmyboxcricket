@@ -14,7 +14,11 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "bootstrap:super-admin": "tsx src/scripts/bootstrap-super-admin.ts",
-    "db:indexes": "tsx src/scripts/sync-indexes.ts"
+    "db:indexes": "tsx src/scripts/sync-indexes.ts",
+    "db:index:payments": "tsx src/scripts/payments-index.ts",
+    "db:reconcile:bookings": "tsx src/scripts/reconcile-bookings.ts",
+    "db:backfill:balance": "tsx src/scripts/backfill-balances.ts",
+    "perf": "tsx src/perf/bench.ts"
   },
   "dependencies": {
     "@bookmyboxcricket/shared": "*",

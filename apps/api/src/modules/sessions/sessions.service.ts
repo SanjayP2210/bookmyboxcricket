@@ -40,9 +40,11 @@ export async function createSession(
   };
 }
 
-/** The unexpired session for a cookie token, or null. */
+/** The unexpired session for a cookie token (only what authentication needs), or null. */
 export function findActiveSession(token: string) {
-  return Session.findOne({ tokenHash: hashToken(token), expiresAt: { $gt: new Date() } });
+  return Session.findOne({ tokenHash: hashToken(token), expiresAt: { $gt: new Date() } })
+    .select('userId csrfToken activeTenantId')
+    .lean();
 }
 
 /** Points a session at another business. Callers must first check the user's access to it. */

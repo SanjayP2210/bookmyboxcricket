@@ -58,6 +58,20 @@ Remove-Item Env:MONGODB_URI
 
 The bootstrap command prints the target host and database and asks for confirmation before prompting for the name, email and password. It refuses if a Super Admin already exists. Everyone else is then created from **User Management** in the app. Run `npm run db:indexes` again whenever a release adds indexes; it only creates missing ones. The booking import release adds the `booking_import_batches` and `booking_import_rows` collections and an import index on `bookings` (see [docs/booking-import.md](./docs/booking-import.md)). The payments and dashboard release adds listing indexes on `payments` and `bookings` (see [docs/payments-dashboard.md](./docs/payments-dashboard.md)).
 
+
+### Payments "largest first" index
+
+Sorting the payments list by amount reads the index `{ tenantId: 1, amountPaise: -1, receivedAt: -1, _id: -1 }` (name `tenantId_1_amountPaise_-1_receivedAt_-1__id_-1`). It replaces the older `{ tenantId, amountPaise, receivedAt }` index, which is a prefix of it. A dedicated script rolls it out without running the full `db:indexes`:
+
+1. Check what exists (read-only, in mongosh): `db.payments.getIndexes().map(i => i.name)`.
+2. If the index is missing, run it off-peak from a trusted machine, with `MONGODB_URI` pointing at production:
+   ```powershell
+   npm run db:index:payments -w @bookmyboxcricket/api -- --confirm
+   ```
+3. It refuses without `--confirm`, inside a Vercel deployment, or with no `MONGODB_URI`. It prints the target host and database (never the credentials), skips if the index exists, creates only this index, and never drops or changes another.
+4. Verify: `db.payments.find({tenantId: <id>}).sort({amountPaise:-1, receivedAt:-1, _id:-1}).limit(20).explain("executionStats")` shows an `IXSCAN` on that index and no `SORT` stage.
+5. Optional, later and only after confirming it is unused: drop the old prefix index `tenantId_1_amountPaise_-1_receivedAt_-1` by hand. The script never does this. Check usage first with `db.payments.aggregate([{ $indexStats: {} }])`.
+
 If every Super Admin is ever locked out (for example, all disabled), recovery is a manual database operation: there is deliberately no HTTP route that can create or restore a Super Admin.
 
 ## CORS: adding trusted origins later
