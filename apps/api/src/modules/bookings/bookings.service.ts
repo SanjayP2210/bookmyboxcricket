@@ -1,4 +1,5 @@
 import {
+  bookingBalancePaise,
   bookingSlotsToUtc,
   formatPaise,
   hasPermission,
@@ -258,6 +259,8 @@ export async function updateBooking(
         );
       }
       booking.pricePaise = input.pricePaise;
+      // Same save, same transaction: the balance follows the new price and the current totals.
+      booking.balancePaise = bookingBalancePaise(booking);
       changed.push('pricePaise');
     }
     if (input.notes !== undefined && input.notes !== booking.notes) {
@@ -370,6 +373,7 @@ export async function cancelBooking(
     const actor = new Types.ObjectId(actorId);
     const now = new Date();
     booking.status = 'cancelled';
+    booking.balancePaise = bookingBalancePaise(booking);
     booking.cancelledAt = now;
     booking.cancelledBy = actor;
     booking.cancellationReason = input.reason;

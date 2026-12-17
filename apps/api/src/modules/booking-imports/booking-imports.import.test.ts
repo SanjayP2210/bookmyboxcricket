@@ -1,5 +1,6 @@
 import {
   BOOKING_IMPORT_COLUMNS,
+  bookingBalancePaise,
   BOOKING_IMPORT_FILE_NAME_HEADER,
   BOOKING_IMPORT_MAPPING_HEADER,
   IDEMPOTENCY_KEY_HEADER,
@@ -152,12 +153,17 @@ async function bookingsOf(tenantId: Types.ObjectId) {
   return Booking.find({ tenantId }).sort({ reference: 1 }).lean();
 }
 
-/** The booking's stored totals equal the sums of its valid payment records. */
+/** The booking's stored totals equal the sums of its valid payment records, and its stored balance the balance they give. */
 async function expectTotalsReconcile(tenantId: Types.ObjectId) {
   for (const booking of await bookingsOf(tenantId)) {
-    const payments = await Payment.find({ bookingId: booking._id, status: 'valid', kind: 'payment' }).lean();
-    expect(booking.paidPaise).toBe(payments.reduce((total, payment) => total + payment.amountPaise, 0));
+    const valid = await Payment.find({ bookingId: booking._id, status: 'valid' }).lean();
+    const sum = (kind: string) => valid.filter((payment) => payment.kind === kind).reduce((total, payment) => total + payment.amountPaise, 0);
+    expect(booking.paidPaise).toBe(sum('payment'));
+    expect(booking.refundedPaise).toBe(sum('refund'));
     expect(booking.paidPaise).toBeLessThanOrEqual(booking.pricePaise);
+    expect(booking.balancePaise).toBe(
+      bookingBalancePaise({ pricePaise: booking.pricePaise, paidPaise: sum('payment'), refundedPaise: sum('refund'), status: booking.status }),
+    );
   }
 }
 

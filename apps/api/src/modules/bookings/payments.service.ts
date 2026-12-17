@@ -21,7 +21,7 @@ import { findCustomerIdsMatching } from '../customers/customers.service.js';
 import { attachPaymentListRefs, type PaymentRaw } from './booking-refs.js';
 import { toPaymentListItemDto } from './bookings.mapper.js';
 import { Booking } from './bookings.model.js';
-import { recordPaymentInSession, resolveReceivedAt } from './booking-transactions.js';
+import { applyBookingTotals, recordPaymentInSession, resolveReceivedAt } from './booking-transactions.js';
 import { escapeRegExp, getBooking } from './bookings.service.js';
 import { Payment, type PaymentRecord } from './payments.model.js';
 
@@ -119,11 +119,7 @@ export async function recordRefund(
       { session },
     );
     if (!refund) throw new Error('The refund was not recorded');
-    await Booking.updateOne(
-      { _id: booking._id, tenantId: tenant.tenantId },
-      { $inc: { refundedPaise: input.amountPaise } },
-      { session },
-    );
+    await applyBookingTotals(tenant.tenantId, booking._id, { refundedPaise: input.amountPaise }, session);
     await audit(
       tenant,
       actorId,
@@ -172,11 +168,11 @@ export async function voidPayment(
     payment.voidedBy = new Types.ObjectId(actorId);
     payment.voidReason = input.reason;
     await payment.save({ session });
-    const field = payment.kind === 'payment' ? 'paidPaise' : 'refundedPaise';
-    await Booking.updateOne(
-      { _id: booking._id, tenantId: tenant.tenantId },
-      { $inc: { [field]: -payment.amountPaise } },
-      { session },
+    await applyBookingTotals(
+      tenant.tenantId,
+      booking._id,
+      payment.kind === 'payment' ? { paidPaise: -payment.amountPaise } : { refundedPaise: -payment.amountPaise },
+      session,
     );
     await audit(
       tenant,

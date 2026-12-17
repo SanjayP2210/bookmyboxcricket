@@ -83,19 +83,32 @@ export interface PaymentSummary {
   paymentStatus: PaymentStatus;
 }
 
-/** The money position of a booking from its price, status and valid payment totals. */
-export function summarizePayments(booking: {
+/** The fields a booking's balance depends on. */
+export interface BookingMoneyFields {
   pricePaise: Paise;
   paidPaise: Paise;
   refundedPaise: Paise;
   status: BookingStatus;
-}): PaymentSummary {
+}
+
+/**
+ * What a booking still owes: 0 for a cancelled booking (its price is no longer due), otherwise max(0, price − net paid).
+ * The one definition of the balance. The stored `balancePaise` on a booking is a copy of this value, and the API's
+ * aggregation expression (`BOOKING_BALANCE_EXPR`) mirrors it. Completed and no-show bookings still owe their balance.
+ */
+export function bookingBalancePaise(booking: BookingMoneyFields): Paise {
+  if (booking.status === 'cancelled') return 0;
+  return Math.max(0, booking.pricePaise - (booking.paidPaise - booking.refundedPaise));
+}
+
+/** The money position of a booking from its price, status and valid payment totals. */
+export function summarizePayments(booking: BookingMoneyFields): PaymentSummary {
   const netPaidPaise = booking.paidPaise - booking.refundedPaise;
   const base = { pricePaise: booking.pricePaise, paidPaise: booking.paidPaise, refundedPaise: booking.refundedPaise, netPaidPaise };
   if (booking.status === 'cancelled') {
     return { ...base, balancePaise: 0, retainedPaise: netPaidPaise, paymentStatus: netPaidPaise > 0 ? 'retained' : 'none' };
   }
-  const balancePaise = Math.max(0, booking.pricePaise - netPaidPaise);
+  const balancePaise = bookingBalancePaise(booking);
   const paymentStatus: PaymentStatus = balancePaise === 0 ? 'paid' : netPaidPaise > 0 ? 'partial' : 'unpaid';
   return { ...base, balancePaise, retainedPaise: 0, paymentStatus };
 }

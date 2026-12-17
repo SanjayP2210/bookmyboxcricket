@@ -32,6 +32,12 @@ export interface PaymentRecord {
   updatedAt: Date;
 }
 
+/**
+ * "Largest first" on the payments list: amount, then date received, with the _id tie-break the list sorts by, so the
+ * page is read from the index instead of sorted in memory. Shared with `npm run db:index:payments`.
+ */
+export const PAYMENTS_LARGEST_FIRST_INDEX = { tenantId: 1, amountPaise: -1, receivedAt: -1, _id: -1 } as const;
+
 const paymentSchema = new Schema<PaymentRecord>(
   {
     tenantId: { type: Schema.Types.ObjectId, ref: 'Business', required: true },
@@ -55,9 +61,7 @@ const paymentSchema = new Schema<PaymentRecord>(
 paymentSchema.index({ tenantId: 1, bookingId: 1, createdAt: 1 });
 // The payments list and dashboard totals: by date received (with stable tie-breaks), by amount, and recent activity.
 paymentSchema.index({ tenantId: 1, receivedAt: -1, createdAt: -1, _id: -1 });
-paymentSchema.index({ tenantId: 1, amountPaise: -1, receivedAt: -1 });
-// The same, with the _id tie-break the list sorts by, so "largest first" reads the index instead of sorting in memory.
-paymentSchema.index({ tenantId: 1, amountPaise: -1, receivedAt: -1, _id: -1 });
+paymentSchema.index({ ...PAYMENTS_LARGEST_FIRST_INDEX });
 paymentSchema.index({ tenantId: 1, createdAt: -1, _id: -1 });
 
 export const Payment = mongoose.model<PaymentRecord>('Payment', paymentSchema);
