@@ -28,6 +28,13 @@ import { Payment, type PaymentRecord } from './payments.model.js';
 const REFERENCE_PREFIX = 'BK-';
 const REFERENCE_DIGITS = 6;
 
+/**
+ * No booking is 24 hours or longer (the slot rules refuse it, imports included). Allowing a day of margin for clock
+ * changes, a booking that overlaps a moment cannot have started more than this long before it. Adding that lower bound
+ * to `startAt` lets the index skip the business's whole earlier history instead of reading it all; the answer is the same.
+ */
+export const MAX_BOOKING_SPAN_MS = 48 * 60 * 60 * 1000;
+
 const fieldError = (path: string, message: string) => AppError.validation([{ path, message }], message);
 
 /** BK-000042. Past 999999 the number simply grows (BK-1000000). */
@@ -66,7 +73,7 @@ export async function assertSlotFree(
     tenantId: tenant.tenantId,
     facilityId,
     status: { $in: SLOT_HOLDING_STATUSES },
-    startAt: { $lt: slot.endAt },
+    startAt: { $gt: new Date(slot.startAt.getTime() - MAX_BOOKING_SPAN_MS), $lt: slot.endAt },
     endAt: { $gt: slot.startAt },
     ...(exceptBookingId ? { _id: { $ne: exceptBookingId } } : {}),
   })
