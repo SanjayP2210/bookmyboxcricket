@@ -26,7 +26,7 @@ function answer(url: string): Response | undefined {
   if (url.includes('/reports/bookings')) {
     return ok({ byStatus: STATUS_COUNTS.map(([status, bookings]) => ({ status, bookings, valuePaise: 0 })) });
   }
-  if (url.includes('/dashboard')) return ok(dashboard());
+  if (url.includes('/dashboard?')) return ok(dashboard());
   if (url.includes('/bookings/schedule')) {
     return ok([
       booking({ id: 'over', reference: 'BK-000010', customer: { id: 'c10', name: 'Over Olivia', mobile: '9000000010' }, startAt: hoursFromNow(-3), endAt: hoursFromNow(-2), local: today }),
@@ -54,7 +54,7 @@ describe('Dashboard on phones', () => {
     expect(todayPanel.getByText('₹750.00')).toBeTruthy();
     expect(todayPanel.getByText('On 3 bookings already started')).toBeTruthy();
     // Today's collections come from the dashboard API asked for today only.
-    expect(fetchedUrls(fetchMock, '/dashboard').some((url) => url.includes(`from=${TODAY}&to=${TODAY}`))).toBe(true);
+    expect(fetchedUrls(fetchMock, '/dashboard?').some((url) => url.includes(`from=${TODAY}&to=${TODAY}`))).toBe(true);
     expect(links(screen.getByRole('navigation', { name: 'Quick actions' }))).toEqual(['New booking', 'Schedule', 'Add customer', 'Collect dues']);
   });
 
@@ -81,7 +81,7 @@ describe('Dashboard on phones', () => {
 
   it('gives Staff no money, reports or dues, and does not ask for them', async () => {
     const fetchMock = stubBusinessApi('STAFF', (url) =>
-      url.includes('/dashboard') ? ok(dashboard({ money: null, recentPayments: null })) : answer(url),
+      url.includes('/dashboard?') ? ok(dashboard({ money: null, recentPayments: null })) : answer(url),
     );
     renderDashboard();
     expect(await screen.findByRole('region', { name: 'Today' })).toBeTruthy();
@@ -94,9 +94,9 @@ describe('Dashboard on phones', () => {
   it('shows an error with a retry for each part', async () => {
     let fail = true;
     stubBusinessApi('STAFF', (url) =>
-      fail && url.includes('/dashboard')
+      fail && url.includes('/dashboard?')
         ? jsonResponse(500, { success: false, error: { code: 'INTERNAL_ERROR', message: 'Down' } })
-        : url.includes('/dashboard')
+        : url.includes('/dashboard?')
           ? ok(dashboard({ money: null, recentPayments: null }))
           : answer(url),
     );
@@ -418,7 +418,7 @@ describe('Dashboard: one combined card per ongoing booking', () => {
 
   it('shows Staff the same card, with figures from the bookings they already see', async () => {
     stubBusinessApi('STAFF', (url) =>
-      url.includes('/dashboard') ? ok(dashboard({ money: null, recentPayments: null })) : withSchedule(() => [live('part', 'Part Pia', 150_000, 50_000)])(url),
+      url.includes('/dashboard?') ? ok(dashboard({ money: null, recentPayments: null })) : withSchedule(() => [live('part', 'Part Pia', 150_000, 50_000)])(url),
     );
     renderDashboard();
     const ongoing = await ongoingRegion();

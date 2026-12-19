@@ -3,6 +3,7 @@ import {
   hasPermission,
   todayInTimeZone,
   type DashboardDto,
+  type DashboardQuery,
 } from '@bookmyboxcricket/shared';
 import { CalendarCheck, CalendarRange, CalendarX, Hourglass, IndianRupee, Wallet } from 'lucide-react';
 import { useSearchParams } from 'react-router';
@@ -14,10 +15,10 @@ import { PageLoader } from '@/components/ui/Spinner';
 import { StatCard } from '@/components/ui/StatCard';
 import { useSession } from '@/features/auth/use-session';
 import { useActiveBusiness } from '@/features/bookings/booking-ui';
-import { SystemStatusCard } from '@/features/system/SystemStatusCard';
 import { getErrorMessage } from '@/lib/api-client';
 import { useIsDesktop } from '@/lib/hooks/use-media-query';
 import { parseDashboardPeriod, toDashboardSearchParams, type ResolvedPeriod } from './dashboard-period';
+import { PaymentMethodDistributionCard } from './AnalyticsCards';
 import { MobileDashboard } from './MobileDashboard';
 import { describePeriod, PeriodPicker } from './PeriodPicker';
 import { RecentBookingsCard, RecentPaymentsCard } from './RecentActivity';
@@ -56,13 +57,13 @@ function Dashboard({ today }: { today: string }) {
       ) : dashboard.isError ? (
         <ErrorState title="The dashboard could not be loaded" message={getErrorMessage(dashboard.error)} onRetry={() => void dashboard.refetch()} />
       ) : (
-        <DashboardContent data={dashboard.data} periodText={periodText} />
+        <DashboardContent data={dashboard.data} query={{ from: resolved.from, to: resolved.to }} periodText={periodText} />
       )}
     </>
   );
 }
 
-function DashboardContent({ data, periodText }: { data: DashboardDto; periodText: string }) {
+function DashboardContent({ data, query, periodText }: { data: DashboardDto; query: DashboardQuery; periodText: string }) {
   const { bookings, money, recentBookings, recentPayments } = data;
   const hasCollections = money !== null && (money.collectedPaise > 0 || money.refundedPaise > 0);
 
@@ -104,13 +105,15 @@ function DashboardContent({ data, periodText }: { data: DashboardDto; periodText
 
       <div className="mt-6 grid gap-6 lg:grid-cols-3">
         {money ? (
-          <Card title="Daily collections" description={`Received minus refunded, ${periodText}`} className="lg:col-span-2">
-            <RevenueTrendChart data={hasCollections ? money.daily.map((day) => ({ date: day.date, revenuePaise: day.netPaise })) : []} />
-          </Card>
+          <>
+            <Card title="Daily collections" description={`Received minus refunded, ${periodText}`} className="lg:col-span-2">
+              <RevenueTrendChart data={hasCollections ? money.daily.map((day) => ({ date: day.date, revenuePaise: day.netPaise })) : []} />
+            </Card>
+            <PaymentMethodDistributionCard query={query} periodText={periodText} className="lg:self-start" />
+          </>
         ) : (
-          <RecentBookingsCard bookings={recentBookings} className="lg:col-span-2" />
+          <RecentBookingsCard bookings={recentBookings} className="lg:col-span-3" />
         )}
-        <SystemStatusCard className="lg:self-start" />
       </div>
 
       {money && (
