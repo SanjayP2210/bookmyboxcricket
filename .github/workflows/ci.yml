@@ -55,6 +55,12 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
 
+      # Fetch the pinned binary once (run from apps/api so its package.json config picks the version). Without it, the
+      # test files start in parallel and race to download it into the same folder.
+      - name: Download the MongoDB test binary
+        working-directory: apps/api
+        run: node -e "require('mongodb-memory-server').MongoBinary.getPath().then((p) => console.log('MongoDB binary ready:', p))"
+
       - name: Test
         run: npm test
 

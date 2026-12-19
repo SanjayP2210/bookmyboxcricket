@@ -37,16 +37,18 @@ A newer push to the same pull request or branch cancels the run still in progres
 |---|---|---|
 | Install dependencies | `npm ci` | Clean install from the root `package-lock.json`; npm's download cache is keyed on that lockfile. |
 | Typecheck | `npm run typecheck` | Builds `packages/shared`, then `tsc --noEmit` in shared, api and web. |
+| Download the MongoDB test binary | `MongoBinary.getPath()` in `apps/api` | Fetches the pinned MongoDB binary once (or takes it from the cache), so the parallel test files don't race to download it. |
 | Test | `npm test` | Builds shared, then `vitest run` in shared, api and web. This is the full suite; nothing is skipped. |
 | Build | `npm run build` | Production build of shared, then api, then web (the web build includes its own typecheck and the PWA service worker). |
 
-These are the root scripts in `package.json`; the workflow does not define its own commands.
+Install, typecheck, test and build are the root scripts in `package.json`. The only command the workflow defines itself is the binary download, which prepares the tests and checks nothing.
 
 ## Database safety
 
 - **The API tests** start a throwaway MongoDB with `mongodb-memory-server` (`apps/api/src/test/helpers.ts`, plus the script tests), using a one-node replica set because bookings use transactions.
 - **`apps/api/vitest.config.ts`** sets `MONGODB_URI` to an empty string for every test, so no test can reach a real cluster.
-- **The MongoDB binary** is downloaded at install time. Its version is pinned in `apps/api/package.json` (`config.mongodbMemoryServer.version`). It is stored in `MONGOMS_DOWNLOAD_DIR` and cached between runs.
+- **The MongoDB binary** is downloaded by its own step before the tests. Its version is pinned in `apps/api/package.json` (`config.mongodbMemoryServer.version`). It is stored in `MONGOMS_DOWNLOAD_DIR` and cached between runs.
+  - Without that step, several test files start at once and race to download it, failing with `UnableToUnlockLockfileError`.
 - **No `.env` file exists in CI**, and the workflow sets no database variables. `config/env.ts` loads `.env` only if it exists.
 
 ## Reading a failed run
