@@ -107,7 +107,7 @@ describe('Dashboard', () => {
   beforeEach(() => setScreen('desktop'));
 
   it('shows owners real booking counts, money figures, the collections chart and recent activity', async () => {
-    stubBusinessApi('BUSINESS_OWNER', (url) => (url.includes('/dashboard') ? ok(dashboardData()) : undefined));
+    stubBusinessApi('BUSINESS_OWNER', (url) => (url.includes('/dashboard?') ? ok(dashboardData()) : undefined));
     renderDashboard();
     expect(await screen.findByText('31')).toBeTruthy();
     expect(within(card("Today's bookings")).getByText('4')).toBeTruthy();
@@ -130,7 +130,7 @@ describe('Dashboard', () => {
 
   it('gives Staff booking counts and recent bookings, but no money figures', async () => {
     stubBusinessApi('STAFF', (url) =>
-      url.includes('/dashboard') ? ok(dashboardData({ money: null, recentPayments: null })) : undefined,
+      url.includes('/dashboard?') ? ok(dashboardData({ money: null, recentPayments: null })) : undefined,
     );
     renderDashboard();
     expect(await screen.findByText('31')).toBeTruthy();
@@ -142,17 +142,17 @@ describe('Dashboard', () => {
   });
 
   it('asks for this month by default and for the chosen period', async () => {
-    const fetchMock = stubBusinessApi('BUSINESS_OWNER', (url) => (url.includes('/dashboard') ? ok(dashboardData()) : undefined));
+    const fetchMock = stubBusinessApi('BUSINESS_OWNER', (url) => (url.includes('/dashboard?') ? ok(dashboardData()) : undefined));
     renderDashboard();
     await screen.findByText('31');
-    expect(fetchedUrls(fetchMock, '/dashboard')[0]).toContain(`from=${TODAY.slice(0, 8)}01&to=${TODAY}`);
+    expect(fetchedUrls(fetchMock, '/dashboard?')[0]).toContain(`from=${TODAY.slice(0, 8)}01&to=${TODAY}`);
 
     fireEvent.change(screen.getByLabelText('Period'), { target: { value: 'today' } });
-    await waitFor(() => expect(fetchedUrls(fetchMock, '/dashboard').at(-1)).toContain(`from=${TODAY}&to=${TODAY}`));
+    await waitFor(() => expect(fetchedUrls(fetchMock, '/dashboard?').at(-1)).toContain(`from=${TODAY}&to=${TODAY}`));
 
     fireEvent.change(screen.getByLabelText('Period'), { target: { value: 'custom' } });
     fireEvent.change(await screen.findByLabelText('From date'), { target: { value: '2026-11-01' } });
-    await waitFor(() => expect(fetchedUrls(fetchMock, '/dashboard').at(-1)).toContain(`from=2026-11-01&to=${TODAY}`));
+    await waitFor(() => expect(fetchedUrls(fetchMock, '/dashboard?').at(-1)).toContain(`from=2026-11-01&to=${TODAY}`));
   });
 
   it('shows zeros, an empty chart and getting-started steps for a new business', async () => {
@@ -171,7 +171,7 @@ describe('Dashboard', () => {
         daily: [{ date: TODAY, netPaise: 0 }],
       },
     });
-    stubBusinessApi('BUSINESS_OWNER', (url) => (url.includes('/dashboard') ? ok(empty) : undefined));
+    stubBusinessApi('BUSINESS_OWNER', (url) => (url.includes('/dashboard?') ? ok(empty) : undefined));
     renderDashboard();
     expect(await screen.findByText('No bookings yet')).toBeTruthy();
     expect(screen.getByText('No chart data')).toBeTruthy();
@@ -183,7 +183,7 @@ describe('Dashboard', () => {
   it('shows an error with a retry', async () => {
     let fail = true;
     stubBusinessApi('BUSINESS_OWNER', (url) => {
-      if (!url.includes('/dashboard')) return undefined;
+      if (!url.includes('/dashboard?')) return undefined;
       return fail ? jsonResponse(500, { success: false, error: { code: 'INTERNAL_ERROR', message: 'Database unavailable' } }) : ok(dashboardData());
     });
     renderDashboard();

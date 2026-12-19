@@ -3,6 +3,7 @@ import {
   formatPaise,
   hasPermission,
   type DashboardDto,
+  type DashboardQuery,
   type ListBookingsQuery,
   type Permission,
 } from '@bookmyboxcricket/shared';
@@ -36,6 +37,7 @@ import { cn } from '@/lib/cn';
 import { formatLocalDate } from '@/lib/format';
 import { parseDashboardPeriod, toDashboardSearchParams } from './dashboard-period';
 import { OngoingBookingCard } from './OngoingBookingCard';
+import { PaymentMethodDistributionCard } from './AnalyticsCards';
 import { describePeriod, PeriodPicker } from './PeriodPicker';
 import { RecentBookingsCard, RecentPaymentsCard } from './RecentActivity';
 import { useDashboard } from './use-dashboard';
@@ -305,7 +307,7 @@ function PeriodFigures({ today, canSeeReports }: { today: string; canSeeReports:
         <div className="space-y-4">
           <PeriodCards data={dashboard.data} periodText={periodText} />
           {canSeeReports && <StatusOverview from={from} to={to} today={today} periodText={periodText} />}
-          <PeriodActivity data={dashboard.data} periodText={periodText} />
+          <PeriodActivity data={dashboard.data} query={{ from, to }} periodText={periodText} />
         </div>
       )}
     </section>
@@ -371,9 +373,11 @@ function StatusOverview({ from, to, today, periodText }: { from: string; to: str
 
 function PeriodActivity({
   data: { money, recentBookings, recentPayments },
+  query,
   periodText,
 }: {
   data: DashboardDto;
+  query: DashboardQuery;
   periodText: string;
 }) {
   const hasCollections = money !== null && (money.collectedPaise > 0 || money.refundedPaise > 0);
@@ -386,6 +390,7 @@ function PeriodActivity({
           />
         </Card>
       )}
+      {money && <PaymentMethodDistributionCard query={query} periodText={periodText} />}
       <RecentBookingsCard bookings={recentBookings} showReference={false} />
       {money && <RecentPaymentsCard payments={recentPayments ?? []} />}
     </>
