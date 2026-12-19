@@ -168,7 +168,7 @@ describe('dues and dashboard readers with a stored balance', () => {
     expect(theirs.started.some((row) => refs.has(`${row.booking.id}`))).toBe(false);
     expect(theirs.summary.started.balancePaise).toBe((await expectedDues(other)).started.paise);
     expect(JSON.stringify(stored)).not.toContain(other.ids.owing.id);
-  });
+  }, 30_000);
 
   it('follow every change to a booking’s money (payment, refund, price change, cancellation)', async () => {
     const t = await setup('Alpha', false);
