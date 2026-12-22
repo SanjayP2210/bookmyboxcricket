@@ -7,12 +7,15 @@ import { Business } from '../modules/businesses/businesses.model.js';
 import { Customer } from '../modules/customers/customers.model.js';
 import { Facility } from '../modules/facilities/facilities.model.js';
 import { Membership } from '../modules/memberships/memberships.model.js';
+import { WebsiteMedia } from '../modules/websites/website-media.model.js';
+import { BusinessWebsite } from '../modules/websites/websites.model.js';
 import { PasswordToken } from '../modules/password-tokens/password-tokens.model.js';
 import { RateLimit } from '../modules/rate-limits/rate-limits.model.js';
 import { Session } from '../modules/sessions/sessions.model.js';
 import { User } from '../modules/users/users.model.js';
 
-const MODELS = [
+/** Every model with indexes. A new model with indexes must be added here, or `db:indexes` never creates them. */
+export const INDEXED_MODELS = [
   User,
   Session,
   PasswordToken,
@@ -27,14 +30,18 @@ const MODELS = [
   Counter,
   BookingImportBatch,
   BookingImportRow,
+  BusinessWebsite,
+  WebsiteMedia,
 ];
 
 /**
- * Creates every declared index (unique email, TTL expiry, ...). Production disables Mongoose's autoIndex, so run
- * this deliberately: the bootstrap command and `npm run db:indexes` call it. Existing indexes are left untouched.
+ * Creates every declared index, with no check of what is already there. For tests and the local benchmark, which run on
+ * throwaway databases. **Never call it from a command that can point at a remote database**: `npm run db:indexes` is that
+ * command (it names its target, checks for conflicts and duplicate data first, and needs `--confirm`). The bootstrap
+ * command used to call this and no longer does.
  */
 export async function ensureIndexes(): Promise<void> {
-  for (const model of MODELS) {
+  for (const model of INDEXED_MODELS) {
     await model.createIndexes();
   }
 }

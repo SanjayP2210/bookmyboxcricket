@@ -76,7 +76,8 @@ A single `.env` at the repository root serves both apps. See `.env.example`.
 | `npm run build` | Production build: shared → api (`apps/api/dist`) → web (`apps/web/dist`) |
 | `npm start` | Start the built API |
 | `npm run bootstrap:super-admin` | One-time: create the first Platform Super Admin (see above) |
-| `npm run db:indexes` | Create the API's MongoDB indexes. Production does not build them automatically |
+| `npm run db:check-indexes -w @bookmyboxcricket/api -- --confirm --expect <host>/<database>` | Read-only: compare the declared indexes with a database and look for data that would block a unique index (see [DEPLOYMENT.md](./DEPLOYMENT.md#database-setup-once-per-database)) |
+| `npm run db:indexes -w @bookmyboxcricket/api -- --confirm --expect <host>/<database>` | Create the missing MongoDB indexes. Resolves and prints its target (the string must name a database), requires `--expect` and stops unless it matches, needs `--confirm`, creates one index at a time, waits at most `--timeout-seconds` (default 600) per index without cancelling anything, and never drops one. Production does not build them automatically |
 | `npm run db:reconcile:bookings -w @bookmyboxcricket/api -- --confirm --tenant <id>` | Read-only check of booking totals against the payment ledger (see [docs/booking-reconciliation.md](./docs/booking-reconciliation.md)) |
 | `npx tsx src/scripts/backfill-balances.ts --confirm --tenant <id>` (in `apps/api`) | One-time backfill of bookings' `balancePaise`; dry run unless `--apply` (see [docs/booking-balance-backfill.md](./docs/booking-balance-backfill.md)) |
 | `npm run db:index:payments -w @bookmyboxcricket/api -- --confirm` | Create only the payments "largest first" index (see [DEPLOYMENT.md](./DEPLOYMENT.md#payments-largest-first-index)) |

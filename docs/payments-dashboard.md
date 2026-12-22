@@ -50,7 +50,7 @@ Voided records never count in any total. A booking's balance is the same as on i
 
 ## Indexes
 
-This release adds indexes. Run `npm run db:indexes` after deploying, because production does not build them automatically:
+This release adds indexes. Run `db:check-indexes` and then `db:indexes` after deploying (the commands and their `--confirm` flag are in [DEPLOYMENT.md](../DEPLOYMENT.md#database-setup-once-per-database)), because production does not build them automatically:
 
 - `payments`: `{ tenantId, receivedAt, createdAt, _id }` (list by date), `{ tenantId, amountPaise, receivedAt }` (list by amount), `{ tenantId, createdAt, _id }` (recent activity)
 - `bookings`: `{ tenantId, createdAt, _id }` (recent bookings)

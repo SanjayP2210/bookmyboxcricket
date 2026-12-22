@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" role="img" aria-label="Illustration of a cricket pitch seen from above">
+<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3fa34d"/><stop offset="1" stop-color="#1d6b2b"/></linearGradient>
+<linearGradient id="p" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#d9bf86"/><stop offset=".5" stop-color="#e8d3a2"/><stop offset="1" stop-color="#d1b57a"/></linearGradient></defs>
+<rect width="1600" height="1000" fill="url(#g)"/>
+<g fill="#fff" opacity=".06"><rect x="0" y="0" width="200" height="1000"/><rect x="400" y="0" width="200" height="1000"/><rect x="800" y="0" width="200" height="1000"/><rect x="1200" y="0" width="200" height="1000"/></g>
+<ellipse cx="800" cy="500" rx="760" ry="470" fill="none" stroke="#fff" stroke-opacity=".5" stroke-width="6" stroke-dasharray="2 18" stroke-linecap="round"/>
+<rect x="290" y="420" width="1020" height="160" rx="6" fill="url(#p)"/>
+<g stroke="#fff" stroke-width="6"><path d="M400 400 L400 600"/><path d="M1200 400 L1200 600"/><path d="M340 440 L400 440 M340 560 L400 560 M1200 440 L1260 440 M1200 560 L1260 560"/><path d="M330 400 L330 600 M1270 400 L1270 600"/></g>
+<g fill="#f4ecd8"><rect x="318" y="478" width="16" height="16" rx="3"/><rect x="318" y="498" width="16" height="16" rx="3"/><rect x="318" y="518" width="16" height="16" rx="3" transform="translate(0 -12)"/><rect x="1266" y="478" width="16" height="16" rx="3"/><rect x="1266" y="498" width="16" height="16" rx="3"/><rect x="1266" y="506" width="16" height="16" rx="3"/></g>
+<circle cx="960" cy="470" r="18" fill="#b4232a"/><path d="M944 466 Q960 456 976 466" stroke="#fff" stroke-width="2" fill="none"/>
+</svg>

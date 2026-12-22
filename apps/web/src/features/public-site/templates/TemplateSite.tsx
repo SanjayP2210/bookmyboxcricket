@@ -1,0 +1,121 @@
+import { getWebsiteTemplate, type PublicWebsiteDto, type WebsiteSection, type WebsiteTemplateId } from '@bookmyboxcricket/shared';
+import { cn } from '@/lib/cn';
+import { bookingLink, contactDetails, contactItems, SECTION_REGISTRY, socialLinks, visibleSections } from '../sections';
+import { buildSiteStyle } from '../themes';
+import { SITE_TEMPLATES } from './registry';
+import type { SampleKey, SampleRegion, SiteAction, TemplateContext } from './types';
+
+const NO_SAMPLES: ReadonlySet<SampleKey> = new Set();
+
+/** Which placeholder content each region shows in every template; templates declare more in `sampleUses`. */
+const REGION_SAMPLES: Partial<Record<SampleRegion, SampleKey[]>> = {
+  HERO: ['tagline', 'heroImage'],
+  ABOUT: ['about'],
+  FACILITIES: ['facilities'],
+  GALLERY: ['gallery'],
+  WHY_CHOOSE_US: ['whyChooseUs'],
+  CONTACT: ['contact'],
+  FOOTER: ['contact'],
+};
+
+/** Works out, once, what every part of a template needs from the public data. */
+export function buildTemplateContext(site: PublicWebsiteDto, templateId: WebsiteTemplateId): TemplateContext {
+  const supported = new Set(getWebsiteTemplate(templateId).supportedSections);
+  const drawn = new Set(Object.keys(SITE_TEMPLATES[templateId].sections));
+  const sections = visibleSections(site).filter((section) => supported.has(section) && (section === 'HERO' || drawn.has(section)));
+  // A section the business switched off (or the template does not show) shows nowhere else either: no facility names
+  // in a hero, no gallery photos behind a card.
+  const shown = new Set<WebsiteSection>(sections);
+  const visible: PublicWebsiteDto = {
+    ...site,
+    facilities: shown.has('FACILITIES') ? site.facilities : [],
+    gallery: shown.has('GALLERY') ? site.gallery : [],
+    whyChooseUs: shown.has('WHY_CHOOSE_US') ? site.whyChooseUs : [],
+  };
+  const nav = sections.flatMap((section) => {
+    const entry = SECTION_REGISTRY[section].nav;
+    return entry ? [entry] : [];
+  });
+  const contact = contactItems(site);
+  const booking = sections.includes('BOOK_NOW') ? bookingLink(site) : null;
+  const phone = contact.find((item) => item.key === 'phone');
+  const primary: SiteAction | null = booking
+    ? { label: 'Book Your Slot', href: booking, external: true }
+    : sections.includes('CONTACT')
+      ? { label: 'Contact us', href: '#contact', external: false }
+      : phone?.href
+        ? { label: 'Call us', href: phone.href, external: false }
+        : null;
+  return { site: visible, sections, nav, booking, primary, contact, details: contactDetails(contact), social: socialLinks(site), heroFirst: sections[0] === 'HERO' };
+}
+
+interface TemplateSiteProps {
+  site: PublicWebsiteDto;
+  templateId: WebsiteTemplateId;
+  sample?: ReadonlySet<SampleKey> | undefined;
+  showSampleMarks?: boolean | undefined;
+}
+
+/**
+ * A business website in one of the gallery templates. The page frame (skip link, landmarks, anchors, brand colours,
+ * container queries) is shared; the header, hero, sections and footer come from the template, so each design composes
+ * the page its own way. Breakpoints are container queries, so the admin preview shows the real phone and tablet layouts.
+ */
+export function TemplateSite({ site, templateId, sample = NO_SAMPLES, showSampleMarks = true }: TemplateSiteProps) {
+  const template = SITE_TEMPLATES[templateId];
+  const ctx = buildTemplateContext(site, templateId);
+  const { Header, Hero, Footer, Overlay } = template;
+  const isSample = (region: SampleRegion) =>
+    showSampleMarks && [...(REGION_SAMPLES[region] ?? []), ...(template.sampleUses?.[region] ?? [])].some((key) => sample.has(key));
+  const footerSample = isSample('FOOTER');
+
+  return (
+    <div
+      id="top"
+      data-template={templateId}
+      style={buildSiteStyle(template.theme, site.primaryColor, site.secondaryColor)}
+      className={cn(
+        '@container relative min-h-dvh overflow-x-clip bg-(color:--site-bg) font-(family-name:--site-font-body) text-(color:--site-text) antialiased',
+        template.rootClass,
+      )}
+    >
+      <a
+        href="#content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded focus:bg-white focus:px-4 focus:py-2 focus:text-black"
+      >
+        Skip to content
+      </a>
+      <Header ctx={ctx} />
+      <main id="content">
+        {ctx.sections.map((section) => {
+          const Part = section === 'HERO' ? Hero : section === 'TESTIMONIALS' ? null : template.sections[section];
+          if (!Part) return null;
+          const marked = isSample(section);
+          return (
+            <div key={section} data-section={section} data-sample={marked || undefined} className={cn(marked && 'relative outline-2 -outline-offset-4 outline-amber-400 outline-dashed')}>
+              {marked && <SampleBadge />}
+              <Part ctx={ctx} />
+            </div>
+          );
+        })}
+      </main>
+      {footerSample ? (
+        <div data-section="FOOTER" data-sample className="relative outline-2 -outline-offset-4 outline-amber-400 outline-dashed">
+          <SampleBadge />
+          <Footer ctx={ctx} />
+        </div>
+      ) : (
+        <Footer ctx={ctx} />
+      )}
+      {Overlay && <Overlay ctx={ctx} />}
+    </div>
+  );
+}
+
+function SampleBadge() {
+  return (
+    <span className="pointer-events-none absolute top-3 right-3 z-30 rounded-full bg-amber-400 px-3 py-1 font-sans text-xs font-semibold text-amber-950 shadow">
+      Sample content · not saved
+    </span>
+  );
+}

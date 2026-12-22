@@ -32,7 +32,7 @@ No functional bugs were found. Every test passes (see `PROJECT_STATUS.md` §9).
 | TD-23 | Low | No idle session timeout or rolling renewal. Sessions last a fixed 12 h, or 30 days with "remember me". | `modules/auth/auth.config.ts` |
 | TD-24 | Medium | No error tracking or alerting, so a production failure is only visible in Vercel function logs. | `middleware/error-handler.ts` |
 | TD-25 | Medium | **The repo is public.** The untracked `docs/production-performance-audit.md` describes production infrastructure and index gaps, and these audit files list security weaknesses. Review them before committing anything. | `docs/` |
-| TD-26 | Low | `sync-indexes` (`npm run db:indexes`) has no confirmation guard, unlike the other database scripts. It only creates indexes, never drops them. | `apps/api/src/scripts/sync-indexes.ts` |
+| TD-26 | ~~Low~~ **Resolved 2026-12-22** | `sync-indexes` (`npm run db:indexes`) now resolves and prints its target host and database (refusing a string with no database name), stops unless it matches a mandatory `--expect <host>/<database>`, bounds each index build with `--timeout-seconds` (default 600; a timeout stops waiting, never cancels or drops), refuses while a build is still running, needs `--confirm`, refuses on conflicts or duplicate data, creates one index at a time with progress, and never drops an index; `db:check-indexes` is the read-only check. Mongoose no longer builds indexes on a remote database by itself, and `bootstrap:super-admin` no longer creates indexes. | `apps/api/src/scripts/sync-indexes.ts` |
 
 Checked and found sound:
 

@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { siteRootDomainProblem } from '@bookmyboxcricket/shared';
 import { z } from 'zod';
 
 const DEV_CORS_ORIGINS = 'http://localhost:5173';
@@ -46,6 +47,19 @@ const envSchema = z
     /** An import request stops starting new rows after this long, to stay within serverless time limits. */
     BOOKING_IMPORT_TIME_BUDGET_MS: z.coerce.number().int().min(1000).max(300_000).default(8000),
     /**
+     * Cloudinary, for website images (signed direct uploads). All three or none: without them uploads stay disabled.
+     * The secret is used on the server only and never sent to the browser.
+     */
+    CLOUDINARY_CLOUD_NAME: optionalString,
+    CLOUDINARY_API_KEY: optionalString,
+    CLOUDINARY_API_SECRET: optionalString,
+    /**
+     * The platform root domain under which business websites get subdomains, e.g. `bookmybox.in` serves
+     * `boundarybox.bookmybox.in`. Unset: hostname-based websites are off and no hostname can be assigned (slug
+     * addresses under /sites/ keep working). `localhost` is allowed for local development.
+     */
+    PUBLIC_SITE_ROOT_DOMAIN: optionalString.transform((value) => value?.toLowerCase().replace(/\.$/, '')),
+    /**
      * Comma-separated extra browser origins allowed to call the API cross-origin. The admin app is served from
      * the same origin as the API (Vercel routes `/api/*` to this service), so production needs none by default.
      */
@@ -59,6 +73,16 @@ const envSchema = z
     ),
   })
   .superRefine((env, ctx) => {
+    const cloudinary = [env.CLOUDINARY_CLOUD_NAME, env.CLOUDINARY_API_KEY, env.CLOUDINARY_API_SECRET];
+    if (cloudinary.some(Boolean) && !cloudinary.every(Boolean)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['CLOUDINARY_CLOUD_NAME'],
+        message: 'Set CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY and CLOUDINARY_API_SECRET together, or none of them',
+      });
+    }
+    const siteRootProblem = env.PUBLIC_SITE_ROOT_DOMAIN === undefined ? null : siteRootDomainProblem(env.PUBLIC_SITE_ROOT_DOMAIN);
+    if (siteRootProblem) ctx.addIssue({ code: 'custom', path: ['PUBLIC_SITE_ROOT_DOMAIN'], message: siteRootProblem });
     for (const origin of env.CORS_ORIGINS ?? []) {
       if (!isOrigin(origin)) {
         ctx.addIssue({

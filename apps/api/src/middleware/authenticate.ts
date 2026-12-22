@@ -35,11 +35,14 @@ export const requireAuth: RequestHandler = async (req, _res, next) => {
 
 /** Must run after `requireAuth`. */
 export function requirePermission(permission: Permission): RequestHandler {
-  return (req, _res, next) => {
+  const handler: RequestHandler = (req, _res, next) => {
     const auth = getAuth(req);
     if (!hasPermission(auth.user.permissions, permission)) throw AppError.forbidden();
     next();
   };
+  // Named after its permission, so the route inventory test (routes/route-guards.test.ts) can read it from the stack.
+  Object.defineProperty(handler, 'name', { value: `requirePermission(${permission})` });
+  return handler;
 }
 
 export function getAuth(req: Request): AuthContext {

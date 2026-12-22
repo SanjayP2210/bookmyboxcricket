@@ -36,6 +36,18 @@ const ACTION_TEXT: Record<AuditAction, string> = {
   'payment.voided': 'voided a payment in',
   'booking_import.created': 'started a booking import in',
   'booking_import.completed': 'finished a booking import in',
+  'website.created': 'created the website of',
+  'website.updated': 'updated the website of',
+  'website.published': 'published the website of',
+  'website.unpublished': 'unpublished the website of',
+  'website.media_registered': 'added a website image to',
+  'website.media_updated': 'edited a website image of',
+  'website.media_deleted': 'removed a website image from',
+  'website.media_reordered': 'reordered the website gallery of',
+  'website.suspended': 'suspended the website of',
+  'website.restored': 'restored the website of',
+  'website.hostname_changed': 'changed the website hostname of',
+  'business.ownership_transferred': 'transferred the ownership of',
 };
 
 /** Self-actions read "Priya signed in"; actions on others read "Priya disabled user Zara". */
@@ -64,6 +76,18 @@ const BUSINESS_ACTIONS = new Set<AuditAction>([
   'payment.voided',
   'booking_import.created',
   'booking_import.completed',
+  'website.created',
+  'website.updated',
+  'website.published',
+  'website.unpublished',
+  'website.media_registered',
+  'website.media_updated',
+  'website.media_deleted',
+  'website.media_reordered',
+  'website.suspended',
+  'website.restored',
+  'website.hostname_changed',
+  'business.ownership_transferred',
 ]);
 
 const MEMBERSHIP_ACTIONS = new Set<AuditAction>(['membership.created', 'membership.updated']);

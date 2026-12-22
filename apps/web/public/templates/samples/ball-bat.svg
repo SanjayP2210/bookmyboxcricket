@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" role="img" aria-label="Illustration of a cricket bat and ball">
+<defs><radialGradient id="bg" cx=".3" cy=".3" r=".9"><stop offset="0" stop-color="#2a2f3a"/><stop offset="1" stop-color="#0d0f14"/></radialGradient>
+<radialGradient id="ball" cx=".35" cy=".3" r=".75"><stop offset="0" stop-color="#ff6b5c"/><stop offset=".55" stop-color="#c1121f"/><stop offset="1" stop-color="#6d0a12"/></radialGradient>
+<linearGradient id="wood" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#d8b57a"/><stop offset=".5" stop-color="#f1d9a8"/><stop offset="1" stop-color="#c59a5c"/></linearGradient></defs>
+<rect width="1600" height="1000" fill="url(#bg)"/>
+<g transform="rotate(-28 800 520)"><rect x="560" y="150" width="210" height="640" rx="40" fill="url(#wood)"/><rect x="636" y="-70" width="58" height="240" rx="22" fill="#1f2937"/><g stroke="#111827" stroke-opacity=".5" stroke-width="6"><path d="M636 -30H694M636 10H694M636 50H694M636 90H694M636 130H694"/></g><path d="M600 200 V740" stroke="#b88a4c" stroke-width="5" opacity=".5"/></g>
+<circle cx="1110" cy="640" r="170" fill="url(#ball)"/>
+<path d="M985 525 Q1110 640 1235 755" stroke="#fde68a" stroke-width="8" fill="none" opacity=".9"/><path d="M965 555 Q1090 670 1205 785" stroke="#fde68a" stroke-width="4" stroke-dasharray="10 10" fill="none" opacity=".8"/><path d="M1005 495 Q1130 610 1255 725" stroke="#fde68a" stroke-width="4" stroke-dasharray="10 10" fill="none" opacity=".8"/>
+<ellipse cx="1110" cy="860" rx="210" ry="26" fill="#000" opacity=".45"/>
+</svg>

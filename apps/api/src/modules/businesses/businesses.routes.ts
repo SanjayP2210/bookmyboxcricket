@@ -6,6 +6,7 @@ import {
   getBusiness,
   listBusinesses,
   listMembers,
+  transferOwnership,
   updateBusiness,
   updateBusinessStatus,
   updateMember,
@@ -25,3 +26,5 @@ businessesRouter.patch('/:id/status', canManage, updateBusinessStatus);
 businessesRouter.get('/:id/members', canRead, listMembers);
 businessesRouter.post('/:id/members', canManage, addMember);
 businessesRouter.patch('/:id/members/:membershipId', canManage, updateMember);
+// Ownership transfer has its own platform permission: managing members does not include it.
+businessesRouter.post('/:id/ownership-transfer', requirePermission('platform.websites.transfer'), transferOwnership);

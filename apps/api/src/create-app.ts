@@ -4,6 +4,7 @@ import helmet from 'helmet';
 import { API_V1_PREFIX } from '@bookmyboxcricket/shared';
 import { env } from './config/env.js';
 import { errorHandler } from './middleware/error-handler.js';
+import { requestId } from './middleware/request-id.js';
 import { notFoundHandler } from './middleware/not-found.js';
 import { apiV1Router } from './routes/index.js';
 
@@ -18,6 +19,7 @@ export function createApp({ corsOrigins = env.CORS_ORIGINS }: CreateAppOptions =
   // Behind one trusted proxy, take the client IP it appended to X-Forwarded-For (rate limiting, audit logs).
   app.set('trust proxy', env.TRUST_PROXY ? 1 : false);
 
+  app.use(requestId);
   app.use(helmet());
   app.use(cors({ origin: corsOrigins, credentials: true }));
   app.use(express.json({ limit: '100kb' }));

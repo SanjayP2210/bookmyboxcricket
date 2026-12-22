@@ -187,7 +187,7 @@ export async function setBusinessStatus(
 
 // ── Members ────────────────────────────────────────────────────
 
-async function getMembership(tenantId: Types.ObjectId | string, membershipId: Types.ObjectId | string): Promise<MembershipDto> {
+export async function getMembership(tenantId: Types.ObjectId | string, membershipId: Types.ObjectId | string): Promise<MembershipDto> {
   const membership = await Membership.findOne({ _id: membershipId, tenantId })
     .populate(MEMBERSHIP_POPULATE)
     .lean<MembershipLean>();

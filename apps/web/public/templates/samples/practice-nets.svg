@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" role="img" aria-label="Illustration of cricket practice nets at sunset">
+<defs><linearGradient id="s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff8a4c"/><stop offset=".55" stop-color="#ffc56b"/><stop offset="1" stop-color="#ffe3a3"/></linearGradient>
+<pattern id="m" width="26" height="26" patternUnits="userSpaceOnUse"><path d="M0 13H26M13 0V26" stroke="#2b2b2b" stroke-opacity=".35" stroke-width="1.4"/></pattern>
+<linearGradient id="t" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4c9a3f"/><stop offset="1" stop-color="#2a6b26"/></linearGradient></defs>
+<rect width="1600" height="1000" fill="url(#s)"/><circle cx="1180" cy="430" r="150" fill="#fff4d1" opacity=".85"/>
+<path d="M0 620 Q400 560 800 610 T1600 590 V1000 H0Z" fill="#c5793e" opacity=".55"/>
+<rect x="0" y="680" width="1600" height="320" fill="url(#t)"/>
+<g><path d="M120 260 L700 300 L700 900 L120 960Z" fill="url(#m)"/><path d="M700 300 L1480 260 L1480 960 L700 900Z" fill="url(#m)"/>
+<path d="M120 260 L700 300 L1480 260 M120 260 V960 M700 300 V900 M1480 260 V960" stroke="#3b3b3b" stroke-width="10" fill="none" stroke-linecap="round"/></g>
+<rect x="560" y="760" width="470" height="150" fill="#d7c08d" opacity=".9"/>
+<g fill="#f6f0e0"><rect x="770" y="700" width="12" height="80"/><rect x="792" y="700" width="12" height="80"/><rect x="814" y="700" width="12" height="80"/></g>
+</svg>

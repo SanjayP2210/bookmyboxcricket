@@ -1,0 +1,269 @@
+import {
+  MAX_WEBSITE_IMAGE_BYTES,
+  MAX_WEBSITE_MEDIA,
+  WEBSITE_IMAGE_FORMATS,
+  type RegisterWebsiteMediaInput,
+  type ReorderWebsiteMediaInput,
+  type SignWebsiteUploadInput,
+  type UpdateWebsiteMediaInput,
+  type WebsiteMediaDto,
+  type WebsiteUploadSignatureDto,
+} from '@bookmyboxcricket/shared';
+import { websiteConfigSchema } from '@bookmyboxcricket/shared';
+import { Types } from 'mongoose';
+import { AppError } from '../../utils/app-error.js';
+import type { RequestContext } from '../../utils/request-context.js';
+import { runInTransaction } from '../../utils/transaction.js';
+import { recordAudit } from '../audit-logs/audit-logs.service.js';
+import type { TenantContext } from '../auth/auth.types.js';
+import {
+  createUploadSignature,
+  destroyCloudinaryAsset,
+  fetchCloudinaryAsset,
+  getCloudinaryConfig,
+  tenantUploadFolder,
+  type CloudinaryConfig,
+} from './cloudinary.client.js';
+import { WebsiteMedia } from './website-media.model.js';
+import { toWebsiteMediaDto } from './websites.mapper.js';
+import { BusinessWebsite } from './websites.model.js';
+import { ensureWebsite } from './websites.service.js';
+
+function requireCloudinary(): CloudinaryConfig {
+  const config = getCloudinaryConfig();
+  if (!config) {
+    throw AppError.serviceUnavailable('Image uploads are not set up on this server yet. Contact your platform administrator.');
+  }
+  return config;
+}
+
+const ALLOWED_FORMATS: readonly string[] = WEBSITE_IMAGE_FORMATS;
+
+function isDuplicateKey(error: unknown): boolean {
+  return error instanceof Error && 'code' in error && error.code === 11000;
+}
+
+export async function listMedia(tenant: TenantContext, actorId: string, context: RequestContext): Promise<WebsiteMediaDto[]> {
+  const website = await ensureWebsite(tenant, actorId, context);
+  const media = await WebsiteMedia.find({ tenantId: tenant.tenantId, businessWebsiteId: website._id, archivedAt: null })
+    .sort({ type: 1, displayOrder: 1, createdAt: 1 })
+    .lean();
+  return media.map(toWebsiteMediaDto);
+}
+
+/** Signed parameters for a direct upload into this business's own folder. Needs credentials; otherwise 503. */
+export async function signUpload(
+  tenant: TenantContext,
+  actorId: string,
+  _input: SignWebsiteUploadInput,
+  context: RequestContext,
+): Promise<WebsiteUploadSignatureDto> {
+  const config = requireCloudinary();
+  await ensureWebsite(tenant, actorId, context);
+  return createUploadSignature(config, tenantUploadFolder(tenant.tenantId.toString()));
+}
+
+/**
+ * Registers an image the browser uploaded. Only the public id comes from the client: it must sit in this business's
+ * folder, and Cloudinary is asked for the asset, so type, size and URL are Cloudinary's, never the client's.
+ */
+export async function registerMedia(
+  tenant: TenantContext,
+  actorId: string,
+  input: RegisterWebsiteMediaInput,
+  context: RequestContext,
+): Promise<WebsiteMediaDto> {
+  const config = requireCloudinary();
+  const folder = tenantUploadFolder(tenant.tenantId.toString());
+  if (!input.publicId.startsWith(`${folder}/`)) {
+    throw AppError.forbidden('This image was not uploaded for your business.');
+  }
+
+  const website = await ensureWebsite(tenant, actorId, context);
+  const count = await WebsiteMedia.countDocuments({ tenantId: tenant.tenantId, businessWebsiteId: website._id, archivedAt: null });
+  if (count >= MAX_WEBSITE_MEDIA) {
+    throw AppError.conflict(`A website can hold up to ${MAX_WEBSITE_MEDIA} images. Delete one first.`);
+  }
+
+  const asset = await fetchCloudinaryAsset(config, input.publicId);
+  if (!asset) throw AppError.validation([{ path: 'publicId', message: 'The image was not found. Upload it again.' }]);
+
+  const secureHost = (() => {
+    try {
+      return new URL(asset.secureUrl);
+    } catch {
+      return null;
+    }
+  })();
+  const reject = (message: string) => AppError.validation([{ path: 'publicId', message }]);
+  if (asset.publicId !== input.publicId || asset.resourceType !== 'image') throw reject('This is not a valid image.');
+  if (!secureHost || secureHost.protocol !== 'https:' || secureHost.hostname !== 'res.cloudinary.com') {
+    throw reject('This is not a valid image.');
+  }
+  if (!ALLOWED_FORMATS.includes(asset.format)) {
+    await destroyCloudinaryAsset(config, asset.publicId);
+    throw reject(`Use a ${WEBSITE_IMAGE_FORMATS.join(', ').toUpperCase()} image.`);
+  }
+  if (asset.bytes > MAX_WEBSITE_IMAGE_BYTES) {
+    await destroyCloudinaryAsset(config, asset.publicId);
+    throw reject(`Images can be up to ${MAX_WEBSITE_IMAGE_BYTES / (1024 * 1024)} MB.`);
+  }
+
+  let displayOrder = 0;
+  if (input.type === 'GALLERY') {
+    const last = await WebsiteMedia.findOne({ tenantId: tenant.tenantId, businessWebsiteId: website._id, type: 'GALLERY', archivedAt: null })
+      .sort({ displayOrder: -1 })
+      .select('displayOrder')
+      .lean();
+    displayOrder = last ? last.displayOrder + 1 : 0;
+  }
+
+  let media;
+  try {
+    media = await WebsiteMedia.create({
+      tenantId: tenant.tenantId,
+      businessWebsiteId: website._id,
+      type: input.type,
+      cloudinaryPublicId: asset.publicId,
+      secureUrl: asset.secureUrl,
+      format: asset.format,
+      bytes: asset.bytes,
+      width: asset.width,
+      height: asset.height,
+      altText: input.altText,
+      caption: input.caption,
+      displayOrder,
+      uploadedBy: new Types.ObjectId(actorId),
+    });
+  } catch (error) {
+    if (isDuplicateKey(error)) throw AppError.conflict('This image has already been added.');
+    throw error;
+  }
+
+  await recordAudit({
+    action: 'website.media_registered',
+    actorId,
+    tenantId: tenant.tenantId,
+    businessScoped: true,
+    target: { type: 'website_media', id: media._id },
+    details: { type: input.type, bytes: asset.bytes, format: asset.format },
+    context,
+  });
+  return toWebsiteMediaDto(media.toObject());
+}
+
+/** Changes an image's alt text and/or caption. Loaded by id and tenant, so another business's image is not found. */
+export async function updateMedia(
+  tenant: TenantContext,
+  actorId: string,
+  mediaId: string,
+  input: UpdateWebsiteMediaInput,
+  context: RequestContext,
+): Promise<WebsiteMediaDto> {
+  const changes: { altText?: string | null; caption?: string | null } = {};
+  if (input.altText !== undefined) changes.altText = input.altText;
+  if (input.caption !== undefined) changes.caption = input.caption;
+  const media = await WebsiteMedia.findOneAndUpdate(
+    { _id: mediaId, tenantId: tenant.tenantId, archivedAt: null },
+    { $set: changes },
+    { new: true, runValidators: true },
+  ).lean();
+  if (!media) throw AppError.notFound('Image not found');
+  await recordAudit({
+    action: 'website.media_updated',
+    actorId,
+    tenantId: tenant.tenantId,
+    businessScoped: true,
+    target: { type: 'website_media', id: media._id },
+    details: { changed: Object.keys(changes) },
+    context,
+  });
+  return toWebsiteMediaDto(media);
+}
+
+/**
+ * Removes an image. One that the draft still picks (logo, favicon, hero) is refused. One that the live website still
+ * shows is not deleted but archived: it leaves the draft and the lists at once, and keeps serving until a later publish
+ * no longer uses it, when it is deleted for good. Anything else is deleted. Runs in a transaction that also writes the
+ * website, so it cannot race with a publish that is freezing the same image.
+ */
+export async function deleteMedia(
+  tenant: TenantContext,
+  actorId: string,
+  mediaId: string,
+  context: RequestContext,
+): Promise<{ retained: boolean }> {
+  const result = await runInTransaction(async (session) => {
+    // Loaded by id AND tenant: another business's image id is simply "not found".
+    const media = await WebsiteMedia.findOne({ _id: mediaId, tenantId: tenant.tenantId, archivedAt: null }).session(session).lean();
+    if (!media) throw AppError.notFound('Image not found');
+    const website = await BusinessWebsite.findOne({ _id: media.businessWebsiteId, tenantId: tenant.tenantId }).session(session).lean();
+
+    const id = mediaId.toLowerCase();
+    const draft = websiteConfigSchema.safeParse(website?.draft);
+    const draftUses =
+      draft.success && [draft.data.logoId, draft.data.faviconId, draft.data.hero.imageId].some((value) => value?.toLowerCase() === id);
+    if (draftUses) throw AppError.conflict('This image is in use on the website. Choose another image first.');
+
+    if (website) {
+      await BusinessWebsite.updateOne({ _id: website._id, tenantId: tenant.tenantId }, { $inc: { mediaLock: 1 } }, { session });
+    }
+    const retained = Boolean(website?.published?.mediaIds.includes(id));
+    if (retained) {
+      await WebsiteMedia.updateOne({ _id: media._id, tenantId: tenant.tenantId }, { $set: { archivedAt: new Date() } }, { session });
+    } else {
+      await WebsiteMedia.deleteOne({ _id: media._id, tenantId: tenant.tenantId }, { session });
+    }
+    await recordAudit({
+      action: 'website.media_deleted',
+      actorId,
+      tenantId: tenant.tenantId,
+      businessScoped: true,
+      target: { type: 'website_media', id: media._id },
+      details: { type: media.type, retained },
+      context,
+      session,
+    });
+    return { retained, publicId: media.cloudinaryPublicId };
+  });
+
+  const config = getCloudinaryConfig();
+  if (config && !result.retained) await destroyCloudinaryAsset(config, result.publicId);
+  return { retained: result.retained };
+}
+
+/** Sets the gallery order. The list must name every gallery image of this business exactly once. */
+export async function reorderMedia(
+  tenant: TenantContext,
+  actorId: string,
+  input: ReorderWebsiteMediaInput,
+  context: RequestContext,
+): Promise<WebsiteMediaDto[]> {
+  const website = await ensureWebsite(tenant, actorId, context);
+  const scope = { tenantId: tenant.tenantId, businessWebsiteId: website._id, type: 'GALLERY' as const, archivedAt: null };
+  const gallery = await WebsiteMedia.find(scope).select('_id').lean();
+  const known = new Set(gallery.map((media) => media._id.toString()));
+  const requested = input.ids.map((id) => id.toLowerCase());
+  if (requested.length !== known.size || requested.some((id) => !known.has(id))) {
+    throw AppError.conflict('The gallery has changed. Reload it and try again.');
+  }
+
+  if (requested.length > 0) {
+    await WebsiteMedia.bulkWrite(
+      requested.map((id, index) => ({
+        updateOne: { filter: { _id: new Types.ObjectId(id), ...scope }, update: { $set: { displayOrder: index } } },
+      })),
+    );
+  }
+
+  await recordAudit({
+    action: 'website.media_reordered',
+    actorId,
+    tenantId: tenant.tenantId,
+    businessScoped: true,
+    target: { type: 'website', id: website._id },
+    details: { count: requested.length },
+    context,
+  });
+  return listMedia(tenant, actorId, context);
+}
