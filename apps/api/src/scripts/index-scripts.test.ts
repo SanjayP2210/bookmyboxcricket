@@ -34,6 +34,7 @@ async function withDamage(body: () => Promise<void>) {
     await body();
   } finally {
     await BusinessWebsite.collection.deleteMany({});
+    await mongoose.connection.collection('website_media').deleteMany({}); // duplicates a test left would block the rebuild
     await BusinessWebsite.collection.dropIndexes(); // all but _id, including any conflicting one the test left
     await mongoose.connection.collection('website_media').dropIndexes();
     await ensureIndexes();
@@ -621,5 +622,90 @@ describe('an index still being built on the server', () => {
     }));
     expect(await runIndexCheck(OK, environment, { connect: r.connect, log: r.log, models })).toBe(0);
     expect(r.text()).not.toMatch(/WARNING/);
+  });
+});
+
+describe('finding duplicate website images', () => {
+  it('counts images registered twice, which would stop the website_media unique index being built', async () => {
+    await withDamage(async () => {
+      await mongoose.connection.collection('website_media').dropIndex('cloudinaryPublicId_1');
+      const base = { tenantId: new Types.ObjectId(), businessWebsiteId: new Types.ObjectId(), type: 'GALLERY', secureUrl: 'https://res.cloudinary.com/x/y.png', format: 'png', bytes: 1, displayOrder: 0 };
+      await mongoose.connection.collection('website_media').insertMany([
+        { ...base, cloudinaryPublicId: 'bookmybox/websites/a/same' },
+        { ...base, cloudinaryPublicId: 'bookmybox/websites/a/same' },
+        { ...base, cloudinaryPublicId: 'bookmybox/websites/a/other' },
+      ]);
+      const r = recorder();
+      expect(await runIndexCheck(OK, environment, { connect: r.connect, log: r.log })).toBe(1);
+      expect(r.text()).toMatch(/MISSING\s+website_media\.cloudinaryPublicId_1 \[unique\]: 1 group\(s\) of duplicate data/);
+      const sync = recorder();
+      expect(await runIndexSync(OK, environment, { connect: sync.connect, log: sync.log })).toBe(1);
+      expect(sync.text()).not.toMatch(/Created /);
+      expect((await mongoose.connection.collection('website_media').indexes()).map((index) => index.name)).not.toContain('cloudinaryPublicId_1');
+    });
+  });
+});
+
+describe('db:check-indexes --require-complete (the release gate)', () => {
+  const GATE = [...OK, '--require-complete'];
+
+  it('passes only when every declared index is present, and says so', async () => {
+    const r = recorder();
+    expect(await runIndexCheck(GATE, environment, { connect: r.connect, log: r.log })).toBe(0);
+    const total = (await planIndexes(INDEXED_MODELS)).length;
+    expect(r.text()).toContain(`[db] Release gate met: all ${total} declared indexes are present.`);
+  });
+
+  it('fails while an index is missing, where the plain check passes, and creates nothing', async () => {
+    await withDamage(async () => {
+      await BusinessWebsite.collection.dropIndex('tenantId_1');
+      await mongoose.connection.collection('website_media').dropIndex('cloudinaryPublicId_1');
+      const before = await names();
+      const plain = recorder();
+      expect(await runIndexCheck(OK, environment, { connect: plain.connect, log: plain.log })).toBe(0);
+      const gate = recorder();
+      expect(await runIndexCheck(GATE, environment, { connect: gate.connect, log: gate.log })).toBe(1);
+      expect(gate.text()).toMatch(/Release gate NOT met: 2 of \d+ declared index\(es\) are not in place .* Do not deploy\./);
+      expect(gate.text()).not.toMatch(/Release gate met/);
+      expect(await names()).toEqual(before);
+    });
+  });
+
+  it('fails on a conflicting index and on a build still running', async () => {
+    await withDamage(async () => {
+      await BusinessWebsite.collection.dropIndex('slug_1');
+      await BusinessWebsite.collection.createIndex({ slug: 1 }, { name: 'slug_1' }); // not unique
+      const r = recorder();
+      expect(await runIndexCheck(GATE, environment, { connect: r.connect, log: r.log })).toBe(1);
+      expect(r.text()).toMatch(/Release gate NOT met: 1 of/);
+    });
+    const building = recorder();
+    const models = buildingOn(sitesAndMedia, { business_websites: ['slug_1'] });
+    expect(await runIndexCheck(GATE, environment, { connect: building.connect, log: building.log, models })).toBe(1);
+    expect(building.text()).toMatch(/Release gate NOT met: 1 of 6/);
+  });
+
+  it('still needs --confirm and --expect, and refuses before connecting without them', async () => {
+    const noConfirm = recorder();
+    expect(await runIndexCheck(['--require-complete', '--expect', `${GOOD_HOST}/${DB_NAME}`], environment, { connect: noConfirm.connect, log: noConfirm.log })).toBe(1);
+    const noExpect = recorder();
+    expect(await runIndexCheck(['--confirm', '--require-complete'], environment, { connect: noExpect.connect, log: noExpect.log })).toBe(1);
+    expect(noExpect.text()).toMatch(/--expect <host\/database> is required/);
+    for (const r of [noConfirm, noExpect]) expect(r.connect).not.toHaveBeenCalled();
+  });
+
+  it('db:indexes followed by the gate passes, and a second db:indexes changes nothing', async () => {
+    await withDamage(async () => {
+      for (const name of ['tenantId_1', 'slug_1', 'hostname_1', 'status_1_updatedAt_-1']) await BusinessWebsite.collection.dropIndex(name);
+      const sync = recorder();
+      expect(await runIndexSync(OK, environment, { connect: sync.connect, log: sync.log })).toBe(0);
+      const gate = recorder();
+      expect(await runIndexCheck(GATE, environment, { connect: gate.connect, log: gate.log })).toBe(0);
+      const after = await names();
+      const again = recorder();
+      expect(await runIndexSync(OK, environment, { connect: again.connect, log: again.log })).toBe(0);
+      expect(again.text()).toMatch(/0 created now, 0 missing/);
+      expect(await names()).toEqual(after);
+    });
   });
 });

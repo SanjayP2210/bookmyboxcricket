@@ -76,7 +76,7 @@ Remove-Item Env:MONGODB_URI
 
 - **`--expect <host>/<database>`** is **required**. Copy the host and the database name from Atlas (for example `cluster0.abc12.mongodb.net/mydatabase`; never a connection string, and never credentials). The command resolves the host and database from `MONGODB_URI`, and **stops before connecting** unless they match exactly (the host's letter case is ignored, the database name's is not). A missing, empty, malformed or repeated `--expect` also stops it, before connecting: it can never be skipped. Both forms work: `--expect value` and `--expect=value`.
 - **`Target:`** is printed first, as `Target: <host>/<database>`. The database is the one the connection will really use: it is passed to the driver by name and checked after connecting, so the driver's silent default (`test`) can never be used. A string with no database name, an unreadable string, or a malformed multi-host string is **refused**. A well-formed multi-host string (`mongodb://h1:27017,h2:27017/<database>`) shows every host. Credentials are never printed, and error messages never repeat any part of the string.
-- **`db:check-indexes`** changes nothing: it connects without letting Mongoose build an index or a collection. It reports each declared index as PRESENT, MISSING, CONFLICT or BUILDING (a build the server is still running, which a plain listing cannot tell from a finished index), and counts data that would stop a missing unique index from being built. It exits 1 on a conflict or duplicate data.
+- **`db:check-indexes`** changes nothing: it connects without letting Mongoose build an index or a collection. It reports each declared index as PRESENT, MISSING, CONFLICT or BUILDING (a build the server is still running, which a plain listing cannot tell from a finished index), and counts data that would stop a missing unique index from being built. It exits 1 on a conflict, duplicate data or a running build; a MISSING index alone still exits 0, because it can be created. Add **`--require-complete`** to use it as a release gate: it then exits 0 only when every declared index is PRESENT, and prints `Release gate met: all <n> declared indexes are present.` (or `Release gate NOT met: …`). The flag changes only the verdict; the command still reads only.
 - **`db:indexes`** prints the same report, **refuses to create anything** if an index conflicts or duplicate data would block a unique index, and otherwise creates exactly the missing indexes **one at a time**, printing `Creating <collection>.<index> ...` and then `Created <collection>.<index>` (or `FAILED …` / `TIMED OUT …`), and ends with a summary: `<n> already present, <n> created now, <n> missing`. If one build fails it **stops there**, keeps what it already built (there is no rollback and nothing is ever dropped), and lists what was created, what failed and what was not attempted. Fix the cause, run `db:check-indexes`, and run it again: it creates only what is still missing. **Build timeout:** `db:indexes` waits at most `--timeout-seconds <n>` for each index (default 600, 1 to 86400). When that passes it **stops waiting and stops the run**; it does **not** cancel the build on the server and drops nothing, and the database may still be building the index. It prints `TIMED OUT <collection>.<index> …` and exits 1. Before running again, check whether that build is still running ("Inspecting an index build" in [docs/production-launch-checklist.md](docs/production-launch-checklist.md)); while it is, both commands show it as BUILDING and `db:indexes` refuses. Both commands refuse without `--confirm` and refuse inside Vercel. (Pass the flags with the workspace form shown: the root `npm run db:indexes` shortcut chains two npm scripts and does not forward them.)
 - **A remote database is never indexed implicitly.** Mongoose builds indexes by itself only on a local database outside production, so starting `npm run dev` or running a script with a remote `MONGODB_URI` in `.env` creates nothing there.
 
@@ -84,7 +84,7 @@ Remove-Item Env:MONGODB_URI
 
 Run `db:check-indexes` and then `db:indexes` again whenever a release adds indexes. The booking import release adds the `booking_import_batches` and `booking_import_rows` collections and an import index on `bookings` (see [docs/booking-import.md](./docs/booking-import.md)). The payments and dashboard release adds listing indexes on `payments` and `bookings` (see [docs/payments-dashboard.md](./docs/payments-dashboard.md)).
 
-**The website builder release needs `db:indexes` before it is relied on.** It adds the `business_websites` and `website_media` collections, with unique indexes on website `tenantId`, `slug` and `hostname` and on the image id, plus an `audit_logs` index on `action`. Production never creates indexes on its own, and without the unique ones two simultaneous requests could create two websites for one business or give two websites one address. Take a backup first. The full procedure, with read-only duplicate checks and rollback limits, is in [docs/production-launch-checklist.md](./docs/production-launch-checklist.md#2-database-safety-and-indexes); backup, restore and rollback are in [docs/production-readiness.md](./docs/production-readiness.md#5-database-readiness).
+**The website builder release (PR #37) has a mandatory release gate:** its indexes must be created and verified in production **before** it is deployed. Follow [Website Builder Release Gate – PR #37](#website-builder-release-gate--pr-37) below.
 
 
 ### Payments "largest first" index
@@ -101,6 +101,199 @@ Sorting the payments list by amount reads the index `{ tenantId: 1, amountPaise:
 5. Optional, later and only after confirming it is unused: drop the old prefix index `tenantId_1_amountPaise_-1_receivedAt_-1` by hand. The script never does this. Check usage first with `db.payments.aggregate([{ $indexStats: {} }])`.
 
 If every Super Admin is ever locked out (for example, all disabled), recovery is a manual database operation: there is deliberately no HTTP route that can create or restore a Super Admin.
+
+## Website Builder Release Gate – PR #37
+
+> **PR #37 must not be deployed until its required MongoDB indexes are verified in production.**
+
+PR #37 (public website builder, template gallery and contact actions) is merged into `develop`. Production is the Vercel project's `main` branch, which Vercel builds and deploys by itself on every merge. **Merging the `develop` → `main` release pull request is therefore the deployment.** Pass this gate completely before that merge. PR #38 (Website Builder access control) ships in the same release and adds no index.
+
+### Why the indexes are a prerequisite
+
+The Website Builder's duplicate protection is its unique indexes, and production never builds indexes by itself:
+
+| Write | What the code does | Without the unique index |
+|---|---|---|
+| First visit to the Website page (`getOrCreateWebsite`) | Inserts a draft and relies on the `tenantId` index to make concurrent first requests lose and re-read the winner. | Two or more websites for one business. |
+| Website address change | Checks that the slug is free, then writes. | Two businesses can take one address at the same moment. |
+| Platform hostname change | Checks that the hostname is free, then writes. | Two websites with one hostname. |
+| Image registration | Inserts and relies on the `cloudinaryPublicId` index to reject a second registration. | One image registered twice. |
+
+Creating the indexes **before** the deploy matters for a second reason: the two collections are then empty and cannot hold duplicates. Once duplicates exist, `db:indexes` refuses to build the index, and the data has to be cleaned by hand first.
+
+**Fail-closed backstop (in the code).** If the release is ever deployed without them, each of the four writes above answers `503 SERVICE_UNAVAILABLE` ("The Website Builder is not available yet…") and writes nothing, while any unique website index is missing or differs from its declaration. It logs the event `website.unique_indexes_missing`. Reads and existing websites are not affected. This is in `apps/api/src/modules/websites/website-index-guard.ts`. It prevents duplicates; it does **not** replace this gate, because until the indexes exist no business can use the Website Builder.
+
+### Required indexes
+
+The code declares **48** indexes on 16 collections (`apps/api/src/config/indexes.ts`). **41** were already declared on `main`. PR #37 adds these **7**:
+
+| Collection | Index name | Key | Options | Protects |
+|---|---|---|---|---|
+| `business_websites` | `tenantId_1` | `{ tenantId: 1 }` | **unique** | One website per business. |
+| `business_websites` | `slug_1` | `{ slug: 1 }` | **unique** | One website per address. |
+| `business_websites` | `hostname_1` | `{ hostname: 1 }` | **unique**, partial `{ hostname: { $type: "string" } }` | One website per hostname; websites without one never collide. |
+| `business_websites` | `status_1_updatedAt_-1` | `{ status: 1, updatedAt: -1 }` | | Platform website list. |
+| `website_media` | `cloudinaryPublicId_1` | `{ cloudinaryPublicId: 1 }` | **unique** | One record per uploaded image. |
+| `website_media` | `tenantId_1_businessWebsiteId_1_type_1_displayOrder_1` | `{ tenantId: 1, businessWebsiteId: 1, type: 1, displayOrder: 1 }` | | Gallery listing. |
+| `audit_logs` | `action_1_createdAt_-1` | `{ action: 1, createdAt: -1 }` | | Platform website history. |
+
+`business_websites` and `website_media` are new collections. `audit_logs` already exists; its new index is not unique. This list and the counts are checked against the code by `apps/api/src/config/website-release-gate.test.ts`, which runs in CI. If a later change adds an index, that test fails until this section is updated.
+
+### Known risk: Preview deployments and the production database
+
+The environment variables above may be set for **Preview** as well as Production. If the Preview `MONGODB_URI` points at the **production** database, every preview deployment of `develop` (which already contains PR #37) runs the Website Builder against production **before** this gate has passed and **without** its indexes. Previews built before this change have no fail-closed backstop either. *This has not been checked: Vercel settings cannot be seen from the repository.* Before step 3, look in Vercel → Settings → Environment Variables (read only; change nothing without approval):
+
+- **Preview `MONGODB_URI` absent, or a different database:** no action.
+- **Preview uses the production database:** treat any website data already there as unexpected. Step 5 checks for it. Then decide separately, with approval, whether previews should keep that access.
+
+### Approval checkpoints
+
+Nothing in this gate has been run against production. Each checkpoint needs your explicit approval, recorded with who approved it and when.
+
+| # | Approve | Changes production? |
+|---|---|---|
+| G1 | Connecting to the production database to run the **read-only** check (steps 2 to 5) | No. It reads index lists and counts duplicates. |
+| G2 | **Creating** the missing indexes (step 7) | Yes, additive only: creates indexes, never drops or changes one. |
+| G3 | **Deploying**: merging the `develop` → `main` release PR (step 10) | Yes: releases the code. |
+
+### Deployment sequence
+
+Run steps 2 to 9 in **one** PowerShell window, from a trusted machine with a checkout of the release commit (`develop` at the commit that will be merged). The checked `db:check-indexes` and `db:indexes` commands only exist from this release on. First run `npm ci` and `npm run build -w @bookmyboxcricket/shared`.
+
+**1. Verify that a backup is available.** In Atlas, open the cluster, then **Backup**. There must be a snapshot with status *Completed* from the last 24 hours, or take an on-demand snapshot now. Shared tiers (M0/M2/M5) have limited or no snapshots. On those, make the independent export in [production-launch-checklist.md §4.1](./docs/production-launch-checklist.md#41-production-backup-checklist-before-the-release) instead. Write down the snapshot or export time. *Stop if no usable backup exists.*
+
+**2. Verify the production cluster and database name.** In Atlas, note the cluster host (for example `cluster0.abc12.mongodb.net`). In Vercel, find the database name in the path of the Production `MONGODB_URI` (open it in Settings; never paste it anywhere). Then give this window the connection string through a hidden prompt. Never type `$env:MONGODB_URI = "…"`, because PowerShell saves typed commands, password included, in its history file:
+
+```powershell
+$secure = Read-Host -Prompt 'MongoDB connection string (hidden)' -AsSecureString
+$bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
+try { $env:MONGODB_URI = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr) }
+finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr); $secure.Dispose() }
+
+# Check its shape without printing it (no username or password is shown):
+$u = [Uri]$env:MONGODB_URI
+[pscustomobject]@{ Scheme = $u.Scheme; Host = $u.Host; Database = $u.AbsolutePath.Trim('/'); HasCredentials = [bool]$u.UserInfo } | Format-List
+```
+
+`Host` and `Database` must be the ones you noted. *Stop if they differ, or if `Database` is empty.* Use them as `<host>/<database>` below.
+
+**3. Run the read-only check (approval G1).**
+
+```powershell
+npm run db:check-indexes -w @bookmyboxcricket/api -- --confirm --expect <host>/<database>
+$LASTEXITCODE
+```
+
+The first two lines must be:
+
+```
+[db] Target: <host>/<database> (read-only check)
+[db] The target matches --expect.
+```
+
+A `Refused:` line means nothing was read. Fix the cause it names. Never remove `--expect` to get past it.
+
+**4. Review every line of the report.** Each index is `PRESENT`, `MISSING`, `CONFLICT` or `BUILDING`. The last line is `[db] <n> present, <m> missing, <c> in conflict, <d> blocked by duplicate data.` For a production database that is up to date with `main`, expect:
+
+```
+[db] 41 present, 7 missing, 0 in conflict, 0 blocked by duplicate data.
+```
+
+and exit code `0`. *Stop if* any line is `CONFLICT` or `BUILDING`, if any line mentions duplicate data, if a `WARNING` says build status is unknown (then check Atlas **Real Time → Operations** first; see [checklist §2.8](./docs/production-launch-checklist.md#28-inspecting-an-index-build)), or if the exit code is not `0`.
+
+**5. Confirm that the missing indexes are exactly the expected ones.** Every `MISSING` line must name one of the 7 indexes in the table above, and nothing else:
+
+- **Another index is MISSING** (one an earlier release declared): *stop and investigate.* An earlier release's `db:indexes` was skipped or failed. Find out which and why before going on; `db:indexes` would create it too.
+- **Some of the 7 already show PRESENT**: possible if a process once built indexes on connect (see [checklist §2.2](./docs/production-launch-checklist.md#22-what-could-go-wrong-and-what-was-checked)). The tool has already compared their options; PRESENT means identical. Note it, and expect fewer than 7 to be created.
+- **`business_websites` or `website_media` already hold documents**: *stop and investigate.* PR #37 code has then already written to this database, for example through a preview deployment that uses the production `MONGODB_URI`. Check read-only in `mongosh`: `db.business_websites.estimatedDocumentCount()` and `db.website_media.estimatedDocumentCount()` must both be `0`, or the collections must not exist.
+
+Save the full output of steps 3 to 5 (it contains no credentials).
+
+**6. Obtain explicit approval for index creation (G2).** Show the approver the saved report, the `Target:` line and the backup time from step 1.
+
+**7. Create the missing indexes.** Run this off-peak:
+
+```powershell
+npm run db:indexes -w @bookmyboxcricket/api -- --confirm --expect <host>/<database> --timeout-seconds 600
+$LASTEXITCODE
+```
+
+Expected: the same `Target:` lines, the report, then `[db] Creating 7 missing index(es) one at a time; 41 already present.` For each index there is a `[db] Creating <collection>.<index> ...` line and then a `[db] Created <collection>.<index>` line, ending with:
+
+```
+[db] Summary: 41 already present, 7 created now, 0 missing.
+[db] Indexes are in place.
+```
+
+and exit code `0`. It never drops or changes an index, and it creates **nothing** if any index conflicts, any build is running or duplicate data blocks a unique index. *Stop if* you see `Refused:`, `FAILED` or `TIMED OUT`, or a non-zero exit code. Then follow [checklist §2.5](./docs/production-launch-checklist.md#25-create-the-missing-indexes-needs-your-approval-a1) and [§2.8](./docs/production-launch-checklist.md#28-inspecting-an-index-build) before running anything again. A re-run creates only what is still missing.
+
+**8. Run the check again, as the release gate.**
+
+```powershell
+npm run db:check-indexes -w @bookmyboxcricket/api -- --confirm --expect <host>/<database> --require-complete
+$LASTEXITCODE
+```
+
+`--require-complete` makes the exit code the gate: `0` only when **every** declared index is PRESENT. A missing, building or conflicting index exits `1`.
+
+**9. Confirm zero missing and zero conflicts.** The output must end with:
+
+```
+[db] 48 present, 0 missing, 0 in conflict, 0 blocked by duplicate data.
+[db] Release gate met: all 48 declared indexes are present.
+```
+
+and `$LASTEXITCODE` must be `0`. Any other result, including `Release gate NOT met`, means **do not deploy**. Then clear the variable and close the window:
+
+```powershell
+Remove-Item Env:MONGODB_URI
+```
+
+**10. Only then approve the deployment (G3).** Merge the `develop` → `main` release PR. Vercel deploys `main`. Afterwards, run the [post-deployment checks](./docs/production-launch-checklist.md#8-post-deployment-verification): I1 to I6 and W1 (opening **Website** creates a draft and does not answer 503).
+
+### Stop conditions
+
+Do not go on to the next step, and never deploy, while any of these is true:
+
+- No usable backup (step 1), or the backup time is unknown.
+- The `Target:` line is not the intended production host and database, or any command prints `Refused:`.
+- Any `CONFLICT`, `BUILDING`, duplicate data, or build-status `WARNING` that has not been resolved.
+- A `MISSING` index that is not one of the 7 above, or website data already present before the release (step 5).
+- It is unknown whether the Vercel Preview `MONGODB_URI` points at the production database (see "Known risk" above).
+- `db:indexes` reports `FAILED` or `TIMED OUT`, or any step exits non-zero.
+- The step 8 check does not print `Release gate met` with exit code `0`.
+- Any approval (G1, G2, G3) has not been given.
+
+**Do not deploy while a required unique index is missing or still building.** The backstop would refuse website writes, and the Website Builder would not work for anyone.
+
+### Why this gate is manual (CI/CD)
+
+GitHub Actions (`.github/workflows/ci.yml`) runs typecheck, tests and build on every pull request and push to `develop` and `main`. It has no secrets and uses a throwaway in-memory MongoDB, and it must stay that way:
+
+- A CI job that checked production would need a production connection string stored as a GitHub secret. It would also need Atlas Network Access opened to GitHub's runner address ranges, which is effectively the whole internet.
+- Vercel deploys `main` through its own Git integration, not through GitHub Actions, so a failing CI job does not stop a Vercel deployment.
+
+So CI verifies only the code side, and says so: the 7 indexes are declared with the right options, `INDEXED_MODELS` includes the new models, the tooling refuses conflicts and duplicates, the backstop works, and this section names the right indexes and commands. **CI does not verify production.** A protected deployment step (a manually triggered GitHub workflow in an Environment with required reviewers and a read-only database user, or Vercel deployment checks) is possible later. It would need Atlas, GitHub and Vercel changes, and so a separate decision. Until then this manual gate is mandatory.
+
+### Rollback
+
+If PR #37 causes a production problem:
+
+1. **Revert the application only.** In Vercel → Deployments, promote the last good production deployment (instant rollback). Or open a pull request that reverts the release merge on `main`.
+2. **Keep** the new indexes, the `business_websites` and `website_media` collections and every new field. Do **not** drop indexes, delete website or image records, or restore a backup over production. Nothing in this repository does any of these automatically.
+3. If data was damaged, restore into a **separate** database and compare first ([checklist §4.3](./docs/production-launch-checklist.md#43-restore-rehearsal-against-a-separate-database-never-production)).
+4. To deploy forward again, nothing needs to happen to the database. Run the step 8 check once more, then merge.
+
+**Why keeping the indexes is safe for the older version.** The previous release (`main`) has no website models, so it never reads or writes `business_websites` or `website_media`, and their unique indexes cannot reject anything it does. The only index on an existing collection, `audit_logs.action_1_createdAt_-1`, is not unique: it cannot reject a write, and it costs a little extra work per audit insert. Dropping the indexes would gain nothing, and it would remove the duplicate protection for the next forward deploy.
+
+**Compatibility concerns (checked by reading the previous code, not by running it against a copy of production):**
+
+- **No unsafe change was found.** The release changes no existing field, removes nothing and changes no existing index.
+- New optional `Business` fields from PR #38 (`websiteAccessEnabled`, `websiteAccessUpdatedAt`, `websiteAccessUpdatedBy`) are ignored by the old code. It never replaces whole documents (no `replaceOne`), so it keeps them.
+- Audit entries with the new website actions (and the new `website` / `website_media` target types) are read by the old code without validation. The old platform "recent activity" list shows them without a label. This is cosmetic.
+- During a rollback, published business websites (`/sites/<slug>`) are unavailable, because the old app has no such page, and shared links show its 404 page. They come back unchanged on the next forward deploy. Uploaded images stay in Cloudinary.
+- Ownership transfers made with the new release (PR #37) changed `memberships` documents in the existing format. They stay valid for the old code and are **not** undone by a rollback.
+- A future release that renames or removes a field, or changes a unique index, is not covered by this reasoning. It needs its own written plan.
 
 ## CORS: adding trusted origins later
 

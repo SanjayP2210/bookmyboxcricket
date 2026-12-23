@@ -16,6 +16,7 @@ import { runInTransaction } from '../../utils/transaction.js';
 import { recordAudit } from '../audit-logs/audit-logs.service.js';
 import { Business } from '../businesses/businesses.model.js';
 import { User } from '../users/users.model.js';
+import { assertWebsiteUniqueIndexes } from '../websites/website-index-guard.js';
 import { publishTenantWebsite, unpublishTenantWebsite, type WebsiteActor } from '../websites/website-publishing.service.js';
 import { BusinessWebsite, hostnameIs, type BusinessWebsiteRecord } from '../websites/websites.model.js';
 import { hasUnpublishedWebsiteChanges } from '../websites/websites.service.js';
@@ -235,6 +236,8 @@ export async function updateHostname(
   if (hostname === website.hostname) return presentOne(website._id);
   const problem = hostname === null ? null : websiteHostnameProblem(hostname, env.PUBLIC_SITE_ROOT_DOMAIN ?? null);
   if (problem) throw AppError.validation([{ path: 'hostname', message: problem }], problem);
+  // Clearing a hostname cannot collide; setting one relies on the unique hostname index.
+  if (hostname !== null) await assertWebsiteUniqueIndexes();
   if (hostname !== null && (await BusinessWebsite.exists({ ...hostnameIs(hostname), _id: { $ne: website._id } }))) {
     throw AppError.conflict(HOSTNAME_TAKEN);
   }

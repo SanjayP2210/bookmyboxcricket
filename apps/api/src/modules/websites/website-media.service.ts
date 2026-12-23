@@ -24,6 +24,7 @@ import {
   tenantUploadFolder,
   type CloudinaryConfig,
 } from './cloudinary.client.js';
+import { assertWebsiteUniqueIndexes } from './website-index-guard.js';
 import { WebsiteMedia } from './website-media.model.js';
 import { toWebsiteMediaDto } from './websites.mapper.js';
 import { BusinessWebsite } from './websites.model.js';
@@ -78,6 +79,8 @@ export async function registerMedia(
   if (!input.publicId.startsWith(`${folder}/`)) {
     throw AppError.forbidden('This image was not uploaded for your business.');
   }
+  // Checked before Cloudinary is asked anything, so a refusal leaves no half-registered image.
+  await assertWebsiteUniqueIndexes();
 
   const website = await ensureWebsite(tenant, actorId, context);
   const count = await WebsiteMedia.countDocuments({ tenantId: tenant.tenantId, businessWebsiteId: website._id, archivedAt: null });

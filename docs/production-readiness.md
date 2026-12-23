@@ -18,7 +18,7 @@ Current setup: production at `https://bookmyboxcricket.vercel.app`, business web
 | Tenant isolation and permissions | **READY** | Automated route inventory added (section 4). |
 | Business websites (`/sites/<slug>`) | **READY** | Three themes, publish, unpublish, suspend, snapshots tested locally in a browser. Hostname sites are off. |
 | Cloudinary image uploads | **NEEDS CONFIGURATION** | Code is ready and tested with mocks. It needs the three variables in Vercel. Never tested against a real account. |
-| Database indexes | **NEEDS CONFIGURATION** | This release adds indexes that production does not create by itself. `db:check-indexes` and then `db:indexes` must be run against Atlas once (needs your approval). The tooling is **verified locally**. Section 5 and the [launch checklist](./production-launch-checklist.md#2-database-safety-and-indexes). |
+| Database indexes | **NEEDS CONFIGURATION (release gate)** | This release adds 7 indexes that production does not create by itself. **It must not be deployed until they are verified in production:** [Website Builder Release Gate – PR #37](../DEPLOYMENT.md#website-builder-release-gate--pr-37) (needs your approval). The tooling and the fail-closed backstop are **verified locally**. |
 | Database backup and restore | **NEEDS MANUAL VERIFICATION** | Procedures, checklists and a restore rehearsal are documented ([launch checklist](./production-launch-checklist.md#4-backup-restore-and-database-safety)). The Atlas tier, snapshots and retention are unverified: they cannot be seen from the repository. |
 | Monitoring and alerting | **NEEDS CONFIGURATION** | Health endpoints (`/health/live`, `/health/ready`) and structured logs are implemented and verified locally. No monitor, error tracker or alert is connected. [monitoring-and-alerting.md](./monitoring-and-alerting.md). |
 | Security headers (CSP, HSTS) | **NEEDS CONFIGURATION** | HSTS and basic headers are in place. A report-only CSP and a collector are implemented and verified locally (0 violations over 42 screens); the header is not yet in `vercel.json`. [security-headers-and-csp.md](./security-headers-and-csp.md). |
@@ -121,15 +121,9 @@ Reviewed in code, with tests where noted. "Fixed" means changed in this stage.
 
 ### Indexes
 
-Production runs with Mongoose `autoIndex` **off**, and (since the final review) so does any **remote** database from any machine. Indexes are created only by `npm run db:indexes -w @bookmyboxcricket/api -- --confirm --expect <host>/<database>`, which creates missing indexes, never drops or replaces one, and refuses to create anything if an index conflicts or duplicate data would block a unique index. `npm run db:check-indexes -w @bookmyboxcricket/api -- --confirm` is its read-only counterpart. **This release needs the sync to be run once against Atlas**, otherwise the website uniqueness guarantees do not exist:
+Production runs with Mongoose `autoIndex` **off**, and (since the final review) so does any **remote** database from any machine. Indexes are created only by `npm run db:indexes -w @bookmyboxcricket/api -- --confirm --expect <host>/<database>`, which creates missing indexes, never drops or replaces one, and refuses to create anything if an index conflicts or duplicate data would block a unique index. `npm run db:check-indexes -w @bookmyboxcricket/api -- --confirm --expect <host>/<database>` is its read-only counterpart. With `--require-complete` it exits 0 only when every declared index is present.
 
-| Collection | New in the website builder |
-|---|---|
-| `business_websites` (new) | unique `tenantId` (one website per business), unique `slug`, unique partial `hostname`, `{ status, updatedAt }` |
-| `website_media` (new) | unique `cloudinaryPublicId`, `{ tenantId, businessWebsiteId, type, displayOrder }` |
-| `audit_logs` | `{ action, createdAt }` (the platform website history) |
-
-Without the unique indexes the application checks still work, but two simultaneous requests could create two websites for one business or give two websites one address. Run it in a quiet period; building indexes on small collections is quick. If duplicate data would block a unique index, the command reports it and creates nothing. The exact commands, the read-only duplicate checks, how to confirm the target database without exposing credentials, how to verify afterwards and the rollback limits are in the [launch checklist](./production-launch-checklist.md#2-database-safety-and-indexes). **Nothing was run against production. Running it needs your explicit approval.**
+**This release must not be deployed until its 7 new indexes (unique website `tenantId`, `slug` and `hostname`, unique image id, and three listing indexes) are created and verified in production.** The required index list, exact commands, expected output, approvals, stop conditions and rollback are in one place: [Website Builder Release Gate – PR #37](../DEPLOYMENT.md#website-builder-release-gate--pr-37). If the release were deployed early anyway, the website writes that depend on a unique index answer 503 and write nothing until the indexes exist (fail-closed), so no duplicates can be created, but the Website Builder does not work. The background on each risk and the failure handling of the tools are in the [launch checklist](./production-launch-checklist.md#2-database-safety-and-indexes). **Nothing was run against production. Running it needs your explicit approval.**
 
 Query review: every tenant list is covered by a `tenantId`-prefixed index (bookings, payments, customers, facilities, imports, media). Public lookups use unique indexes (slug; hostname, after fix S2). Platform lists (businesses, websites, audit history) are small and use simple indexes or scans. The performance audit ([production-performance-audit.md](./production-performance-audit.md)) covers the slower endpoints.
 
@@ -138,16 +132,17 @@ Query review: every tenant list is covered by a `tenantId`-prefixed index (booki
 No backup procedure existed in the repository. Recommended, to be confirmed against your Atlas plan *(check in the dashboard)*:
 
 1. **Know what Atlas gives you.** Free and shared tiers have limited or no automatic backups; dedicated tiers offer Cloud Backup snapshots and point-in-time recovery. Before real customer data goes in, turn on automatic snapshots (or move to a tier that has them), and note the retention period.
-2. **Independent copy.** Regularly export with `mongodump`, from a trusted machine, to encrypted storage you control:
+2. **Independent copy.** Regularly export with `mongodump`, from a trusted machine, to encrypted storage you control. Give the window the read-only user's connection string through the hidden prompt in [DEPLOYMENT.md](../DEPLOYMENT.md#database-setup-once-per-database) (step 1 there; it sets `$env:MONGODB_URI` without it entering the shell history), then:
+   ```powershell
+   mongodump --uri $env:MONGODB_URI --out ./backup-YYYY-MM-DD --gzip
+   Remove-Item Env:MONGODB_URI
    ```
-   mongodump --uri "<read-only user connection string>" --out ./backup-YYYY-MM-DD --gzip
-   ```
-   Use a database user with read-only access for this. Never commit the output or the connection string.
+   Never type a connection string into a command: the shell history keeps it, password included. Use a database user with read-only access for this. Never commit the output or the connection string.
 3. **What matters.** Back up everything except `sessions`, `rate_limits` and `password_tokens`, which are disposable (restoring them would revive old sessions). The business data lives in `businesses`, `memberships`, `users`, `facilities`, `customers`, `bookings`, `payments`, `counters`, `booking_import_*`, `business_websites`, `website_media` and `audit_logs`.
-4. **Restore, never over the live database.** Restore into a **new** database or cluster first:
-   ```
-   mongorestore --uri "<new cluster connection string>" --gzip --drop \
-     --nsExclude "<db>.sessions" --nsExclude "<db>.rate_limits" --nsExclude "<db>.password_tokens" \
+4. **Restore, never over the live database.** Restore into a **new** database or cluster first. Set `$env:MONGODB_URI` to the **new** cluster's connection string through the same hidden prompt, check with the shape check there that its `Host` is not production, then:
+   ```powershell
+   mongorestore --uri $env:MONGODB_URI --gzip --drop `
+     --nsExclude "<db>.sessions" --nsExclude "<db>.rate_limits" --nsExclude "<db>.password_tokens" `
      ./backup-YYYY-MM-DD
    ```
    then run `db:check-indexes` (and, if needed, `db:indexes`) against it, check counts against the source, and only then point `MONGODB_URI` at it (Vercel variable change and redeploy) or copy selected collections back. The full rehearsal procedure is in the [launch checklist](./production-launch-checklist.md#43-restore-rehearsal-against-a-separate-database-never-production).
@@ -160,11 +155,11 @@ There is no migration framework. Schema changes so far have been **additive**: n
 
 Release procedure:
 1. Take a backup (section above).
-2. Run `db:check-indexes`, then `db:indexes`, against production if the release adds indexes (additive and idempotent; see the launch checklist).
-3. Deploy.
+2. If the release adds indexes: run `db:check-indexes`, then `db:indexes`, then `db:check-indexes --require-complete` against production, **before** deploying (additive and idempotent). For the website builder release this is the [Website Builder Release Gate – PR #37](../DEPLOYMENT.md#website-builder-release-gate--pr-37).
+3. Deploy (only after step 2 passed).
 4. Verify (section 7).
 
-Rollback: promote the previous Vercel deployment (section 7). New fields and indexes can stay; the old code ignores them. The website builder's new fields (for example the suspension fields on `business_websites`) are optional and read with defaults, so older records and older code both work. A change that is not additive (renaming or removing a field, changing a unique index) must have its own written plan, a backup first, and a separate approval.
+Rollback: promote the previous Vercel deployment (section 7). New fields and indexes can stay; the old code ignores them (the reasoning and the compatibility notes for this release are under "Rollback" in the [release gate](../DEPLOYMENT.md#website-builder-release-gate--pr-37)). The website builder's new fields (for example the suspension fields on `business_websites`) are optional and read with defaults, so older records and older code both work. A change that is not additive (renaming or removing a field, changing a unique index) must have its own written plan, a backup first, and a separate approval.
 
 ## 6. Reliability and monitoring
 
@@ -199,7 +194,7 @@ Rollback: promote the previous Vercel deployment (section 7). New fields and ind
 
 ### Before deploying
 - [ ] Back up the database (section 5).
-- [ ] Get approval, then run `db:check-indexes` and `db:indexes` against Atlas (section 5; exact steps in the [launch checklist](./production-launch-checklist.md#2-database-safety-and-indexes)).
+- [ ] **Pass the [Website Builder Release Gate – PR #37](../DEPLOYMENT.md#website-builder-release-gate--pr-37)**: backup, read-only check, approved `db:indexes`, and `db:check-indexes --require-complete` printing `Release gate met`. Do not merge to `main` before.
 - [ ] Set `CLOUDINARY_*` in Vercel if uploads are wanted (all three).
 - [ ] Confirm `PUBLIC_SITE_ROOT_DOMAIN`, `NODE_ENV`, `CORS_ORIGINS`, `VITE_API_BASE_URL` are **not** set.
 - [ ] Atlas Network Access allows Vercel; the Atlas region is close to `bom1` (Mumbai).
@@ -250,7 +245,7 @@ When option 3 is built, set the `og:image` to a 1200×630 JPEG (Cloudinary: `c_f
 
 ## 9. Remaining manual steps and approvals
 
-1. Approve and run `db:check-indexes` then `db:indexes` against Atlas (before or with the deploy).
+1. Approve and pass the [Website Builder Release Gate – PR #37](../DEPLOYMENT.md#website-builder-release-gate--pr-37) against Atlas **before** the deploy (never with or after it).
 2. Verify Atlas backups; do a test restore.
 3. Add Cloudinary credentials in Vercel (and a separate account for local testing).
 4. Set up an uptime monitor with a keyword check, plus error tracking and alerts.
@@ -261,7 +256,7 @@ When option 3 is built, set the `og:image` to a 1200×630 JPEG (Cloudinary: `c_f
 ## 10. Known risks
 
 - **Untested on the real platform.** All results here are local. The first real deploy may show configuration differences.
-- **Indexes are manual.** Forgetting `db:indexes` silently removes the uniqueness guarantees. The post-deploy check I6 in the launch checklist catches it.
+- **Indexes are manual.** They are created only by an approved `db:indexes` run; the [release gate](../DEPLOYMENT.md#website-builder-release-gate--pr-37) makes that a precondition of the deploy, but nothing outside the procedure enforces the order (CI cannot see production). If it is skipped, the Website Builder fails closed (503 on the writes that need a unique index) instead of creating duplicates, so the cost is an unusable feature, not bad data. The post-deploy check I6 also catches it.
 - **No monitoring is connected.** The endpoints and logs are ready for it, but an outage or error spike would currently be noticed by users first.
 - **Single database, no restore rehearsal.** Recovery time is unknown.
 - **No email.** Password setup and reset links are passed on by an administrator.

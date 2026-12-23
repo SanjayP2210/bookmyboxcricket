@@ -3,11 +3,13 @@
  * a missing unique index from being built. Creates, drops and changes nothing, and connects without letting Mongoose
  * build an index or a collection.
  *
- *   npm run db:check-indexes -w @bookmyboxcricket/api -- --confirm [--expect <host/database>]
+ *   npm run db:check-indexes -w @bookmyboxcricket/api -- --confirm --expect <host/database> [--require-complete]
  *
  * It resolves the host and the database from MONGODB_URI, refuses if no database is named, and prints both as `Target:`.
  * `--expect` is required: it refuses unless that is the target you expected. Exit code: 0 when every index can be created
  * or is in place, 1 on a conflict, on duplicate data, on an index build that is still running, or on any failure.
+ * With `--require-complete` (the release gate) it also exits 1 while any index is still missing: 0 then means every
+ * declared index is PRESENT. The flag changes only the verdict, never what is read.
  */
 import { pathToFileURL } from 'node:url';
 import mongoose from 'mongoose';
@@ -22,11 +24,13 @@ Reads the target database's indexes and reports, for each declared index, whethe
 and whether any data would stop a missing unique index from being built. It changes nothing.
 
 Usage (set MONGODB_URI to the target database in the environment or the root .env):
-  npm run db:check-indexes -w @bookmyboxcricket/api -- --confirm --expect <host/database>
+  npm run db:check-indexes -w @bookmyboxcricket/api -- --confirm --expect <host/database> [--require-complete]
 
 --expect is required: copy host/database from Atlas, and the command stops unless the connection string points
 exactly there. The connection string must name a database.
 An index that is still being built on the server is reported as BUILDING (a plain listing cannot tell it from a finished one).
+--require-complete is the release gate: exit code 0 only when every declared index is PRESENT (none missing, building
+or in conflict). Without it, missing indexes still exit 0 because they can be created.
 `;
 
 const describeIndex = (entry: PlannedIndex): string => {
@@ -76,6 +80,14 @@ export async function runIndexCheck(
     const planned = await planIndexes(models);
     const safe = reportPlan(planned, log);
     if (!safe) log.error('[db] Not safe to create the missing indexes yet: see above. Nothing was changed.');
+    if (argv.includes('--require-complete')) {
+      const notInPlace = planned.filter((entry) => entry.status !== 'present').length;
+      if (notInPlace > 0) {
+        log.error(`[db] Release gate NOT met: ${notInPlace} of ${planned.length} declared index(es) are not in place (missing, building or in conflict). Do not deploy.`);
+        return 1;
+      }
+      log.info(`[db] Release gate met: all ${planned.length} declared indexes are present.`);
+    }
     return safe ? 0 : 1;
   } catch (error: unknown) {
     log.error(`[db] Index check failed: ${error instanceof Error ? error.message : String(error)}`);

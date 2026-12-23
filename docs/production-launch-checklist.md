@@ -2,6 +2,8 @@
 
 The step-by-step procedure for putting the website-builder release (and everything on this branch) into production on `https://bookmyboxcricket.vercel.app`. It is a checklist to work through **after** the code has been reviewed and merged. It is not something the assistant ran: **nothing here has been done against production.**
 
+**Release gate.** The website builder (PR #37) must not be deployed until its MongoDB indexes are verified in production. The mandatory sequence, with approvals and stop conditions, is [Website Builder Release Gate – PR #37](../DEPLOYMENT.md#website-builder-release-gate--pr-37). Section 2 below gives the background and the failure handling it refers to.
+
 Companion documents: [production-readiness.md](./production-readiness.md) (what was reviewed and found), [monitoring-and-alerting.md](./monitoring-and-alerting.md), [security-headers-and-csp.md](./security-headers-and-csp.md), [DEPLOYMENT.md](../DEPLOYMENT.md) (Vercel project settings), [custom-domains.md](./custom-domains.md).
 
 **Status words used throughout this document set**
@@ -21,7 +23,7 @@ Each of these changes something outside the repository. None has been done.
 
 | # | Action | Why it needs approval |
 |---|---|---|
-| A1 | Run `db:indexes` against the production Atlas database | Creates indexes in production. |
+| A1 | Run the read-only check, then `db:indexes`, against the production Atlas database ([release gate](../DEPLOYMENT.md#website-builder-release-gate--pr-37) approvals G1 and G2) | Connects to production; creates indexes there. |
 | A2 | Add Cloudinary variables in Vercel and redeploy | Changes production configuration; enables uploads to a real account. |
 | A3 | Add the `Content-Security-Policy-Report-Only` header in `vercel.json` | Changes production response headers. |
 | A4 | Set up uptime monitoring, error tracking and alerts | External accounts and possibly cost. |
@@ -95,7 +97,7 @@ The first two lines of output must be exactly (with your own host and database):
 
 If the first line is a `Refused:` line instead, nothing was read: it says why (no `--expect`, no database name, unreadable string, or "points at X, but --expect says Y"). Fix the cause, never remove `--expect` to get past it.
 
-Expected next, on a production database that never ran this branch: the report, whose last line is `<n> present, <m> missing, 0 in conflict, 0 blocked by duplicate data`, with exactly the seven indexes above (the whole of `business_websites` and `website_media`, plus `audit_logs.action_1_createdAt_-1`) shown as MISSING, and exit code 0. **Proceed only if conflicts = 0 and blocked = 0 and the MISSING list is what you expect.**
+Expected next, on a production database that never ran this branch: the report, whose last line is `<n> present, <m> missing, 0 in conflict, 0 blocked by duplicate data`, with exactly the seven indexes above (the whole of `business_websites` and `website_media`, plus `audit_logs.action_1_createdAt_-1`) shown as MISSING, and exit code 0. **Proceed only if conflicts = 0 and blocked = 0 and the MISSING list is what you expect.** Any other MISSING index, or documents already in `business_websites` / `website_media`, is a stop condition: see step 5 of the [release gate](../DEPLOYMENT.md#website-builder-release-gate--pr-37).
 
 Optional second opinion in `mongosh` (read-only). All four should return nothing:
 
@@ -136,7 +138,7 @@ If it prints `Refused:`, nothing was changed. **If a build fails partway** it st
 
 ### 2.6 Verify afterwards
 
-1. `npm run db:check-indexes -w @bookmyboxcricket/api -- --confirm --expect <host>/<database>` now ends with `48 present, 0 missing, 0 in conflict, 0 blocked by duplicate data.` and exits 0. *(The total is 48 for this release; it changes when a release adds indexes.)*
+1. `npm run db:check-indexes -w @bookmyboxcricket/api -- --confirm --expect <host>/<database> --require-complete` now ends with `48 present, 0 missing, 0 in conflict, 0 blocked by duplicate data.` and `Release gate met: all 48 declared indexes are present.`, and exits 0. Without `--require-complete` a missing index would still exit 0. *(The total is 48 for this release; it changes when a release adds indexes.)*
 2. In `mongosh`: `db.business_websites.getIndexes()` shows `hostname_1` with `unique: true` and `partialFilterExpression: { hostname: { $type: "string" } }`, and `tenantId_1` and `slug_1` with `unique: true`.
 3. In the app (after deploy): creating a second website for the same business, or assigning a hostname that exists, is refused (covered by automated tests; do not test on real businesses).
 4. Unset `MONGODB_URI` in the PowerShell window.
@@ -146,8 +148,8 @@ If it prints `Refused:`, nothing was changed. **If a build fails partway** it st
 | Situation | What happens |
 |---|---|
 | A unique index cannot be built (duplicates) | MongoDB aborts that build; nothing partial is left. The tool never gets this far: it refuses first and creates **nothing**, not even the harmless indexes. Fix the data, then run again. |
-| You want the indexes gone | `db.<collection>.dropIndex("<name>")` in `mongosh`, for example `db.business_websites.dropIndex("hostname_1")`. This only removes the guarantee. No data is affected. There is no automated "undo"; and none is needed for correctness. |
-| The code is rolled back to an older release | The older code ignores the new collections and indexes. Safe. |
+| You want the indexes gone | **Not part of any rollback: keep them.** Dropping one removes the duplicate protection, and the release's fail-closed backstop would then refuse website writes (503). Nothing in this repository drops an index. If it is ever truly needed, it is a separate, approved manual operation in `mongosh` (`db.<collection>.dropIndex("<name>")`); no data is affected. |
+| The code is rolled back to an older release | The older code ignores the new collections and indexes. Safe; keep them (reasoning under "Rollback" in the [release gate](../DEPLOYMENT.md#website-builder-release-gate--pr-37)). |
 | A unique index later rejects a write | That is its job. The API turns the error into a clean "already exists" or "already taken" answer (409), covered by tests. |
 | Dropping a unique index after the app relied on it | Possible but removes the race protection described above; recreate it with `db:indexes`, which first checks that no duplicates appeared meanwhile. |
 
@@ -212,9 +214,10 @@ Check: no secret appears in any variable whose name starts with `VITE_` (none is
 - [ ] (Atlas) Cluster tier noted: ________. Shared tiers (M0/M2/M5) have limited or no snapshot backups; dedicated tiers (M10+) offer Cloud Backup and point-in-time recovery.
 - [ ] (Atlas) Automatic snapshots are **on**; schedule and retention noted: ________.
 - [ ] (Atlas) The most recent snapshot is dated within the last 24 hours, or a manual snapshot was taken just before the release.
-- [ ] An **independent** export exists, taken from a trusted machine with a read-only database user:
+- [ ] An **independent** export exists, taken from a trusted machine with a read-only database user. Set `$env:MONGODB_URI` to that user's connection string with the hidden prompt in 2.3 (never type it into a command: the shell history keeps it), then:
   ```powershell
-  mongodump --uri "<read-only connection string>" --out "D:\backups\bookmybox-2026-MM-DD" --gzip
+  mongodump --uri $env:MONGODB_URI --out "D:\backups\bookmybox-2026-MM-DD" --gzip
+  Remove-Item Env:MONGODB_URI
   ```
   Stored encrypted, outside the repository. Never commit it; never paste the connection string anywhere.
 - [ ] `sessions`, `rate_limits` and `password_tokens` may be excluded: they are disposable, and restoring them would revive old sessions and reset links.
@@ -230,13 +233,13 @@ Check: no secret appears in any variable whose name starts with `VITE_` (none is
 
 The point: prove a backup works before it is needed. Use a **scratch** Atlas cluster (a free one is enough) or a local MongoDB, never the production cluster.
 
-1. Restore into the scratch database:
+1. Restore into the scratch database. Set `$env:MONGODB_URI` to the **scratch** connection string with the hidden prompt in 2.3, and check with its shape check that `Host` is not the production cluster:
    ```powershell
-   mongorestore --uri "<scratch connection string>" --gzip --drop `
+   mongorestore --uri $env:MONGODB_URI --gzip --drop `
      --nsExclude "<db>.sessions" --nsExclude "<db>.rate_limits" --nsExclude "<db>.password_tokens" `
      "D:\backups\bookmybox-2026-MM-DD"
    ```
-2. Point a **local** API at it (`$env:MONGODB_URI` for that window only), then confirm the indexes: `npm run db:check-indexes -w @bookmyboxcricket/api -- --confirm --expect <host>/<database>` (everything PRESENT, or run `db:indexes` against the scratch database).
+2. In the same window (`$env:MONGODB_URI` still points at the scratch database), confirm the indexes: `npm run db:check-indexes -w @bookmyboxcricket/api -- --confirm --expect <host>/<database>` (everything PRESENT, or run `db:indexes` against the scratch database).
 3. Compare counts for the collections in 4.2 with production.
 4. Start the app locally against it and open the dashboard, a customer, a booking and the payments list: the numbers match production's.
 5. Record the date, the time it took and any problem. Delete the scratch database.
@@ -245,13 +248,13 @@ The point: prove a backup works before it is needed. Use a **scratch** Atlas clu
 
 - [ ] Backup taken and verified (4.1, 4.2).
 - [ ] `db:check-indexes` run against the intended database; `Target:` line confirmed; 0 conflicts, 0 duplicates (2.4).
-- [ ] `db:indexes` run with approval (2.5) and re-checked (2.6).
+- [ ] `db:indexes` run with approval (2.5) and re-checked with `--require-complete` (2.6): `Release gate met`, exit 0.
 - [ ] No other process is writing a migration or bulk change at the same time.
 - [ ] You know how to roll back (section 9).
 
 ### 4.5 Can the application be rolled back safely after a deployment?
 
-Yes for the database, with one cosmetic caveat. Every schema change in this release is **additive** (new collections, optional fields with defaults, new indexes), so the previous release runs against the new data unchanged: it ignores what it does not know. *Verified by reading the previous code; not by running it against a copy of production.* The one visible effect: once the new release has written website or ownership-transfer entries to the audit log, the **previous** release's platform dashboard "recent activity" list shows those entries with a missing action label (it has no text for the new action names). Nothing breaks; it is cosmetic and disappears when the new release is restored.
+Yes for the database, with one cosmetic caveat. Every schema change in this release is **additive** (new collections, optional fields with defaults, new indexes), so the previous release runs against the new data unchanged: it ignores what it does not know. *Verified by reading the previous code; not by running it against a copy of production.* The one visible effect: once the new release has written website or ownership-transfer entries to the audit log, the **previous** release's platform dashboard "recent activity" list shows those entries with a missing action label (it has no text for the new action names). Nothing breaks; it is cosmetic and disappears when the new release is restored. The full list of compatibility notes is under "Rollback" in the [release gate](../DEPLOYMENT.md#website-builder-release-gate--pr-37).
 
 ## 5. Cloudinary: manual verification (after approval A2)
 
@@ -283,8 +286,8 @@ Do this with a **test business**, never a real customer's.
 
 ## 7. Deploy (after approval A6)
 
-1. All of section 2 and 4 done; approvals recorded.
-2. Merge the branch through the normal pull request process. Vercel builds `main`.
+1. All of section 2 and 4 done; approvals recorded. **The [release gate](../DEPLOYMENT.md#website-builder-release-gate--pr-37) has passed**: `db:check-indexes --require-complete` printed `Release gate met` with exit code 0. If not, stop here.
+2. Merge the `develop` → `main` release pull request through the normal process (approval G3). Vercel builds and deploys `main`: the merge is the deployment.
 3. Watch the build. It type-checks the API and builds the web app; either failing stops the release.
 4. When it is ready, run section 8 immediately.
 
@@ -370,7 +373,7 @@ Do it on `https://bookmyboxcricket.vercel.app` with test accounts and two **test
 ## 9. Rollback
 
 1. In Vercel → Deployments, promote or redeploy the last good production deployment *(check the exact control for your plan)*. This changes only the code.
-2. The database needs no rollback (section 4.5). The new indexes may stay.
+2. The database needs no rollback (section 4.5). **Keep** the new indexes, collections and fields; do not drop indexes or delete website or image records.
 3. If data was damaged: do **not** restore over production. Restore into a new database (4.3), compare, and then copy back what is needed or switch `MONGODB_URI` to it.
 4. Record what happened, and what check would have caught it.
 
@@ -378,7 +381,7 @@ Do it on `https://bookmyboxcricket.vercel.app` with test accounts and two **test
 
 | Item | Status |
 |---|---|
-| A1 indexes run and verified | Requires your approval; not done. |
+| A1 indexes run and verified ([release gate](../DEPLOYMENT.md#website-builder-release-gate--pr-37)) | Requires your approval; not done. **Blocks the deploy.** |
 | Atlas tier, snapshots and retention known; a restore rehearsed | Requires manual verification; not done. |
 | Cloudinary credentials and the section 5 test | Requires production configuration; not done. |
 | Uptime monitoring, error tracking, alert routing | Not implemented (recommendations in [monitoring-and-alerting.md](./monitoring-and-alerting.md)). |
