@@ -29,14 +29,14 @@ describe('image profiles', () => {
 });
 
 describe('responsiveImage', () => {
-  const url = `${image}/v1700000000/assets/local/boundarybox/images/photo.jpg`;
+  const url = `${image}/v1700000000/bookmybox/local/boundarybox/images/photo.jpg`;
 
   it('builds a srcset of the profile widths with automatic format and quality, never enlarging', () => {
     const result = responsiveImage(url, 480);
     expect(result.srcSet).toBe(
-      [320, 480, 800].map((w) => `${image}/f_auto,q_auto,c_limit,w_${w}/v1700000000/assets/local/boundarybox/images/photo.jpg ${w}w`).join(', '),
+      [320, 480, 800].map((w) => `${image}/f_auto,q_auto,c_limit,w_${w}/v1700000000/bookmybox/local/boundarybox/images/photo.jpg ${w}w`).join(', '),
     );
-    expect(result.src).toBe(`${image}/f_auto,q_auto,c_limit,w_800/v1700000000/assets/local/boundarybox/images/photo.jpg`);
+    expect(result.src).toBe(`${image}/f_auto,q_auto,c_limit,w_800/v1700000000/bookmybox/local/boundarybox/images/photo.jpg`);
     expect(result.sizes).toBe('(min-width: 480px) 480px, 100vw');
   });
 
@@ -80,11 +80,11 @@ describe('responsiveImage', () => {
 });
 
 describe('video delivery', () => {
-  const url = `${video}/v1700000000/assets/production/boundarybox/videos/match.mp4`;
+  const url = `${video}/v1700000000/bookmybox/production/boundarybox/videos/match.mp4`;
 
   it('derives a delivery URL per profile without touching the stored original', () => {
-    expect(videoDeliveryUrl(url)).toBe(`${video}/f_auto:video,q_auto,c_limit,w_1280/v1700000000/assets/production/boundarybox/videos/match`);
-    expect(videoDeliveryUrl(url, 'high-quality')).toBe(`${video}/f_auto:video,q_auto:best,c_limit,w_1920/v1700000000/assets/production/boundarybox/videos/match`);
+    expect(videoDeliveryUrl(url)).toBe(`${video}/f_auto:video,q_auto,c_limit,w_1280/v1700000000/bookmybox/production/boundarybox/videos/match`);
+    expect(videoDeliveryUrl(url, 'high-quality')).toBe(`${video}/f_auto:video,q_auto:best,c_limit,w_1920/v1700000000/bookmybox/production/boundarybox/videos/match`);
   });
 
   it('drops the extension so Cloudinary can choose the format and codec per browser, and keeps dots inside the name', () => {
@@ -93,7 +93,7 @@ describe('video delivery', () => {
   });
 
   it('derives a poster from the video itself: one frame, fixed 16:9, a JPEG, no separate stored asset', () => {
-    expect(videoPosterUrl(url)).toBe(`${video}/so_1,q_auto,c_fill,ar_16:9,w_800/v1700000000/assets/production/boundarybox/videos/match.jpg`);
+    expect(videoPosterUrl(url)).toBe(`${video}/so_1,q_auto,c_fill,ar_16:9,w_800/v1700000000/bookmybox/production/boundarybox/videos/match.jpg`);
     expect(videoPosterUrl(url, { width: 480, startOffsetSeconds: 3 })).toContain('so_3,q_auto,c_fill,ar_16:9,w_480/');
   });
 

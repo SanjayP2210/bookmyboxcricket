@@ -2,13 +2,21 @@ import { describe, expect, it } from 'vitest';
 import { getWebsiteMediaFolder, tenantMediaTag } from './media-folders.js';
 
 describe('getWebsiteMediaFolder', () => {
-  it('builds assets/<environment>/<website>/<kind> for images and videos in every environment', () => {
-    expect(getWebsiteMediaFolder({ environment: 'local', websiteSlug: 'boundarybox', mediaType: 'images' })).toBe('assets/local/boundarybox/images');
-    expect(getWebsiteMediaFolder({ environment: 'local', websiteSlug: 'boundarybox', mediaType: 'videos' })).toBe('assets/local/boundarybox/videos');
-    expect(getWebsiteMediaFolder({ environment: 'production', websiteSlug: 'boundarybox', mediaType: 'images' })).toBe('assets/production/boundarybox/images');
-    expect(getWebsiteMediaFolder({ environment: 'production', websiteSlug: 'another-website', mediaType: 'videos' })).toBe('assets/production/another-website/videos');
-    expect(getWebsiteMediaFolder({ environment: 'test', websiteSlug: 'boundarybox', mediaType: 'images' })).toBe('assets/test/boundarybox/images');
-    expect(getWebsiteMediaFolder({ environment: 'preview', websiteSlug: 'boundarybox', mediaType: 'images' })).toBe('assets/preview/boundarybox/images');
+  it('builds bookmybox/<environment>/<website>/<kind> for images and videos in every environment', () => {
+    expect(getWebsiteMediaFolder({ environment: 'local', websiteSlug: 'boundarybox', mediaType: 'images' })).toBe('bookmybox/local/boundarybox/images');
+    expect(getWebsiteMediaFolder({ environment: 'local', websiteSlug: 'boundarybox', mediaType: 'videos' })).toBe('bookmybox/local/boundarybox/videos');
+    expect(getWebsiteMediaFolder({ environment: 'production', websiteSlug: 'boundarybox', mediaType: 'images' })).toBe('bookmybox/production/boundarybox/images');
+    expect(getWebsiteMediaFolder({ environment: 'production', websiteSlug: 'another-website', mediaType: 'videos' })).toBe('bookmybox/production/another-website/videos');
+    expect(getWebsiteMediaFolder({ environment: 'test', websiteSlug: 'boundarybox', mediaType: 'images' })).toBe('bookmybox/test/boundarybox/images');
+    expect(getWebsiteMediaFolder({ environment: 'preview', websiteSlug: 'boundarybox', mediaType: 'images' })).toBe('bookmybox/preview/boundarybox/images');
+  });
+
+  it('sits under the bookmybox root and never inside the old per-business folders (bookmybox/websites/<business id>)', () => {
+    for (const environment of ['local', 'test', 'preview', 'production'] as const) {
+      const folder = getWebsiteMediaFolder({ environment, websiteSlug: 'websites-arena', mediaType: 'images' });
+      expect(folder.startsWith('bookmybox/')).toBe(true);
+      expect(folder.startsWith('bookmybox/websites/')).toBe(false);
+    }
   });
 
   it('refuses an unknown or missing environment instead of falling back to production', () => {

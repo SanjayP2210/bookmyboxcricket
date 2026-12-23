@@ -26,7 +26,7 @@ export function getCloudinaryConfig(): CloudinaryConfig | null {
 }
 
 /**
- * The per-business folder that images were uploaded to before the website folders (`assets/...`). New uploads no longer
+ * The per-business folder that images were uploaded to before the website folders (`bookmybox/<environment>/...`). New uploads no longer
  * go there, but images already uploaded keep their public ids, and a signature issued just before an upgrade can still
  * be registered.
  */

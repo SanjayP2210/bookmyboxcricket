@@ -5,7 +5,7 @@ import { SiteShell } from '../SiteShell';
 import { sampleWebsite } from './sample-content';
 
 const video = (name: string, overrides: Partial<PublicWebsiteVideo> = {}): PublicWebsiteVideo => ({
-  url: `https://res.cloudinary.com/demo/video/upload/v1/assets/production/sixers/videos/${name}.mp4`,
+  url: `https://res.cloudinary.com/demo/video/upload/v1/bookmybox/production/sixers/videos/${name}.mp4`,
   title: `${name} title`,
   description: `${name} description`,
   durationSeconds: 75,
@@ -78,7 +78,7 @@ describe.each(WEBSITE_THEMES)('%s video sections', (theme) => {
     fireEvent.click(screen.getByRole('button', { name: 'Play video: one title' }));
     const first = container.querySelectorAll('video');
     expect(first).toHaveLength(1);
-    expect(first[0]?.getAttribute('src')).toBe('https://res.cloudinary.com/demo/video/upload/f_auto:video,q_auto,c_limit,w_1280/v1/assets/production/sixers/videos/one');
+    expect(first[0]?.getAttribute('src')).toBe('https://res.cloudinary.com/demo/video/upload/f_auto:video,q_auto,c_limit,w_1280/v1/bookmybox/production/sixers/videos/one');
     expect(first[0]?.hasAttribute('autoplay')).toBe(false);
     fireEvent.click(screen.getByRole('button', { name: 'Play video: three title' }));
     const second = container.querySelectorAll('video');
