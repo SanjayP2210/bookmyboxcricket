@@ -79,6 +79,8 @@ export const BUSINESS_PERMISSIONS = [
   'website.manage',
   /** Publishing and unpublishing the website. */
   'website.publish',
+  /** Moderating customer reviews of the website: approve, reject, hide and delete. */
+  'website.reviews.manage',
 ] as const;
 
 export type BusinessPermission = (typeof BUSINESS_PERMISSIONS)[number];
@@ -122,7 +124,7 @@ export const BUSINESS_ROLE_PERMISSIONS: Record<BusinessRole, readonly BusinessPe
 };
 
 /** The Website Builder permissions: a business whose access is switched off by the platform holds none of them. */
-export const WEBSITE_PERMISSIONS = ['website.view', 'website.manage', 'website.publish'] as const satisfies readonly BusinessPermission[];
+export const WEBSITE_PERMISSIONS = ['website.view', 'website.manage', 'website.publish', 'website.reviews.manage'] as const satisfies readonly BusinessPermission[];
 
 export const WEBSITE_ACCESS_DISABLED_MESSAGE =
   'Website Builder access has been disabled for this business by the platform administrator. Please contact BookMyBox support for assistance.';

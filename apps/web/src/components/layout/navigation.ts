@@ -9,6 +9,7 @@ import {
   Globe,
   LandPlot,
   LayoutDashboard,
+  MessageSquareText,
   Settings,
   Users,
   type LucideIcon,
@@ -39,6 +40,8 @@ const PAYMENTS: NavItem = { label: 'Payments', path: '/payments', icon: CreditCa
 
 const WEBSITE_NAV_ITEM: NavItem = { label: 'Website', path: '/business/website', icon: Globe, permission: 'website.view' };
 
+const REVIEWS_NAV_ITEM: NavItem = { label: 'Reviews', path: '/business/reviews', icon: MessageSquareText, permission: 'website.reviews.manage' };
+
 export const NAV_SECTIONS: NavSection[] = [
   {
     title: 'Overview',
@@ -67,7 +70,7 @@ export const NAV_SECTIONS: NavSection[] = [
       { label: 'Reports', path: '/reports', icon: ChartColumn, permission: 'reports.read' },
     ],
   },
-  { title: 'Website', items: [WEBSITE_NAV_ITEM] },
+  { title: 'Website', items: [WEBSITE_NAV_ITEM, REVIEWS_NAV_ITEM] },
 ];
 
 export const SETTINGS_NAV_ITEM: NavItem = { label: 'Settings', path: '/settings', icon: Settings };

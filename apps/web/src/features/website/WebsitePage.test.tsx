@@ -407,6 +407,49 @@ describe('appearance and homepage sections', () => {
     const order = (api.puts()[0]?.body as { config: WebsiteConfig }).config.sections.map((s) => s.section);
     expect(order.slice(0, 2)).toEqual(['ABOUT', 'HERO']);
   });
+
+  it('offers Customer reviews off by default, and saves it switched on with its own heading, description and position', async () => {
+    const api = stubApi();
+    open('sections');
+    const toggle = (await screen.findByLabelText('Customer reviews')) as HTMLInputElement;
+    expect(toggle.checked).toBe(false);
+    expect(toggle.disabled).toBe(false);
+    expect(screen.getByLabelText('Section heading').getAttribute('placeholder')).toBeNull();
+    expect(screen.getByText(/Leave empty to show .What Our Customers Say./)).toBeTruthy();
+
+    fireEvent.click(toggle);
+    fireEvent.change(screen.getByLabelText('Section heading'), { target: { value: 'Kind words' } });
+    fireEvent.change(screen.getByLabelText('Section description (optional)'), { target: { value: 'Tell us how it went' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Move Customer reviews up' }));
+    fireEvent.click(saveButton());
+    await screen.findByText(/Saved to your draft/);
+
+    const config = (api.puts()[0]?.body as { config: WebsiteConfig }).config;
+    expect(config.sections.find((s) => s.section === 'REVIEWS')?.enabled).toBe(true);
+    const order = config.sections.map((s) => s.section);
+    expect(order.indexOf('REVIEWS')).toBeLessThan(order.indexOf('CONTACT'));
+    expect(config.reviews).toEqual({ heading: 'Kind words', description: 'Tell us how it went' });
+  });
+
+  it('switches Customer reviews back off, and leaves the heading empty (the default) when cleared', async () => {
+    const api = stubApi({
+      site: website({
+        sections: [...websiteConfigSchema.parse({}).sections.map((s) => (s.section === 'REVIEWS' ? { ...s, enabled: true } : s))],
+        reviews: { heading: 'Kind words', description: null },
+      }),
+    });
+    open('sections');
+    const toggle = (await screen.findByLabelText('Customer reviews')) as HTMLInputElement;
+    expect(toggle.checked).toBe(true);
+    expect((screen.getByLabelText('Section heading') as HTMLInputElement).value).toBe('Kind words');
+    fireEvent.click(toggle);
+    fireEvent.change(screen.getByLabelText('Section heading'), { target: { value: '' } });
+    fireEvent.click(saveButton());
+    await screen.findByText(/Saved to your draft/);
+    const config = (api.puts()[0]?.body as { config: WebsiteConfig }).config;
+    expect(config.sections.find((s) => s.section === 'REVIEWS')?.enabled).toBe(false);
+    expect(config.reviews.heading).toBeNull();
+  });
 });
 
 describe('facilities', () => {
@@ -557,6 +600,7 @@ const previewDto = (overrides: Partial<PublicWebsiteDto> = {}): PublicWebsiteDto
   whyChooseUs: [],
   sections: ['HERO', 'ABOUT', 'FACILITIES'],
   seo: { title: null, description: null },
+  reviews: { heading: null, description: null },
   bookingUrl: null,
   publishedAt: iso,
   ...overrides,

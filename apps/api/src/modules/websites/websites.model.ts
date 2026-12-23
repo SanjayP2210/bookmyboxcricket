@@ -1,8 +1,8 @@
 import {
   WEBSITE_STATUSES,
   WEBSITE_THEMES,
-  type PublishedWebsiteContent,
-  type WebsiteConfig,
+  type StoredPublishedWebsiteContent,
+  type StoredWebsiteConfig,
   type WebsiteStatus,
 } from '@bookmyboxcricket/shared';
 import mongoose, { Schema, type Types } from 'mongoose';
@@ -14,9 +14,9 @@ import mongoose, { Schema, type Types } from 'mongoose';
  */
 export interface PublishedWebsite {
   version: 1;
-  content: PublishedWebsiteContent;
+  content: StoredPublishedWebsiteContent;
   /** The draft as it was when published, to tell later whether the draft has moved on. */
-  sourceConfig: WebsiteConfig;
+  sourceConfig: StoredWebsiteConfig;
   /** Every image the snapshot uses. They cannot be deleted while this snapshot holds them. */
   mediaIds: string[];
   /** The gallery as published: image ids in display order. */
@@ -35,8 +35,8 @@ export interface BusinessWebsiteRecord {
   /** Future custom hostname. Set by the platform only; unique when present. */
   hostname: string | null;
   status: WebsiteStatus;
-  /** What the business edits. Validated by `websiteConfigSchema` before every write. */
-  draft: WebsiteConfig;
+  /** What the business edits. Validated by `websiteConfigSchema` before every write; stored via `toStoredWebsiteConfig`. */
+  draft: StoredWebsiteConfig;
   published: PublishedWebsite | null;
   publishedAt: Date | null;
   publishedBy: Types.ObjectId | null;

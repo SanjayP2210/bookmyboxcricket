@@ -63,6 +63,7 @@ const PERMISSION_LABELS: Record<Permission, string> = {
   'website.view': 'View the business website and its draft preview',
   'website.manage': 'Edit the business website: content, appearance, gallery and contact details',
   'website.publish': 'Publish and unpublish the business website',
+  'website.reviews.manage': 'Approve, reject, hide and delete customer reviews of the website',
 };
 
 function RoleList<TRole extends string>({

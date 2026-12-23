@@ -7,6 +7,7 @@ import { Business } from '../modules/businesses/businesses.model.js';
 import { Customer } from '../modules/customers/customers.model.js';
 import { Facility } from '../modules/facilities/facilities.model.js';
 import { Membership } from '../modules/memberships/memberships.model.js';
+import { WebsiteReview } from '../modules/website-reviews/website-reviews.model.js';
 import { WebsiteMedia } from '../modules/websites/website-media.model.js';
 import { BusinessWebsite } from '../modules/websites/websites.model.js';
 import { PasswordToken } from '../modules/password-tokens/password-tokens.model.js';
@@ -32,6 +33,7 @@ export const INDEXED_MODELS = [
   BookingImportRow,
   BusinessWebsite,
   WebsiteMedia,
+  WebsiteReview,
 ];
 
 /**

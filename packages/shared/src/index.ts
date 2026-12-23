@@ -14,5 +14,6 @@ export * from './platform.js';
 export * from './reports.js';
 export * from './sports.js';
 export * from './users.js';
+export * from './website-reviews.js';
 export * from './websites.js';
 export * from './website-templates.js';

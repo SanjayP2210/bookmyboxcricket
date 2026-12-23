@@ -1,7 +1,7 @@
 import { AUDIT_ACTIONS, type AuditAction } from '@bookmyboxcricket/shared';
 import mongoose, { Schema, type Types } from 'mongoose';
 
-export const AUDIT_TARGET_TYPES = ['business', 'membership', 'facility', 'customer', 'booking', 'payment', 'booking_import', 'website', 'website_media'] as const;
+export const AUDIT_TARGET_TYPES = ['business', 'membership', 'facility', 'customer', 'booking', 'payment', 'booking_import', 'website', 'website_media', 'website_review'] as const;
 
 export type AuditTargetType = (typeof AUDIT_TARGET_TYPES)[number];
 

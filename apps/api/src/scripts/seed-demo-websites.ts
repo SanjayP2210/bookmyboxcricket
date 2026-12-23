@@ -7,7 +7,7 @@
  *
  * Images are Cloudinary's public demo sample, so no credentials are needed. Re-running skips what already exists.
  */
-import { websiteConfigSchema, facilityNameKey } from '@bookmyboxcricket/shared';
+import { websiteConfigSchema, facilityNameKey, toStoredPublishedContent, toStoredWebsiteConfig } from '@bookmyboxcricket/shared';
 import { connectDatabase, disconnectDatabase } from '../config/database.js';
 import { Business } from '../modules/businesses/businesses.model.js';
 import { Facility } from '../modules/facilities/facilities.model.js';
@@ -129,7 +129,7 @@ export async function seedDemoWebsites(): Promise<string[]> {
       tenantId: business._id,
       slug: demo.slug,
       status: demo.status,
-      draft: config,
+      draft: toStoredWebsiteConfig(config),
       published: null,
       publishedAt: null,
     });
@@ -153,7 +153,13 @@ export async function seedDemoWebsites(): Promise<string[]> {
       await BusinessWebsite.updateOne(
         { _id: website._id },
         {
-          published: { version: 1, content: built.content, sourceConfig: config, mediaIds: built.mediaIds, galleryMediaIds: built.galleryMediaIds },
+          published: {
+            version: 1,
+            content: toStoredPublishedContent(built.content),
+            sourceConfig: toStoredWebsiteConfig(config),
+            mediaIds: built.mediaIds,
+            galleryMediaIds: built.galleryMediaIds,
+          },
           publishedAt: new Date(),
         },
       );

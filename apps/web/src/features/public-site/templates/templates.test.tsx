@@ -30,7 +30,8 @@ describe('template registry', () => {
       const template = SITE_TEMPLATES[id];
       expect(template.id).toBe(id);
       const drawn = Object.keys(template.sections).sort();
-      const supported = getWebsiteTemplate(id).supportedSections.filter((section) => section !== 'HERO');
+      // Customer reviews are the one shared component (reviews/ReviewsSection), not drawn by the template itself.
+      const supported = getWebsiteTemplate(id).supportedSections.filter((section) => section !== 'HERO' && section !== 'REVIEWS');
       expect(drawn, id).toEqual([...supported].sort());
       expect(template.layout.whyChooseUs === null, id).toBe(!drawn.includes('WHY_CHOOSE_US'));
     }
@@ -110,7 +111,7 @@ describe.each(WEBSITE_TEMPLATE_IDS)('%s', (id) => {
     const menu = screen.getAllByRole('navigation', { name: 'Main' })[0] as HTMLElement;
     expect(within(menu).getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual(expect.arrayContaining(['#about', '#facilities', '#gallery', '#contact']));
     for (const section of getWebsiteTemplate(id).supportedSections.filter((s) => s !== 'HERO')) {
-      const anchor = { ABOUT: 'about', FACILITIES: 'facilities', GALLERY: 'gallery', WHY_CHOOSE_US: 'why-choose-us', CONTACT: 'contact', BOOK_NOW: 'book', TESTIMONIALS: '' }[section];
+      const anchor = { ABOUT: 'about', FACILITIES: 'facilities', GALLERY: 'gallery', WHY_CHOOSE_US: 'why-choose-us', CONTACT: 'contact', BOOK_NOW: 'book', TESTIMONIALS: '', REVIEWS: 'reviews' }[section];
       const element = container.querySelector(`#${anchor}`);
       expect(element, `${id} #${anchor}`).toBeTruthy();
       // Every section is labelled by its own heading.

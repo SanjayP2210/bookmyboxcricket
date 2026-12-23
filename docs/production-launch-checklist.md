@@ -35,7 +35,7 @@ Each of these changes something outside the repository. None has been done.
 
 ### 2.1 Which indexes this release needs
 
-`config/indexes.ts` declares 48 indexes across 16 collections (verified locally: the declared and the created indexes match exactly). Production runs with Mongoose `autoIndex` off, so none is built unless someone runs `db:indexes`. The ones **new in this release** are:
+`config/indexes.ts` declares **49** indexes across 17 collections (verified locally: the declared and the created indexes match exactly). Production runs with Mongoose `autoIndex` off, so none is built unless someone runs `db:indexes`. The Website Builder release (PR #37) brought the total to 48; the customer reviews release added the 49th, `website_reviews.tenantId_1_businessWebsiteId_1_status_1_createdAt_-1__id_-1_rating_1`, which has its own gate: [DEPLOYMENT.md, Customer Reviews Release Gate](../DEPLOYMENT.md#customer-reviews-release-gate). Creating the index and deploying the code are separate approvals, the index first. A database that already holds PR #37's indexes is missing only that one. The ones **new in the Website Builder release** are:
 
 | Collection | Index (name) | Options | Why |
 |---|---|---|---|
@@ -130,7 +130,7 @@ $LASTEXITCODE
 [db] Indexes are in place.
 ```
 
-with exit code 0. Running it again prints `Summary: 48 already present, 0 created now, 0 missing.` and `Every index is already in place. Nothing to do.`
+with exit code 0. Running it again prints `Summary: 49 already present, 0 created now, 0 missing.` and `Every index is already in place. Nothing to do.`
 
 If it prints `Refused:`, nothing was changed. **If a build fails partway** it stops at that index and prints `FAILED <collection>.<index>: <reason>`, then which indexes were created before the failure (they stay in place), which failed, which were not attempted, and a summary such as `Summary: 41 already present, 3 created now, 1 failed, 3 not attempted; 4 still missing.`, with exit code 1. Nothing is rolled back or dropped. Fix the cause (for example Atlas health or Network Access), run the check, then run `db:indexes` again: it creates only what is still missing.
 
@@ -138,7 +138,7 @@ If it prints `Refused:`, nothing was changed. **If a build fails partway** it st
 
 ### 2.6 Verify afterwards
 
-1. `npm run db:check-indexes -w @bookmyboxcricket/api -- --confirm --expect <host>/<database> --require-complete` now ends with `48 present, 0 missing, 0 in conflict, 0 blocked by duplicate data.` and `Release gate met: all 48 declared indexes are present.`, and exits 0. Without `--require-complete` a missing index would still exit 0. *(The total is 48 for this release; it changes when a release adds indexes.)*
+1. `npm run db:check-indexes -w @bookmyboxcricket/api -- --confirm --expect <host>/<database> --require-complete` now ends with `49 present, 0 missing, 0 in conflict, 0 blocked by duplicate data.` and `Release gate met: all 49 declared indexes are present.`, and exits 0. Without `--require-complete` a missing index would still exit 0. *(The total is 49 for the code on `develop`: 48 through the Website Builder release plus the reviews index; it changes when a release adds indexes.)*
 2. In `mongosh`: `db.business_websites.getIndexes()` shows `hostname_1` with `unique: true` and `partialFilterExpression: { hostname: { $type: "string" } }`, and `tenantId_1` and `slug_1` with `unique: true`.
 3. In the app (after deploy): creating a second website for the same business, or assigning a hostname that exists, is refused (covered by automated tests; do not test on real businesses).
 4. Unset `MONGODB_URI` in the PowerShell window.

@@ -2,8 +2,10 @@ import { getWebsiteTemplate, type PublicWebsiteDto, type WebsiteSection, type We
 import { cn } from '@/lib/cn';
 import { bookingLink, contactDetails, contactItems, SECTION_REGISTRY, socialLinks, visibleSections } from '../sections';
 import { buildSiteStyle } from '../themes';
+import { ReviewsSection } from '../reviews/ReviewsSection';
+import { TEMPLATE_REVIEW_STYLES } from '../reviews/review-styles';
 import { SITE_TEMPLATES } from './registry';
-import type { SampleKey, SampleRegion, SiteAction, TemplateContext } from './types';
+import type { SampleKey, SampleRegion, SiteAction, TemplateContext, TemplatePartProps } from './types';
 
 const NO_SAMPLES: ReadonlySet<SampleKey> = new Set();
 
@@ -21,7 +23,8 @@ const REGION_SAMPLES: Partial<Record<SampleRegion, SampleKey[]>> = {
 /** Works out, once, what every part of a template needs from the public data. */
 export function buildTemplateContext(site: PublicWebsiteDto, templateId: WebsiteTemplateId): TemplateContext {
   const supported = new Set(getWebsiteTemplate(templateId).supportedSections);
-  const drawn = new Set(Object.keys(SITE_TEMPLATES[templateId].sections));
+  // Reviews are drawn by the shared section in every template that supports them.
+  const drawn = new Set<string>([...Object.keys(SITE_TEMPLATES[templateId].sections), 'REVIEWS']);
   const sections = visibleSections(site).filter((section) => supported.has(section) && (section === 'HERO' || drawn.has(section)));
   // A section the business switched off (or the template does not show) shows nowhere else either: no facility names
   // in a hero, no gallery photos behind a card.
@@ -88,13 +91,13 @@ export function TemplateSite({ site, templateId, sample = NO_SAMPLES, showSample
       <Header ctx={ctx} />
       <main id="content">
         {ctx.sections.map((section) => {
-          const Part = section === 'HERO' ? Hero : section === 'TESTIMONIALS' ? null : template.sections[section];
-          if (!Part) return null;
+          const Part = section === 'HERO' ? Hero : section === 'TESTIMONIALS' || section === 'REVIEWS' ? null : template.sections[section];
+          if (!Part && section !== 'REVIEWS') return null;
           const marked = isSample(section);
           return (
             <div key={section} data-section={section} data-sample={marked || undefined} className={cn(marked && 'relative outline-2 -outline-offset-4 outline-amber-400 outline-dashed')}>
               {marked && <SampleBadge />}
-              <Part ctx={ctx} />
+              {Part ? <Part ctx={ctx} /> : <TemplateReviews ctx={ctx} templateId={templateId} />}
             </div>
           );
         })}
@@ -110,6 +113,11 @@ export function TemplateSite({ site, templateId, sample = NO_SAMPLES, showSample
       {Overlay && <Overlay ctx={ctx} />}
     </div>
   );
+}
+
+/** The shared Reviews section in this template's dress. */
+function TemplateReviews({ ctx, templateId }: TemplatePartProps & { templateId: WebsiteTemplateId }) {
+  return <ReviewsSection site={ctx.site} style={TEMPLATE_REVIEW_STYLES[templateId]} />;
 }
 
 function SampleBadge() {

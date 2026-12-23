@@ -3,7 +3,7 @@ import { AppError } from '../utils/app-error.js';
 import { requestSiteLabel } from '../utils/request-host.js';
 
 /** Paths (relative to /api/v1) a business site host may call: its own published website, and the health check. */
-const SITE_HOST_PATHS = new Set(['/public/site', '/health', '/csp-report']);
+const SITE_HOST_PATHS = new Set(['/public/site', '/public/site/reviews', '/health', '/csp-report']);
 
 /**
  * A business website's own hostname (e.g. `boundarybox.bookmybox.in`) serves only that website. Sign-in, the admin
