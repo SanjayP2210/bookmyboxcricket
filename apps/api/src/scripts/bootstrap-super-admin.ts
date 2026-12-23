@@ -9,9 +9,11 @@
 import { createInterface } from 'node:readline/promises';
 import { Writable } from 'node:stream';
 import { ZodError } from 'zod';
+import mongoose from 'mongoose';
+import { assertConnectedDatabase } from '../config/connection-target.js';
 import { connectDatabase, disconnectDatabase } from '../config/database.js';
 import { env } from '../config/env.js';
-import { BootstrapRefusedError, bootstrapSuperAdmin } from '../modules/users/bootstrap.service.js';
+import { BootstrapRefusedError, bootstrapSuperAdmin, resolveBootstrapTarget } from '../modules/users/bootstrap.service.js';
 
 const interactive = Boolean(process.stdin.isTTY && process.stdout.isTTY);
 
@@ -58,22 +60,12 @@ async function readPassword(): Promise<string> {
   return password;
 }
 
-/** Host and database name only: never print credentials. */
-function describeDatabase(uri: string): string {
-  try {
-    const url = new URL(uri);
-    return `${url.host}${url.pathname === '/' ? '' : url.pathname}`;
-  } catch {
-    return 'the configured database';
-  }
-}
-
 async function main(): Promise<void> {
-  if (!env.MONGODB_URI) {
-    throw new BootstrapRefusedError('MONGODB_URI is not set. Point it at the database to set up.');
-  }
+  // The database that will really be used (never defaulted) and the host: no credentials are ever printed.
+  const target = resolveBootstrapTarget(env.MONGODB_URI);
+  const uri = env.MONGODB_URI ?? '';
 
-  console.info(`[bootstrap] Target database: ${describeDatabase(env.MONGODB_URI)}`);
+  console.info(`[bootstrap] Target database: ${target.display}`);
   if (interactive) {
     const answer = await prompt('Create the first Platform Super Admin in this database? (y/N) ');
     if (answer.trim().toLowerCase() !== 'y') throw new BootstrapRefusedError('Cancelled.');
@@ -83,7 +75,9 @@ async function main(): Promise<void> {
   const email = await valueFor('BOOTSTRAP_ADMIN_EMAIL', 'Email: ');
   const password = await readPassword();
 
-  await connectDatabase(env.MONGODB_URI);
+  // Connect to exactly the database that was printed, and check which one the driver opened.
+  await connectDatabase(uri, { dbName: target.database });
+  assertConnectedDatabase(mongoose.connection.name, target.database);
   const user = await bootstrapSuperAdmin({ fullName, email, password });
   console.info(`[bootstrap] Platform Super Admin created: ${user.fullName} <${user.email}>. Sign in at /login.`);
 }

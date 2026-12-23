@@ -60,14 +60,18 @@ type AuthUserSource = Pick<UserRecord, 'fullName' | 'email' | 'platformRole' | '
  * The signed-in user. Permissions are derived on the server, never from the client: the platform role's, plus the
  * role in the session's active business (if any).
  */
-export function toAuthUser(user: AuthUserSource, businessRole: BusinessRole | null = null): AuthUser {
+export function toAuthUser(
+  user: AuthUserSource,
+  businessRole: BusinessRole | null = null,
+  websiteAccessEnabled = true,
+): AuthUser {
   const platformRole = user.platformRole ?? null;
   return {
     id: user._id.toString(),
     fullName: user.fullName,
     email: user.email,
     platformRole,
-    permissions: [...getPlatformPermissions(platformRole), ...getBusinessPermissions(businessRole)],
+    permissions: [...getPlatformPermissions(platformRole), ...getBusinessPermissions(businessRole, websiteAccessEnabled)],
     lastLoginAt: toIso(user.lastLoginAt ?? null),
   };
 }

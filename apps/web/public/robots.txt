@@ -1,0 +1,17 @@
+# Business websites (/sites/<name>) may be crawled. The admin app, its sign-in pages and the API are not for search engines.
+User-agent: *
+Allow: /sites/
+Disallow: /api/
+Disallow: /login
+Disallow: /forgot-password
+Disallow: /reset-password
+Disallow: /platform
+Disallow: /business/
+Disallow: /bookings
+Disallow: /schedule
+Disallow: /customers
+Disallow: /facilities
+Disallow: /payments
+Disallow: /reports
+Disallow: /settings
+Disallow: /profile

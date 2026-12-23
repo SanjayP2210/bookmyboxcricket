@@ -144,3 +144,18 @@ describe('Booking Configuration', () => {
     expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
   });
 });
+
+describe('Settings sections', () => {
+  it('links the business profile with the business name and marks the unbuilt sections as coming soon', async () => {
+    stubApi('BUSINESS_OWNER');
+    renderPage();
+    const profile = await screen.findByRole('link', { name: /Business profile/ });
+    expect(profile.getAttribute('href')).toBe('/profile');
+    const businessName = businessSession('BUSINESS_OWNER').activeBusiness?.name ?? '';
+    expect(businessName).not.toBe('');
+    await waitFor(() => expect(profile.textContent).toContain(businessName));
+    expect(screen.getAllByText('Coming soon')).toHaveLength(5);
+    expect(screen.queryByText('Not configured')).toBeNull();
+    expect(screen.getAllByRole('link')).toHaveLength(1);
+  });
+});

@@ -17,7 +17,7 @@ function sessionFor(role: BusinessRole): AuthSession {
       permissions: getBusinessPermissions(role),
       lastLoginAt: null,
     },
-    activeBusiness: { id: 'b1', name: 'Sixers Arena', role, timezone: 'Asia/Kolkata', currency: 'INR', bookingTimeStepMinutes: 30, bookingFirstSlotTime: '00:00' },
+    activeBusiness: { id: 'b1', name: 'Sixers Arena', role, timezone: 'Asia/Kolkata', currency: 'INR', bookingTimeStepMinutes: 30, bookingFirstSlotTime: '00:00', websiteAccessEnabled: true },
     businesses: [{ id: 'b1', name: 'Sixers Arena', role }],
   };
 }

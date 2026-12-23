@@ -6,6 +6,7 @@ import {
   CreditCard,
   Ellipsis,
   FileUp,
+  Globe,
   LandPlot,
   LayoutDashboard,
   Settings,
@@ -36,6 +37,8 @@ const BOOKINGS: NavItem = { label: 'Bookings', path: '/bookings', icon: Calendar
 const CUSTOMERS: NavItem = { label: 'Customers', path: '/customers', icon: Users, permission: 'customers.read' };
 const PAYMENTS: NavItem = { label: 'Payments', path: '/payments', icon: CreditCard, permission: 'payments.read' };
 
+const WEBSITE_NAV_ITEM: NavItem = { label: 'Website', path: '/business/website', icon: Globe, permission: 'website.view' };
+
 export const NAV_SECTIONS: NavSection[] = [
   {
     title: 'Overview',
@@ -64,6 +67,7 @@ export const NAV_SECTIONS: NavSection[] = [
       { label: 'Reports', path: '/reports', icon: ChartColumn, permission: 'reports.read' },
     ],
   },
+  { title: 'Website', items: [WEBSITE_NAV_ITEM] },
 ];
 
 export const SETTINGS_NAV_ITEM: NavItem = { label: 'Settings', path: '/settings', icon: Settings };

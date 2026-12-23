@@ -9,7 +9,7 @@ import {
   type MembershipDto,
 } from '@bookmyboxcricket/shared';
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Ban, Building2, RotateCcw, UserPlus, Users } from 'lucide-react';
+import { ArrowRightLeft, Ban, Building2, RotateCcw, UserPlus, Users } from 'lucide-react';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { useLocation, useParams } from 'react-router';
@@ -34,6 +34,8 @@ import { formatDateTime, NO_VALUE } from '@/lib/format';
 import { applyServerFieldErrors, describedBy } from '@/lib/form-errors';
 import { AddMemberDialog } from './AddMemberDialog';
 import { BackToBusinesses, BusinessStatusBadge, TimeZoneSelect } from './business-ui';
+import { TransferOwnershipDialog } from './TransferOwnershipDialog';
+import { WebsiteAccessCard } from './WebsiteAccessCard';
 import {
   useBusiness,
   useBusinessMembers,
@@ -48,6 +50,10 @@ export function BusinessDetailPage() {
   const business = useBusiness(id);
   const { data: session } = useSession();
   const canManage = session ? hasPermission(session.user.permissions, 'platform.businesses.manage') : false;
+  const canTransfer = session ? hasPermission(session.user.permissions, 'platform.websites.transfer') : false;
+  const canManageWebsiteAccess = session
+    ? hasPermission(session.user.permissions, 'platform.businesses.website-access.manage')
+    : false;
   const justCreated = (location.state as { created?: boolean } | null)?.created === true;
 
   if (business.isPending) return <PageLoader />;
@@ -82,9 +88,12 @@ export function BusinessDetailPage() {
           {canManage ? <EditBusinessCard business={business.data} /> : <BusinessDetailsCard business={business.data} />}
         </div>
         <StatusCard business={business.data} canManage={canManage} />
+        <div className="lg:col-span-3">
+          <WebsiteAccessCard business={business.data} canManage={canManageWebsiteAccess} />
+        </div>
         {/* Full width: the members table needs the room for its role selects and actions. */}
         <div className="lg:col-span-3">
-          <MembersCard business={business.data} canManage={canManage} />
+          <MembersCard business={business.data} canManage={canManage} canTransfer={canTransfer} />
         </div>
       </div>
     </>
@@ -165,10 +174,12 @@ function BusinessDetailsCard({ business }: { business: BusinessDto }) {
   );
 }
 
-function MembersCard({ business, canManage }: { business: BusinessDto; canManage: boolean }) {
+function MembersCard({ business, canManage, canTransfer }: { business: BusinessDto; canManage: boolean; canTransfer: boolean }) {
   const members = useBusinessMembers(business.id);
   const updateMember = useUpdateMember(business.id);
   const [adding, setAdding] = useState(false);
+  const [transferring, setTransferring] = useState(false);
+  const hasActiveOwner = (members.data ?? []).some((m) => m.role === 'BUSINESS_OWNER' && m.status === 'active');
 
   const roleControl = (member: MembershipDto) =>
     canManage && member.status === 'active' ? (
@@ -236,11 +247,21 @@ function MembersCard({ business, canManage }: { business: BusinessDto; canManage
       title="Members"
       description="People who can work in this business, and their roles. Changes apply at their next action."
       action={
-        canManage ? (
-          <Button size="sm" onClick={() => setAdding(true)}>
-            <UserPlus className="size-4" aria-hidden="true" />
-            Add member
-          </Button>
+        canManage || canTransfer ? (
+          <div className="flex flex-wrap gap-2">
+            {canTransfer && hasActiveOwner && (
+              <Button size="sm" variant="secondary" onClick={() => setTransferring(true)}>
+                <ArrowRightLeft className="size-4" aria-hidden="true" />
+                Transfer ownership
+              </Button>
+            )}
+            {canManage && (
+              <Button size="sm" onClick={() => setAdding(true)}>
+                <UserPlus className="size-4" aria-hidden="true" />
+                Add member
+              </Button>
+            )}
+          </div>
         ) : undefined
       }
       bodyClassName="max-lg:p-3"
@@ -275,6 +296,15 @@ function MembersCard({ business, canManage }: { business: BusinessDto; canManage
           />
         }
       />
+      {transferring && members.data && (
+        <TransferOwnershipDialog
+          businessId={business.id}
+          businessName={business.name}
+          members={members.data}
+          open
+          onClose={() => setTransferring(false)}
+        />
+      )}
       <AddMemberDialog
         businessId={business.id}
         businessName={business.name}

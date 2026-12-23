@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" role="img" aria-label="Illustration of stands around a ground">
+<defs><linearGradient id="a" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8ec5ff"/><stop offset="1" stop-color="#e0f2ff"/></linearGradient>
+<linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#46a34f"/><stop offset="1" stop-color="#23702d"/></linearGradient>
+<pattern id="c" width="40" height="34" patternUnits="userSpaceOnUse"><circle cx="10" cy="12" r="7" fill="#f43f5e"/><circle cx="30" cy="12" r="7" fill="#facc15"/><circle cx="20" cy="27" r="7" fill="#38bdf8"/></pattern></defs>
+<rect width="1600" height="1000" fill="url(#a)"/>
+<path d="M0 180 L1600 120 L1600 520 L0 560Z" fill="#334155"/>
+<path d="M0 200 L1600 140 L1600 500 L0 540Z" fill="url(#c)" opacity=".85"/>
+<g stroke="#1e293b" stroke-width="6" opacity=".5"><path d="M0 290 L1600 240"/><path d="M0 380 L1600 330"/><path d="M0 470 L1600 420"/></g>
+<path d="M0 540 L1600 500 L1600 1000 L0 1000Z" fill="url(#g)"/>
+<g fill="#fff" opacity=".07"><path d="M0 600 L1600 560 L1600 640 L0 680Z"/><path d="M0 760 L1600 720 L1600 800 L0 840Z"/><path d="M0 920 L1600 880 L1600 960 L0 1000Z"/></g>
+<path d="M-50 1000 Q800 420 1650 1000" fill="none" stroke="#fff" stroke-opacity=".6" stroke-width="6" stroke-dasharray="4 16" stroke-linecap="round"/>
+</svg>

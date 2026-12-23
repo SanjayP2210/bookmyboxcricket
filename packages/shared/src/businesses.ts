@@ -53,11 +53,13 @@ export const NEW_BUSINESS_DEFAULTS = {
   currency: 'INR',
   bookingTimeStepMinutes: 30,
   bookingFirstSlotTime: '00:00',
+  websiteAccessEnabled: true,
 } as const satisfies {
   timezone: string;
   currency: Currency;
   bookingTimeStepMinutes: BookingIntervalMinutes;
   bookingFirstSlotTime: string;
+  websiteAccessEnabled: boolean;
 };
 
 /**
@@ -156,6 +158,14 @@ export const updateBusinessStatusSchema = z.strictObject({
   reason: optionalReasonSchema,
 });
 
+/** Turns the Website Builder on or off for a business. Strict: the business comes from the URL only. */
+export const updateWebsiteAccessSchema = z.strictObject({
+  enabled: z.boolean(),
+  reason: optionalReasonSchema,
+});
+
+export type UpdateWebsiteAccessInput = z.infer<typeof updateWebsiteAccessSchema>;
+
 export type UpdateBusinessStatusInput = z.infer<typeof updateBusinessStatusSchema>;
 
 export const BUSINESS_SORT_FIELDS = ['name', 'createdAt'] as const;
@@ -187,6 +197,10 @@ export interface BusinessDto {
   timezone: string;
   currency: Currency;
   bookingTimeStepMinutes: BookingIntervalMinutes;
+  /** Whether the business may use the Website Builder (platform-controlled; on unless switched off). */
+  websiteAccessEnabled: boolean;
+  websiteAccessUpdatedAt: string | null;
+  websiteAccessUpdatedBy: UserRef | null;
   /** Active memberships. */
   memberCount: number;
   createdAt: string;
@@ -250,4 +264,39 @@ export interface AddMemberResult {
   userCreated: boolean;
   /** A one-time password link for a newly created account; null for existing accounts. */
   passwordLink: PasswordLink | null;
+}
+
+// ── Ownership transfer ─────────────────────────────────────────
+
+export const OWNERSHIP_TRANSFER_REASON_MAX_LENGTH = 500;
+
+/**
+ * A Platform Admin hands a business from one of its active owners to another active member (approved flow): the new
+ * owner becomes a Business Owner and the previous owner's membership is disabled, together or not at all. Both
+ * memberships are named by id and must belong to the business in the URL. `confirm` must be sent as `true`.
+ */
+export const transferOwnershipSchema = z
+  .strictObject({
+    currentOwnerMembershipId: z.string().regex(/^[a-f\d]{24}$/i, 'Select the current owner'),
+    newOwnerMembershipId: z.string().regex(/^[a-f\d]{24}$/i, 'Select the new owner'),
+    reason: z
+      .string()
+      .trim()
+      .min(5, 'Explain why ownership is being transferred (at least 5 characters)')
+      .max(OWNERSHIP_TRANSFER_REASON_MAX_LENGTH, `Use at most ${OWNERSHIP_TRANSFER_REASON_MAX_LENGTH} characters`),
+    confirm: z.literal(true, 'Confirm the transfer'),
+  })
+  .refine((input) => input.currentOwnerMembershipId.toLowerCase() !== input.newOwnerMembershipId.toLowerCase(), {
+    path: ['newOwnerMembershipId'],
+    message: 'Choose a different member as the new owner',
+  });
+
+export type TransferOwnershipInput = z.infer<typeof transferOwnershipSchema>;
+
+export interface OwnershipTransferResult {
+  /** The previous owner's membership, now disabled. */
+  previousOwner: MembershipDto;
+  /** The new owner's membership, now an active Business Owner. */
+  newOwner: MembershipDto;
+  transferredAt: string;
 }

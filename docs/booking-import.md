@@ -79,4 +79,4 @@ Uploads send the file as the raw request body with `X-File-Name` (URI-encoded); 
 
 ## Database
 
-The import adds the `booking_import_batches` and `booking_import_rows` collections, and the `importBatchId` / `importRowNumber` fields and index on `bookings`. Run `npm run db:indexes` against production after deploying this release.
+The import adds the `booking_import_batches` and `booking_import_rows` collections, and the `importBatchId` / `importRowNumber` fields and index on `bookings`. Run `db:check-indexes` and then `db:indexes` against production after deploying this release (see [DEPLOYMENT.md](../DEPLOYMENT.md#database-setup-once-per-database)).

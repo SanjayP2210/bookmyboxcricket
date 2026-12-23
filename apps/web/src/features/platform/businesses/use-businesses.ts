@@ -5,7 +5,10 @@ import type {
   CreateBusinessInput,
   ListBusinessesQuery,
   MembershipDto,
+  OwnershipTransferResult,
+  TransferOwnershipInput,
   UpdateBusinessInput,
+  UpdateWebsiteAccessInput,
   BusinessStatus,
   UpdateMemberInput,
 } from '@bookmyboxcricket/shared';
@@ -86,6 +89,15 @@ export function useUpdateBusinessStatus(id: string) {
   });
 }
 
+export function useUpdateWebsiteAccess(id: string) {
+  const onChanged = useBusinessChanged();
+  return useMutation({
+    mutationFn: (input: UpdateWebsiteAccessInput) =>
+      apiRequest<BusinessDto>(`${businessPath(id)}/website-access`, { method: 'PATCH', body: input }),
+    onSuccess: onChanged,
+  });
+}
+
 export function useAddMember(businessId: string) {
   const onChanged = useBusinessChanged();
   return useMutation({
@@ -104,5 +116,20 @@ export function useUpdateMember(businessId: string) {
         body: input,
       }),
     onSuccess: () => onChanged(),
+  });
+}
+
+/** Platform Admins only: hands the business to another active member and disables the previous owner, in one step. */
+export function useTransferOwnership(businessId: string) {
+  const onChanged = useBusinessChanged();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: TransferOwnershipInput) =>
+      apiRequest<OwnershipTransferResult>(`${businessPath(businessId)}/ownership-transfer`, { method: 'POST', body: input }),
+    onSuccess: () => {
+      onChanged();
+      // The transfer appears in the website activity history.
+      void queryClient.invalidateQueries({ queryKey: ['platform', 'websites'] });
+    },
   });
 }

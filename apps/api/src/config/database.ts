@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import type { DatabaseStatus } from '@bookmyboxcricket/shared';
 import { env } from './env.js';
+import { shouldAutoIndex } from './script-connection.js';
 
 mongoose.set('strictQuery', true);
 
@@ -22,15 +23,20 @@ function attachListeners(): void {
 
 /**
  * Connects once and reuses the connection: serverless instances handle many requests per process.
- * A failed attempt is forgotten so the next call retries.
+ * A failed attempt is forgotten so the next call retries. `dbName` names the database explicitly instead of leaving the
+ * choice to the connection string (which is how a string with no database name ends up on `test`); the API itself does
+ * not pass it, and a command that prints which database it will use (bootstrap) does.
  */
-export function connectDatabase(uri: string): Promise<void> {
+export function connectDatabase(uri: string, options: { dbName?: string } = {}): Promise<void> {
   attachListeners();
   connection ??= mongoose
     .connect(uri, {
       serverSelectionTimeoutMS: 10_000,
-      // Build indexes automatically outside production; create production indexes deliberately.
-      autoIndex: env.NODE_ENV !== 'production',
+      // Mongoose builds indexes by itself only on a local database outside production. Any remote database, Atlas
+      // included, gets its indexes deliberately from `npm run db:indexes`: a laptop with a remote MONGODB_URI in its
+      // .env must not create indexes there just by starting the server or running a script.
+      autoIndex: shouldAutoIndex(uri, env.NODE_ENV),
+      ...(options.dbName ? { dbName: options.dbName } : {}),
     })
     .then(() => undefined)
     .catch((error: unknown) => {
@@ -57,6 +63,29 @@ export async function ensureDatabaseConnected(): Promise<void> {
   } catch (error) {
     if (!joinedEarlierAttempt) throw error;
     await connectDatabase(env.MONGODB_URI);
+  }
+}
+
+/**
+ * A real round trip to the database, not just the driver's idea of the connection (which can be stale after a network
+ * drop): true if it answers a ping within `timeoutMs`. Never throws.
+ */
+export async function pingDatabase(timeoutMs = 3000): Promise<boolean> {
+  const db = mongoose.connection.db;
+  if (!db || getDatabaseStatus() !== 'connected') return false;
+  let timer: NodeJS.Timeout | undefined;
+  try {
+    await Promise.race([
+      db.command({ ping: 1 }),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error('The database did not answer in time')), timeoutMs);
+      }),
+    ]);
+    return true;
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timer);
   }
 }
 

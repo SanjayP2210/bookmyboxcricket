@@ -39,6 +39,12 @@ const PERMISSION_LABELS: Record<Permission, string> = {
   'platform.users.manage': 'Create, edit, disable and reset platform users',
   'platform.businesses.read': 'View businesses and their members',
   'platform.businesses.manage': 'Create, edit and suspend businesses; add and remove members',
+  'platform.businesses.website-access.manage': 'Turn the Website Builder on or off for a business',
+  'platform.websites.view': 'View every business’s public website and its status',
+  'platform.websites.manage': 'Edit any business’s public website, address and hostname',
+  'platform.websites.publish': 'Publish and unpublish any business’s public website',
+  'platform.websites.suspend': 'Suspend and restore any business’s public website',
+  'platform.websites.transfer': 'Transfer a business’s ownership',
   'facilities.read': 'View facilities',
   'facilities.manage': 'Add, edit and deactivate facilities',
   'customers.read': 'View customers',
@@ -54,6 +60,9 @@ const PERMISSION_LABELS: Record<Permission, string> = {
   'payments.refund': 'Record refunds and void payments',
   'reports.read': 'View reports: collections, bookings, outstanding dues and customers',
   'settings.manage': 'Change business settings, such as the booking interval',
+  'website.view': 'View the business website and its draft preview',
+  'website.manage': 'Edit the business website: content, appearance, gallery and contact details',
+  'website.publish': 'Publish and unpublish the business website',
 };
 
 function RoleList<TRole extends string>({

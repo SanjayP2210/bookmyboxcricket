@@ -1,13 +1,15 @@
-import { lazy, type ReactNode } from 'react';
-import { createBrowserRouter } from 'react-router';
+import { lazy, Suspense, type ReactNode } from 'react';
+import { createBrowserRouter, Outlet } from 'react-router';
 import { AppLayout } from '@/components/layout/AppLayout';
 import { BUSINESS_NAVIGATION, BUSINESS_PROFILE_PATH, MORE_TAB } from '@/components/layout/navigation';
 import type { RouteHandle } from '@/components/layout/route-title';
 import { AuthLayout } from '@/features/auth/AuthLayout';
 import { RequireAuth } from '@/features/auth/RequireAuth';
+import { RequireWebsiteAccess } from '@/features/website/RequireWebsiteAccess';
 import { RequireBusiness } from '@/features/auth/RequireBusiness';
 import { NotFoundPage } from '@/features/errors/NotFoundPage';
 import { RouteErrorPage } from '@/features/errors/RouteErrorPage';
+import { PublicMessage } from '@/features/public-site/PublicMessage';
 import { PlatformLayout } from '@/features/platform/PlatformLayout';
 
 /** Header title for a route. */
@@ -41,6 +43,15 @@ const BusinessCreatePage = lazy(() =>
 );
 const BusinessDetailPage = lazy(() =>
   import('@/features/platform/businesses/BusinessDetailPage').then((m) => ({ default: m.BusinessDetailPage })),
+);
+const WebsitesPage = lazy(() =>
+  import('@/features/platform/websites/WebsitesPage').then((m) => ({ default: m.WebsitesPage })),
+);
+const WebsiteDetailPage = lazy(() =>
+  import('@/features/platform/websites/WebsiteDetailPage').then((m) => ({ default: m.WebsiteDetailPage })),
+);
+const WebsiteAuditPage = lazy(() =>
+  import('@/features/platform/websites/WebsiteAuditPage').then((m) => ({ default: m.WebsiteAuditPage })),
 );
 const RolesPage = lazy(() => import('@/features/platform/PlaceholderPages').then((m) => ({ default: m.RolesPage })));
 const AuditLogsPage = lazy(() =>
@@ -105,6 +116,14 @@ const MorePage = lazy(() => import('@/features/account/MorePage').then((m) => ({
 const BusinessProfilePage = lazy(() =>
   import('@/features/account/BusinessProfilePage').then((m) => ({ default: m.BusinessProfilePage })),
 );
+const WebsitePreviewPage = lazy(() =>
+  import('@/features/website/WebsitePreviewPage').then((m) => ({ default: m.WebsitePreviewPage })),
+);
+const TemplatePreviewPage = lazy(() =>
+  import('@/features/website/templates/TemplatePreviewPage').then((m) => ({ default: m.TemplatePreviewPage })),
+);
+const WebsitePage = lazy(() => import('@/features/website/WebsitePage').then((m) => ({ default: m.WebsitePage })));
+const PublicSitePage = lazy(() => import('@/features/public-site/PublicSitePage').then((m) => ({ default: m.PublicSitePage })));
 const SettingsPage = lazy(() => import('@/features/settings/SettingsPage').then((m) => ({ default: m.SettingsPage })));
 
 export const router = createBrowserRouter([
@@ -117,6 +136,16 @@ export const router = createBrowserRouter([
       { path: 'forgot-password', element: <ForgotPasswordPage /> },
       { path: 'reset-password', element: <ResetPasswordPage /> },
     ],
+  },
+  // A business's public website: no sign-in, no admin layout. Its own chunk, so visitors never download the admin app.
+  {
+    path: '/sites/:slug',
+    element: (
+      <Suspense fallback={<PublicMessage loading title="Loading…" />}>
+        <PublicSitePage />
+      </Suspense>
+    ),
+    errorElement: <RouteErrorPage />,
   },
   // Platform administration. The guard only shapes navigation; the API checks every request.
   {
@@ -135,6 +164,19 @@ export const router = createBrowserRouter([
       { path: 'businesses', element: <BusinessesPage />, handle: title('Businesses') },
       { path: 'businesses/new', element: <BusinessCreatePage />, handle: title('Create business') },
       { path: 'businesses/:id', element: <BusinessDetailPage />, handle: title('Business') },
+      {
+        path: 'websites',
+        element: (
+          <RequireAuth permission="platform.websites.view" redirectTo="/platform">
+            <Outlet />
+          </RequireAuth>
+        ),
+        children: [
+          { index: true, element: <WebsitesPage />, handle: title('Websites') },
+          { path: 'audit', element: <WebsiteAuditPage />, handle: title('Website activity') },
+          { path: ':id', element: <WebsiteDetailPage />, handle: title('Website') },
+        ],
+      },
       { path: 'roles', element: <RolesPage />, handle: title('Roles & Permissions') },
       { path: 'audit-logs', element: <AuditLogsPage />, handle: title('Audit Logs') },
       { path: 'profile', element: <ProfilePage />, handle: title('Profile') },
@@ -210,6 +252,39 @@ export const router = createBrowserRouter([
       reportRoute('reports/bookings', <BookingsReportPage />, 'Bookings Report'),
       reportRoute('reports/outstanding-dues', <OutstandingDuesReportPage />, 'Outstanding Dues'),
       reportRoute('reports/customers', <CustomersReportPage />, 'Customers Report'),
+      {
+        path: 'business/website',
+        element: (
+          <RequireWebsiteAccess>
+            <RequireAuth permission="website.view" redirectTo="/">
+              <WebsitePage />
+            </RequireAuth>
+          </RequireWebsiteAccess>
+        ),
+        handle: title('Website'),
+      },
+      {
+        path: 'business/website/preview',
+        element: (
+          <RequireWebsiteAccess>
+            <RequireAuth permission="website.view" redirectTo="/">
+              <WebsitePreviewPage />
+            </RequireAuth>
+          </RequireWebsiteAccess>
+        ),
+        handle: title('Website preview'),
+      },
+      {
+        path: 'business/website/templates/:templateId',
+        element: (
+          <RequireWebsiteAccess>
+            <RequireAuth permission="website.view" redirectTo="/">
+              <TemplatePreviewPage />
+            </RequireAuth>
+          </RequireWebsiteAccess>
+        ),
+        handle: title('Template preview'),
+      },
       { path: 'settings', element: <SettingsPage />, handle: title('Settings') },
       { path: BUSINESS_PROFILE_PATH, element: <BusinessProfilePage />, handle: title('Profile') },
       { path: MORE_TAB.path, element: <MorePage />, handle: title('More') },

@@ -14,6 +14,7 @@ export const AUDIT_ACTIONS = [
   'user.password_link_issued',
   'business.created',
   'business.updated',
+  'business.website_access_changed',
   'business.suspended',
   'business.reactivated',
   'business.settings_updated',
@@ -36,6 +37,18 @@ export const AUDIT_ACTIONS = [
   'payment.voided',
   'booking_import.created',
   'booking_import.completed',
+  'website.created',
+  'website.updated',
+  'website.published',
+  'website.unpublished',
+  'website.media_registered',
+  'website.media_updated',
+  'website.media_deleted',
+  'website.media_reordered',
+  'website.suspended',
+  'website.restored',
+  'website.hostname_changed',
+  'business.ownership_transferred',
 ] as const;
 
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];

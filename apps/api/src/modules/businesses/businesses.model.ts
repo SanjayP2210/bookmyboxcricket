@@ -25,6 +25,13 @@ export interface BusinessRecord {
   bookingTimeStepMinutes: number;
   /** When the day's first slot starts, HH:mm in the business's timezone; the others follow back to back. Default 00:00. */
   bookingFirstSlotTime: string;
+  /**
+   * Whether the business may use the Website Builder (a platform decision). Records saved before the setting existed
+   * have no value and read as on, so no migration is needed. Turning it off never touches the published website.
+   */
+  websiteAccessEnabled?: boolean;
+  websiteAccessUpdatedAt?: Date | null;
+  websiteAccessUpdatedBy?: Types.ObjectId | null;
   createdBy: Types.ObjectId | null;
   updatedBy: Types.ObjectId | null;
   suspendedAt: Date | null;
@@ -50,6 +57,9 @@ const businessSchema = new Schema<BusinessRecord>(
       default: NEW_BUSINESS_DEFAULTS.bookingTimeStepMinutes,
     },
     bookingFirstSlotTime: { type: String, required: true, maxlength: 5, default: NEW_BUSINESS_DEFAULTS.bookingFirstSlotTime },
+    websiteAccessEnabled: { type: Boolean, default: NEW_BUSINESS_DEFAULTS.websiteAccessEnabled },
+    websiteAccessUpdatedAt: { type: Date, default: null },
+    websiteAccessUpdatedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
     createdBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
     updatedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },
     suspendedAt: { type: Date, default: null },

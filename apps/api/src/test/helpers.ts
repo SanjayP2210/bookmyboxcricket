@@ -109,7 +109,7 @@ export interface TestResponse<TData> {
   body: ApiResponse<TData>;
 }
 
-type Method = 'GET' | 'POST' | 'PATCH';
+type Method = 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
 
 /** A minimal browser: keeps the session cookie and sends the CSRF token on state-changing requests. */
 export class TestAgent {

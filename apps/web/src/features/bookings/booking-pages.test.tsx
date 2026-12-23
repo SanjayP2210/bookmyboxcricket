@@ -22,7 +22,7 @@ function sessionFor(role: BusinessRole, bookingTimeStepMinutes: BookingIntervalM
   return {
     csrfToken: 'csrf',
     user: { id: 'u1', fullName: 'Test User', email: 'u@example.com', platformRole: null, permissions: getBusinessPermissions(role), lastLoginAt: null },
-    activeBusiness: { id: 'b1', name: 'Sixers Arena', role, timezone: 'Asia/Kolkata', currency: 'INR', bookingTimeStepMinutes, bookingFirstSlotTime },
+    activeBusiness: { id: 'b1', name: 'Sixers Arena', role, timezone: 'Asia/Kolkata', currency: 'INR', bookingTimeStepMinutes, bookingFirstSlotTime, websiteAccessEnabled: true },
     businesses: [{ id: 'b1', name: 'Sixers Arena', role }],
   };
 }
