@@ -7,6 +7,7 @@ export * from './businesses.js';
 export * from './customers.js';
 export * from './dashboard.js';
 export * from './facilities.js';
+export * from './media.js';
 export * from './money.js';
 export * from './payments.js';
 export * from './phone.js';

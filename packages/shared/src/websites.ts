@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type { BusinessPermission, PlatformPermission } from './auth.js';
 import type { BusinessStatus } from './businesses.js';
 import type { AuditAction } from './platform.js';
+import { IMAGE_CONTENT_TYPES, IMAGE_UPLOAD_POLICY } from './media.js';
 import type { UserRef } from './users.js';
 
 /**
@@ -405,9 +406,9 @@ export const WEBSITE_MEDIA_TYPES = ['GALLERY', 'LOGO', 'FAVICON', 'HERO'] as con
 
 export type WebsiteMediaType = (typeof WEBSITE_MEDIA_TYPES)[number];
 
-export const WEBSITE_IMAGE_FORMATS = ['jpg', 'jpeg', 'png', 'webp'] as const;
+export const WEBSITE_IMAGE_FORMATS = IMAGE_UPLOAD_POLICY.formats;
 
-export const MAX_WEBSITE_IMAGE_BYTES = 5 * 1024 * 1024;
+export const MAX_WEBSITE_IMAGE_BYTES = IMAGE_UPLOAD_POLICY.maxBytes;
 /** Most images (all types) one website holds. */
 export const MAX_WEBSITE_MEDIA = 40;
 
@@ -418,7 +419,18 @@ const mediaTextSchema = (max: number) =>
     .max(max, `Use at most ${max} characters`)
     .transform((value) => (value === '' ? null : value));
 
-export const signWebsiteUploadSchema = z.strictObject({ type: z.enum(WEBSITE_MEDIA_TYPES) });
+const sha256Schema = z.string().regex(/^[a-f0-9]{64}$/, 'Invalid file fingerprint');
+
+/**
+ * `contentType` and `sizeBytes` only choose between storage policies that are all safe (see `imageIncomingTransformation`
+ * in the API): a wrong value costs the uploader some extra stored bytes, never access to anything. Both are optional;
+ * without them the image is only size-limited, never re-compressed.
+ */
+export const signWebsiteUploadSchema = z.strictObject({
+  type: z.enum(WEBSITE_MEDIA_TYPES),
+  contentType: z.enum(IMAGE_CONTENT_TYPES).optional(),
+  sizeBytes: z.number().int().min(1).max(IMAGE_UPLOAD_POLICY.maxBytes).optional(),
+});
 
 export type SignWebsiteUploadInput = z.infer<typeof signWebsiteUploadSchema>;
 
@@ -436,9 +448,24 @@ export const registerWebsiteMediaSchema = z.strictObject({
     .regex(/^[A-Za-z0-9][A-Za-z0-9/_-]*$/, 'Invalid image'),
   altText: mediaTextSchema(150).nullable().default(null),
   caption: mediaTextSchema(200).nullable().default(null),
+  /**
+   * SHA-256 and size of the file the browser sent, kept only so the same file is not uploaded twice. The server never
+   * sees the bytes of a direct upload, so this is a hint within the business's own library, not proof of content.
+   */
+  sourceSha256: sha256Schema.optional(),
+  sourceBytes: z.number().int().min(1).max(IMAGE_UPLOAD_POLICY.maxBytes).optional(),
 });
 
 export type RegisterWebsiteMediaInput = z.infer<typeof registerWebsiteMediaSchema>;
+
+/** Asks whether this business already has this exact file as an image of this type. */
+export const checkWebsiteMediaDuplicateSchema = z.strictObject({
+  type: z.enum(WEBSITE_MEDIA_TYPES),
+  sha256: sha256Schema,
+  bytes: z.number().int().min(1).max(IMAGE_UPLOAD_POLICY.maxBytes),
+});
+
+export type CheckWebsiteMediaDuplicateInput = z.infer<typeof checkWebsiteMediaDuplicateSchema>;
 
 /** New alt text and/or caption for one image. An empty string clears it. */
 export const updateWebsiteMediaSchema = z
@@ -477,9 +504,17 @@ export interface WebsiteUploadSignatureDto {
   apiKey: string;
   timestamp: number;
   signature: string;
-  folder: string;
-  allowedFormats: string;
+  /**
+   * Every other signed field (folder, allowed formats, tags, incoming transformation), to be sent exactly as given.
+   * Cloudinary refuses the upload if any of them is changed or left out.
+   */
+  params: Record<string, string>;
   maxFileSizeBytes: number;
+}
+
+/** The business's existing image for a file it is about to upload again, or null. */
+export interface WebsiteMediaDuplicateDto {
+  duplicate: WebsiteMediaDto | null;
 }
 
 // ── Business website (admin) ───────────────────────────────────

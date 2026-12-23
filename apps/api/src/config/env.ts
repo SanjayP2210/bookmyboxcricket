@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { siteRootDomainProblem } from '@bookmyboxcricket/shared';
+import { MEDIA_ENVIRONMENTS, siteRootDomainProblem, type MediaEnvironment } from '@bookmyboxcricket/shared';
 import { z } from 'zod';
 
 const DEV_CORS_ORIGINS = 'http://localhost:5173';
@@ -54,6 +54,18 @@ const envSchema = z
     CLOUDINARY_API_KEY: optionalString,
     CLOUDINARY_API_SECRET: optionalString,
     /**
+     * Which asset folder tree this deployment writes to: `assets/<ASSET_ENVIRONMENT>/<website>/<images|videos>`. Optional:
+     * on Vercel it follows VERCEL_ENV (production -> production, preview -> preview, development -> local), and outside
+     * Vercel NODE_ENV development -> local and test -> test. A production-mode server that is not on Vercel must set it
+     * explicitly: uploads are refused rather than guessed. Never taken from a request.
+     */
+    ASSET_ENVIRONMENT: optionalString.pipe(z.enum(MEDIA_ENVIRONMENTS).optional()),
+    /**
+     * How the Cloudinary account organises folders. `dynamic` (the default for accounts created since mid-2024) sets
+     * `asset_folder` and `public_id_prefix`; `fixed` (legacy accounts) sets `folder`. Check Media Library > Settings.
+     */
+    CLOUDINARY_FOLDER_MODE: z.enum(['dynamic', 'fixed']).default('dynamic'),
+    /**
      * The platform root domain under which business websites get subdomains, e.g. `bookmybox.in` serves
      * `boundarybox.bookmybox.in`. Unset: hostname-based websites are off and no hostname can be assigned (slug
      * addresses under /sites/ keep working). `localhost` is allowed for local development.
@@ -103,8 +115,9 @@ const envSchema = z
       });
     }
   })
-  .transform(({ CORS_ORIGINS, ...env }) => ({
+  .transform(({ CORS_ORIGINS, ASSET_ENVIRONMENT, ...env }) => ({
     ...env,
+    ASSET_ENVIRONMENT: ASSET_ENVIRONMENT ?? defaultAssetEnvironment(env.NODE_ENV),
     // Production allows no cross-origin callers unless listed explicitly.
     CORS_ORIGINS: CORS_ORIGINS ?? (env.NODE_ENV === 'production' ? [] : [DEV_CORS_ORIGINS]),
   }));
@@ -112,6 +125,15 @@ const envSchema = z
 export type Env = z.infer<typeof envSchema>;
 
 type EnvSource = Record<string, string | undefined>;
+
+/** NODE_ENV's own mapping. Production has none: it must be explicit (or come from Vercel), never assumed. */
+function defaultAssetEnvironment(nodeEnv: 'development' | 'test' | 'production'): MediaEnvironment | undefined {
+  if (nodeEnv === 'development') return 'local';
+  if (nodeEnv === 'test') return 'test';
+  return undefined;
+}
+
+const VERCEL_ASSET_ENVIRONMENTS: Record<string, MediaEnvironment> = { production: 'production', preview: 'preview', development: 'local' };
 
 /**
  * Vercel does not guarantee NODE_ENV at runtime, and setting it as a project variable would also make the
@@ -124,6 +146,7 @@ function withPlatformDefaults(source: EnvSource): EnvSource {
     ...source,
     NODE_ENV: source.NODE_ENV ?? 'production',
     TRUST_PROXY: source.TRUST_PROXY ?? 'true',
+    ASSET_ENVIRONMENT: source.ASSET_ENVIRONMENT || VERCEL_ASSET_ENVIRONMENTS[source.VERCEL_ENV ?? ''],
   };
 }
 
