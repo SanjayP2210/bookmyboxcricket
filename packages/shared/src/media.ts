@@ -63,6 +63,11 @@ export const IMAGE_CONTENT_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'im
 
 export type ImageContentType = (typeof IMAGE_CONTENT_TYPES)[number];
 
+/** Browser content types a website video may have. Used only to choose a storage policy; Cloudinary checks the bytes. */
+export const VIDEO_CONTENT_TYPES = ['video/mp4', 'video/webm'] as const;
+
+export type VideoContentType = (typeof VIDEO_CONTENT_TYPES)[number];
+
 // ── Delivery profiles (images) ─────────────────────────────────
 
 /**
@@ -168,11 +173,16 @@ export const VIDEO_PROFILES: Record<VideoProfileName, { transformation: string }
 /** The poster is a still of the video, requested at one of the image widths. */
 export const VIDEO_POSTER_DEFAULTS = { aspectRatio: '16:9', startOffsetSeconds: 1, width: 800 } as const;
 
-/** A video delivery URL for a profile, or the URL unchanged when it is not a plain Cloudinary video upload. */
+/**
+ * A video delivery URL for a profile, or the URL unchanged when it is not a plain Cloudinary video upload. The file
+ * extension is dropped: with an explicit `.mp4` or `.webm` Cloudinary delivers exactly that format, whereas `f_auto:video`
+ * on the bare public id lets it choose the container and codec the browser supports (documented for video: "f_auto:video
+ * works without an extension"). The player falls back to the stored address if the derived one cannot be played.
+ */
 export function videoDeliveryUrl(url: string, profile: VideoProfileName = 'standard'): string {
   const parts = untransformedPath(url, VIDEO_UPLOAD_URL);
   if (!parts) return url;
-  return `${parts.prefix}${VIDEO_PROFILES[profile].transformation}/${parts.rest}`;
+  return `${parts.prefix}${VIDEO_PROFILES[profile].transformation}/${parts.rest.replace(/\.[A-Za-z0-9]{2,5}$/, '')}`;
 }
 
 /**

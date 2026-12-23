@@ -45,6 +45,9 @@ export function HomepageSections({ draft, onChange, errors, canManage }: Section
                     <label htmlFor={id} className="text-sm font-medium text-slate-900">
                       {label}
                     </label>
+                    {entry.section.startsWith('VIDEO_') && !locked && (
+                      <p className="text-xs text-slate-500">Choose the video{entry.section === 'VIDEO_GALLERY' ? 's' : ''} in the Videos tab. Nothing is shown until one is chosen.</p>
+                    )}
                     {locked && (
                       <p id={`${id}-reason`} className="text-xs text-slate-500">
                         {locked}

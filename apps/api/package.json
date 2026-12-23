@@ -18,6 +18,8 @@
     "db:check-indexes": "tsx src/scripts/check-indexes.ts",
     "db:seed:demo-websites": "tsx src/scripts/seed-demo-websites.ts",
     "db:website-reviews-compat": "tsx src/scripts/website-reviews-compat.ts",
+    "db:website-videos-compat": "tsx src/scripts/website-videos-compat.ts",
+    "test:previous-release": "vitest run src/scripts/website-videos-compat.previous-release.test.ts",
     "db:index:payments": "tsx src/scripts/payments-index.ts",
     "db:reconcile:bookings": "tsx src/scripts/reconcile-bookings.ts",
     "db:backfill:balance": "tsx src/scripts/backfill-balances.ts",

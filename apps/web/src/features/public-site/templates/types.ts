@@ -4,9 +4,10 @@ import type { ContactItem } from '../sections';
 
 /**
  * Sections a template draws itself, after the hero. Testimonials have no data yet, so no template draws them. Customer
- * reviews are the same component in every design (`reviews/ReviewsSection`), dressed by `review-styles.ts`.
+ * reviews and the two video sections are the same component in every design (`reviews/ReviewsSection`, `VideoSections`),
+ * dressed by `review-styles.ts` and `video-styles.ts`.
  */
-export type ContentSection = Exclude<WebsiteSection, 'HERO' | 'TESTIMONIALS' | 'REVIEWS'>;
+export type ContentSection = Exclude<WebsiteSection, 'HERO' | 'TESTIMONIALS' | 'REVIEWS' | 'VIDEO_SHOWCASE' | 'VIDEO_GALLERY'>;
 
 /** Preview placeholders: which parts of the page are sample content rather than the business's own. */
 export type SampleKey = 'tagline' | 'heroImage' | 'about' | 'facilities' | 'gallery' | 'whyChooseUs' | 'contact';

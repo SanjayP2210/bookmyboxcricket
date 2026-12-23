@@ -396,7 +396,7 @@ describe('website images', () => {
     expect(signed.signature).toBe(signCloudinaryParams({ ...signed.params, timestamp: signed.timestamp }, FAKE_CONFIG.apiSecret));
     expect(signed.maxFileSizeBytes).toBe(10 * 1024 * 1024);
     expect(JSON.stringify(response.body)).not.toContain(FAKE_CONFIG.apiSecret);
-    expectError(await agent.request('POST', '/business/website/media/upload-signature', { type: 'VIDEO' }), 400, 'VALIDATION_ERROR');
+    expectError(await agent.request('POST', '/business/website/media/upload-signature', { type: 'DOCUMENT' }), 400, 'VALIDATION_ERROR');
   });
 
   it('registers a verified upload using Cloudinary’s data, and audits it', async () => {
@@ -624,7 +624,7 @@ describe('website images', () => {
 
     expectData(await a.agent.request('DELETE', `/business/website/media/${two.id}`));
     expect(await WebsiteMedia.countDocuments({ _id: two._id })).toBe(0);
-    expect(destroyCloudinaryAsset).toHaveBeenCalledWith(FAKE_CONFIG, two.cloudinaryPublicId);
+    expect(destroyCloudinaryAsset).toHaveBeenCalledWith(FAKE_CONFIG, two.cloudinaryPublicId, 'image');
     const audit = await AuditLog.findOne({ action: 'website.media_deleted' }).lean();
     expect(audit?.tenantId?.toString()).toBe(a.business._id.toString());
     expectError(await a.agent.request('DELETE', `/business/website/media/${two.id}`), 404, 'NOT_FOUND');

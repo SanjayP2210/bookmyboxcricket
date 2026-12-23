@@ -151,8 +151,10 @@ export async function destroyCloudinaryAsset(
   resourceType: CloudinaryResourceType = 'image',
 ): Promise<void> {
   const timestamp = Math.floor(Date.now() / 1000);
-  const signature = signCloudinaryParams({ public_id: publicId, timestamp }, config.apiSecret);
-  const form = new URLSearchParams({ public_id: publicId, timestamp: String(timestamp), api_key: config.apiKey, signature });
+  // `invalidate` asks the CDN to stop serving cached copies too (otherwise a deleted file can keep being served from the
+  // CDN for a while): website media is public, so deleting it should end its delivery.
+  const signature = signCloudinaryParams({ invalidate: 'true', public_id: publicId, timestamp }, config.apiSecret);
+  const form = new URLSearchParams({ public_id: publicId, invalidate: 'true', timestamp: String(timestamp), api_key: config.apiKey, signature });
   try {
     await fetch(`https://api.cloudinary.com/v1_1/${config.cloudName}/${resourceType}/destroy`, {
       method: 'POST',

@@ -24,7 +24,7 @@ import { hashPassword } from '../utils/password.js';
  * replica set, as on Atlas, because bookings and payments are written in transactions.
  * Never connects to the database in MONGODB_URI.
  */
-export function useTestApp(): { baseUrl: () => string } {
+export function useTestApp(): { baseUrl: () => string; mongoUri: () => string } {
   let mongo: MongoMemoryReplSet | undefined;
   let server: Server | undefined;
   let url = '';
@@ -48,7 +48,7 @@ export function useTestApp(): { baseUrl: () => string } {
     await mongo?.stop();
   });
 
-  return { baseUrl: () => url };
+  return { baseUrl: () => url, mongoUri: () => mongo?.getUri() ?? '' };
 }
 
 export const TEST_PASSWORD = 'correct-horse-battery-staple';

@@ -243,11 +243,24 @@ describe('the Customer Reviews release gate in DEPLOYMENT.md matches the code', 
   it('refers to a rollback tool that exists, with the commands the documents name', () => {
     const scripts = JSON.parse(read('apps/api/package.json')) as { scripts: Record<string, string> };
     expect(scripts.scripts['db:website-reviews-compat']).toBe('tsx src/scripts/website-reviews-compat.ts');
-    const source = read('apps/api/src/scripts/website-reviews-compat.ts');
+    // The tool is a thin description of its feature on the shared engine, which holds the commands and flags.
+    const source = read('apps/api/src/scripts/website-reviews-compat.ts') + read('apps/api/src/scripts/website-compat-tool.ts');
+    expect(source).toContain("tag: 'reviews-compat'");
     for (const command of ["'check'", "'export'", "'downgrade'", "'restore'"]) expect(source).toContain(command);
     for (const flag of ['--require-compatible', '--apply', '--backup', '--out']) expect(source).toContain(flag);
     const doc = read('docs/website-reviews.md');
     for (const command of ['check', 'export', 'downgrade', 'restore']) expect(doc).toContain(`& $t ${command}`);
+  });
+
+  it('names the Website videos rollback tool, which exists on the same engine with the same commands', () => {
+    const scripts = JSON.parse(read('apps/api/package.json')) as { scripts: Record<string, string> };
+    expect(scripts.scripts['db:website-videos-compat']).toBe('tsx src/scripts/website-videos-compat.ts');
+    const source = read('apps/api/src/scripts/website-videos-compat.ts');
+    expect(source).toContain("tag: 'videos-compat'");
+    expect(source).toContain('runCompat(');
+    expect(read('DEPLOYMENT.md')).toContain('npm run db:website-videos-compat -w @bookmyboxcricket/api');
+    const doc = read('docs/website-videos.md');
+    for (const command of ['check', 'export', 'downgrade', 'restore', '--require-compatible', '--apply', '--backup']) expect(doc).toContain(command);
   });
 
   it('has a heading that produces the anchor the other documents link to', () => {

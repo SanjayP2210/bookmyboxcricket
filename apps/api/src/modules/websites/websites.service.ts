@@ -3,6 +3,7 @@ import {
   isSelectableWebsiteTemplate,
   type ApplyWebsiteTemplateInput,
   toStoredWebsiteConfig,
+  publishedWebsiteContentSchema,
   websiteConfigSchema,
   type ApiErrorDetail,
   type BusinessWebsiteDto,
@@ -128,7 +129,40 @@ export async function hasUnpublishedWebsiteChanges(website: WebsiteDoc): Promise
     .sort({ displayOrder: 1, createdAt: 1 })
     .select('_id')
     .lean();
-  return JSON.stringify(gallery.map((media) => media._id.toString())) !== JSON.stringify(website.published.galleryMediaIds);
+  if (JSON.stringify(gallery.map((media) => media._id.toString())) !== JSON.stringify(website.published.galleryMediaIds)) return true;
+  return publishedVideoDetailsChanged(website);
+}
+
+/**
+ * True when a video the live website shows has since been given a different title or description. The configuration
+ * comparison above catches choosing, removing or reordering videos; the title and description live on the media record,
+ * outside the configuration, and are frozen into the snapshot at publish, so they are compared here: each video of the
+ * published configuration, as the record says now, against the published content found by its address. Records are read
+ * with the tenant and website, archived ones included (a video the live site keeps showing after it was deleted).
+ */
+async function publishedVideoDetailsChanged(website: WebsiteDoc): Promise<boolean> {
+  if (!website.published) return false;
+  const source = websiteConfigSchema.safeParse(website.published.sourceConfig);
+  const content = publishedWebsiteContentSchema.safeParse(website.published.content);
+  if (!source.success || !content.success) return false;
+  const ids = [...new Set([source.data.videos.showcase.videoId, ...source.data.videos.gallery.videoIds].flatMap((id) => (id ? [id.toLowerCase()] : [])))];
+  if (ids.length === 0) return false;
+  const published = new Map(
+    [content.data.videos.showcase.video, ...content.data.videos.gallery.items].flatMap((video) => (video ? [[video.url, video] as const] : [])),
+  );
+  const records = await WebsiteMedia.find({
+    tenantId: website.tenantId,
+    businessWebsiteId: website._id,
+    type: 'VIDEO',
+    _id: { $in: ids.map((id) => new Types.ObjectId(id)) },
+  })
+    .select('secureUrl altText caption')
+    .lean();
+  return records.some((record) => {
+    const video = published.get(record.secureUrl);
+    // Not in the published content: its section was off, so nothing of it is live.
+    return video !== undefined && (video.title !== (record.altText ?? 'Video') || video.description !== record.caption);
+  });
 }
 
 /**
@@ -187,6 +221,26 @@ async function validateReferences(tenantId: Types.ObjectId, websiteId: Types.Obj
       if (image.id && typeById.get(image.id.toLowerCase()) !== image.type) {
         problems.push({ path: image.path, message: `Choose one of your uploaded ${image.type.toLowerCase()} images` });
       }
+    }
+  }
+
+  const videos: { path: string; id: string }[] = [
+    ...(config.videos.showcase.videoId ? [{ path: 'config.videos.showcase.videoId', id: config.videos.showcase.videoId }] : []),
+    ...config.videos.gallery.videoIds.map((id, index) => ({ path: `config.videos.gallery.videoIds.${index}`, id })),
+  ];
+  if (videos.length > 0) {
+    const found = await WebsiteMedia.find({
+      _id: { $in: videos.map((video) => new Types.ObjectId(video.id)) },
+      tenantId,
+      businessWebsiteId: websiteId,
+      type: 'VIDEO',
+      archivedAt: null,
+    })
+      .select('_id')
+      .lean();
+    const known = new Set(found.map((media) => media._id.toString()));
+    for (const video of videos) {
+      if (!known.has(video.id.toLowerCase())) problems.push({ path: video.path, message: 'Choose one of your uploaded videos' });
     }
   }
 

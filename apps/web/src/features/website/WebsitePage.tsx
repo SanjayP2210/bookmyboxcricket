@@ -15,6 +15,7 @@ import { AppearanceSection } from './AppearanceSection';
 import { FacilitiesSection } from './FacilitiesSection';
 import { GallerySection } from './GallerySection';
 import { HomepageSections } from './HomepageSections';
+import { VideosSection } from './VideosSection';
 import { BusinessInfoSection, ContactSection } from './InfoSections';
 import { OverviewSection, WEBSITE_TABS, type WebsiteTabId } from './OverviewSection';
 import { TemplateGallery } from './templates/TemplateGallery';
@@ -193,6 +194,9 @@ function WebsiteEditor({ website }: { website: BusinessWebsiteDto }) {
         {tab === 'facilities' && <FacilitiesSection {...section} canManage={canManage} />}
         {tab === 'appearance' && (
           <AppearanceSection {...section} media={mediaList} mediaError={mediaError} uploadsEnabled={website.uploadsEnabled} canManage={canManage} />
+        )}
+        {tab === 'videos' && (
+          <VideosSection {...section} media={mediaList} mediaError={mediaError} uploadsEnabled={website.uploadsEnabled} canManage={canManage} />
         )}
         {tab === 'sections' && <HomepageSections {...section} canManage={canManage} />}
       </fieldset>

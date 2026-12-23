@@ -1,6 +1,9 @@
 import {
   MAX_WEBSITE_MEDIA,
+  MAX_WEBSITE_VIDEOS,
+  mediaResourceType,
   type CheckWebsiteMediaDuplicateInput,
+  type ImageContentType,
   type RegisterWebsiteMediaInput,
   type ReorderWebsiteMediaInput,
   type SignWebsiteUploadInput,
@@ -26,7 +29,7 @@ import {
   type CloudinaryConfig,
 } from './cloudinary.client.js';
 import { currentMediaEnvironment, getWebsiteMediaFolder, tenantMediaTag } from './media-folders.js';
-import { buildImageUploadSpec, verifyImageAsset } from './media-policy.js';
+import { buildImageUploadSpec, buildVideoUploadSpec, verifyImageAsset, verifyVideoAsset } from './media-policy.js';
 import { assertWebsiteUniqueIndexes } from './website-index-guard.js';
 import { WebsiteMedia } from './website-media.model.js';
 import { toWebsiteMediaDto } from './websites.mapper.js';
@@ -36,7 +39,7 @@ import { ensureWebsite } from './websites.service.js';
 function requireCloudinary(): CloudinaryConfig {
   const config = getCloudinaryConfig();
   if (!config) {
-    throw AppError.serviceUnavailable('Image uploads are not set up on this server yet. Contact your platform administrator.');
+    throw AppError.serviceUnavailable('Uploads are not set up on this server yet. Contact your platform administrator.');
   }
   return config;
 }
@@ -65,10 +68,18 @@ export async function signUpload(
 ): Promise<WebsiteUploadSignatureDto> {
   const config = requireCloudinary();
   const website = await ensureWebsite(tenant, actorId, context);
-  const spec = buildImageUploadSpec(
-    { tenantId: tenant.tenantId.toString(), websiteSlug: website.slug, environment: currentMediaEnvironment(), folderMode: env.CLOUDINARY_FOLDER_MODE },
-    { mediaType: input.type, contentType: input.contentType, sizeBytes: input.sizeBytes },
-  );
+  const upload = { tenantId: tenant.tenantId.toString(), websiteSlug: website.slug, environment: currentMediaEnvironment(), folderMode: env.CLOUDINARY_FOLDER_MODE };
+  if (input.type === 'VIDEO') {
+    // Refused before a signature exists, so a full library never uploads a video it cannot register.
+    const videos = await WebsiteMedia.countDocuments({ tenantId: tenant.tenantId, businessWebsiteId: website._id, type: 'VIDEO', archivedAt: null });
+    if (videos >= MAX_WEBSITE_VIDEOS) throw AppError.conflict(`A website can hold up to ${MAX_WEBSITE_VIDEOS} videos. Delete one first.`);
+    return createUploadSignature(config, buildVideoUploadSpec(upload));
+  }
+  const spec = buildImageUploadSpec(upload, {
+    mediaType: input.type,
+    contentType: input.contentType as ImageContentType | undefined,
+    sizeBytes: input.sizeBytes,
+  });
   return createUploadSignature(config, spec);
 }
 
@@ -96,8 +107,9 @@ export async function checkDuplicate(
 }
 
 /**
- * Registers an image the browser uploaded. Only the public id comes from the client: it must sit in this business's
- * folder, and Cloudinary is asked for the asset, so type, size and URL are Cloudinary's, never the client's.
+ * Registers an image or video the browser uploaded. Only the public id comes from the client: it must sit in this
+ * website's folder, and Cloudinary is asked for the asset, so type, size, duration, dimensions and URL are Cloudinary's,
+ * never the client's.
  */
 export async function registerMedia(
   tenant: TenantContext,
@@ -111,19 +123,27 @@ export async function registerMedia(
   await assertWebsiteUniqueIndexes();
 
   const website = await ensureWebsite(tenant, actorId, context);
-  // The public id must sit in this website's images folder in this environment (or in the business's legacy folder).
-  const websiteFolder = getWebsiteMediaFolder({ environment: currentMediaEnvironment(), websiteSlug: website.slug, mediaType: 'images' });
+  const resourceType = mediaResourceType(input.type);
+  const isVideo = resourceType === 'video';
+  const noun = isVideo ? 'video' : 'image';
+  // The public id must sit in this website's folder for this kind of media in this environment. Images may also still
+  // sit in the business's legacy folder; videos never did.
+  const websiteFolder = getWebsiteMediaFolder({ environment: currentMediaEnvironment(), websiteSlug: website.slug, mediaType: isVideo ? 'videos' : 'images' });
   const inWebsiteFolder = input.publicId.startsWith(`${websiteFolder}/`);
-  if (!inWebsiteFolder && !input.publicId.startsWith(`${tenantUploadFolder(tenantId)}/`)) {
-    throw AppError.forbidden('This image was not uploaded for your business.');
+  if (!inWebsiteFolder && (isVideo || !input.publicId.startsWith(`${tenantUploadFolder(tenantId)}/`))) {
+    throw AppError.forbidden(`This ${noun} was not uploaded for your business.`);
   }
-  const count = await WebsiteMedia.countDocuments({ tenantId: tenant.tenantId, businessWebsiteId: website._id, archivedAt: null });
-  if (count >= MAX_WEBSITE_MEDIA) {
+  const scope = { tenantId: tenant.tenantId, businessWebsiteId: website._id, archivedAt: null };
+  if (isVideo) {
+    if ((await WebsiteMedia.countDocuments({ ...scope, type: 'VIDEO' })) >= MAX_WEBSITE_VIDEOS) {
+      throw AppError.conflict(`A website can hold up to ${MAX_WEBSITE_VIDEOS} videos. Delete one first.`);
+    }
+  } else if ((await WebsiteMedia.countDocuments({ ...scope, type: { $ne: 'VIDEO' } })) >= MAX_WEBSITE_MEDIA) {
     throw AppError.conflict(`A website can hold up to ${MAX_WEBSITE_MEDIA} images. Delete one first.`);
   }
 
-  const asset = await fetchCloudinaryAsset(config, input.publicId, 'image');
-  if (!asset) throw AppError.validation([{ path: 'publicId', message: 'The image was not found. Upload it again.' }]);
+  const asset = await fetchCloudinaryAsset(config, input.publicId, resourceType);
+  if (!asset) throw AppError.validation([{ path: 'publicId', message: `The ${noun} was not found. Upload it again.` }]);
 
   const secureHost = (() => {
     try {
@@ -133,16 +153,17 @@ export async function registerMedia(
     }
   })();
   const reject = (message: string) => AppError.validation([{ path: 'publicId', message }]);
-  if (asset.publicId !== input.publicId || asset.resourceType !== 'image') throw reject('This is not a valid image.');
+  if (asset.publicId !== input.publicId || asset.resourceType !== resourceType) throw reject(`This is not a valid ${noun}.`);
   if (!secureHost || secureHost.protocol !== 'https:' || secureHost.hostname !== 'res.cloudinary.com') {
-    throw reject('This is not a valid image.');
+    throw reject(`This is not a valid ${noun}.`);
   }
   // A website-folder asset must carry the tag that was signed into its upload for this business: a slug that was freed
   // and taken by another business would otherwise let that business claim the previous owner's unregistered uploads.
-  if (inWebsiteFolder && !asset.tags.includes(tenantMediaTag(tenantId))) throw AppError.forbidden('This image was not uploaded for your business.');
-  const violation = verifyImageAsset(asset);
+  if (inWebsiteFolder && !asset.tags.includes(tenantMediaTag(tenantId))) throw AppError.forbidden(`This ${noun} was not uploaded for your business.`);
+  // Format, size, duration and resolution are checked on what Cloudinary stored, never on what the browser said.
+  const violation = isVideo ? verifyVideoAsset(asset) : verifyImageAsset(asset);
   if (violation) {
-    if (violation.destroy) await destroyCloudinaryAsset(config, asset.publicId);
+    if (violation.destroy) await destroyCloudinaryAsset(config, asset.publicId, resourceType);
     throw reject(violation.message);
   }
 
@@ -169,13 +190,14 @@ export async function registerMedia(
       height: asset.height,
       altText: input.altText,
       caption: input.caption,
+      durationSeconds: isVideo ? asset.duration : null,
       sourceSha256: input.sourceSha256 ?? null,
       sourceBytes: input.sourceBytes ?? null,
       displayOrder,
       uploadedBy: new Types.ObjectId(actorId),
     });
   } catch (error) {
-    if (isDuplicateKey(error)) throw AppError.conflict('This image has already been added.');
+    if (isDuplicateKey(error)) throw AppError.conflict(`This ${noun} has already been added.`);
     throw error;
   }
 
@@ -185,7 +207,7 @@ export async function registerMedia(
     tenantId: tenant.tenantId,
     businessScoped: true,
     target: { type: 'website_media', id: media._id },
-    details: { type: input.type, bytes: asset.bytes, format: asset.format },
+    details: { type: input.type, bytes: asset.bytes, format: asset.format, ...(isVideo ? { durationSeconds: asset.duration } : {}) },
     context,
   });
   return toWebsiteMediaDto(media.toObject());
@@ -243,6 +265,11 @@ export async function deleteMedia(
     const draftUses =
       draft.success && [draft.data.logoId, draft.data.faviconId, draft.data.hero.imageId].some((value) => value?.toLowerCase() === id);
     if (draftUses) throw AppError.conflict('This image is in use on the website. Choose another image first.');
+    const videoUses =
+      media.type === 'VIDEO' &&
+      draft.success &&
+      [draft.data.videos.showcase.videoId, ...draft.data.videos.gallery.videoIds].some((value) => value?.toLowerCase() === id);
+    if (videoUses) throw AppError.conflict('This video is chosen on your website. Remove it from the Video showcase or Video gallery first.');
 
     if (website) {
       await BusinessWebsite.updateOne({ _id: website._id, tenantId: tenant.tenantId }, { $inc: { mediaLock: 1 } }, { session });
@@ -263,11 +290,11 @@ export async function deleteMedia(
       context,
       session,
     });
-    return { retained, publicId: media.cloudinaryPublicId };
+    return { retained, publicId: media.cloudinaryPublicId, resourceType: mediaResourceType(media.type) };
   });
 
   const config = getCloudinaryConfig();
-  if (config && !result.retained) await destroyCloudinaryAsset(config, result.publicId);
+  if (config && !result.retained) await destroyCloudinaryAsset(config, result.publicId, result.resourceType);
   return { retained: result.retained };
 }
 

@@ -55,7 +55,7 @@ describe('website catalogues', () => {
     expect([...WEBSITE_STATUSES]).toEqual(['DRAFT', 'PUBLISHED', 'UNPUBLISHED', 'SUSPENDED']);
     expect([...WEBSITE_THEMES].slice(0, 3)).toEqual(['MODERN_SPORTS', 'PREMIUM_SPORTS', 'CLASSIC_SPORTS']);
     expect(WEBSITE_THEMES).toHaveLength(13);
-    expect(WEBSITE_SECTIONS).toHaveLength(9);
+    expect(WEBSITE_SECTIONS).toHaveLength(11);
   });
 });
 

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { destroyCloudinaryAsset, fetchCloudinaryAsset } from './cloudinary.client.js';
+import { destroyCloudinaryAsset, fetchCloudinaryAsset, signCloudinaryParams } from './cloudinary.client.js';
 
 const CONFIG = { cloudName: 'demo-cloud', apiKey: '123456', apiSecret: 'super-secret-value' };
 
@@ -43,6 +43,12 @@ describe('destroyCloudinaryAsset', () => {
   it('deletes through the endpoint of the asset’s resource type and never throws', async () => {
     const fetchMock = stubFetch({ result: 'ok' });
     await destroyCloudinaryAsset(CONFIG, 'a/b');
+    // The signed form asks the CDN to stop serving the file too.
+    const sent = (fetchMock.mock.calls[0] as unknown as [string, { body: URLSearchParams }])[1].body;
+    expect(sent.get('invalidate')).toBe('true');
+    expect(sent.get('public_id')).toBe('a/b');
+    expect(sent.get('signature')).toBe(signCloudinaryParams({ invalidate: 'true', public_id: 'a/b', timestamp: Number(sent.get('timestamp')) }, CONFIG.apiSecret));
+    expect(JSON.stringify([...sent.entries()])).not.toContain(CONFIG.apiSecret);
     await destroyCloudinaryAsset(CONFIG, 'a/v', 'video');
     expect(fetchMock.mock.calls.map((call) => call[0])).toEqual([
       'https://api.cloudinary.com/v1_1/demo-cloud/image/destroy',

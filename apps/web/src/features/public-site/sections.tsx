@@ -6,6 +6,8 @@ import { directionsHref, externalLinkProps, isSafeExternalUrl, mailtoHref, telHr
 import { ReviewsSection } from './reviews/ReviewsSection';
 import { legacyReviewStyle } from './reviews/review-styles';
 import { SafeImage } from './SafeImage';
+import { legacyVideoStyle } from './video-styles';
+import { VideoGallerySection, VideoShowcaseSection } from './VideoSections';
 import { WhatsAppIcon } from './WhatsAppIcon';
 import type { ThemeTokens } from './themes';
 
@@ -279,6 +281,9 @@ export const SECTION_REGISTRY: Record<WebsiteSection, SectionDefinition> = {
   // Facilities and the gallery show a friendly empty state instead of disappearing.
   FACILITIES: { render: Facilities, hasContent: () => true, nav: { id: 'facilities', label: 'Facilities' } },
   GALLERY: { render: Gallery, hasContent: () => true, nav: { id: 'gallery', label: 'Gallery' } },
+  // The video sections draw only what the business chose and published; their heading, text and look follow the theme.
+  VIDEO_SHOWCASE: { render: ({ site, tokens }) => <VideoShowcaseSection site={site} style={legacyVideoStyle(tokens)} />, hasContent: (site) => site.videos.showcase.video !== null, nav: { id: 'featured-video', label: 'Video' } },
+  VIDEO_GALLERY: { render: ({ site, tokens }) => <VideoGallerySection site={site} style={legacyVideoStyle(tokens)} />, hasContent: (site) => site.videos.gallery.items.length > 0, nav: { id: 'videos', label: 'Videos' } },
   WHY_CHOOSE_US: { render: WhyChooseUs, hasContent: (site) => site.whyChooseUs.length > 0, nav: { id: 'why-choose-us', label: 'Why choose us' } },
   // No testimonial data exists, so this never renders, whatever the configuration says.
   TESTIMONIALS: { render: () => null, hasContent: () => false },

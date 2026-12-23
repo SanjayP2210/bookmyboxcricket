@@ -1,4 +1,4 @@
-import type { PublicWebsiteDto, PublicWebsiteImage } from '@bookmyboxcricket/shared';
+import { emptyPublicVideos, type PublicWebsiteDto, type PublicWebsiteImage } from '@bookmyboxcricket/shared';
 import type { SampleKey } from './types';
 
 /**
@@ -114,6 +114,8 @@ export function sampleWebsite(overrides: Partial<PublicWebsiteDto> = {}): Public
     sections: ['HERO', 'ABOUT', 'FACILITIES', 'GALLERY', 'WHY_CHOOSE_US', 'REVIEWS', 'CONTACT', 'BOOK_NOW'],
     seo: { title: null, description: null },
     reviews: { heading: null, description: null },
+    // Never sample videos: a placeholder video would be a fabricated claim, so the video sections stay out of previews.
+    videos: emptyPublicVideos(),
     bookingUrl: 'https://example.com/book',
     publishedAt: '2030-01-01T00:00:00.000Z',
     ...overrides,
