@@ -1,4 +1,4 @@
-import type { PublicWebsiteDto } from '@bookmyboxcricket/shared';
+import { emptyPublicVideos, type PublicWebsiteDto } from '@bookmyboxcricket/shared';
 import { cleanup, render } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { canonicalUrlFor, seoFor, structuredDataFor, useSiteSeo, type SeoValues } from './use-site-seo';
@@ -30,6 +30,7 @@ const site: PublicWebsiteDto = {
   sections: ['HERO'],
   seo: { title: null, description: null },
   reviews: { heading: null, description: null },
+  videos: emptyPublicVideos(),
   bookingUrl: null,
   publishedAt: '2030-01-01T00:00:00.000Z',
 };

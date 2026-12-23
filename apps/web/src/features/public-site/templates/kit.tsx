@@ -11,6 +11,7 @@ import type { ContentSection, SiteAction, TemplateContext } from './types';
  */
 
 export { SafeImage } from '../SafeImage';
+export { LazyVideo } from '../LazyVideo';
 export { externalLinkProps } from '../links';
 
 /** Anchors every template uses, so menus and "Contact us" links work the same in every design. */

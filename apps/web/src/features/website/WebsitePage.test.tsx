@@ -9,6 +9,7 @@ import {
   type PublicWebsiteDto,
   type WebsiteConfig,
   type WebsiteMediaDto,
+  emptyPublicVideos,
 } from '@bookmyboxcricket/shared';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -16,9 +17,16 @@ import { filterNavigation, BUSINESS_NAVIGATION } from '@/components/layout/navig
 import { RequireAuth } from '@/features/auth/RequireAuth';
 import { businessSession, ok } from '@/test/business-session';
 import { jsonResponse, renderRoutes } from '@/test/render';
+import { probeVideoFile } from './cloudinary-upload';
 import { WebsitePage } from './WebsitePage';
 import { WebsitePreviewPage } from './WebsitePreviewPage';
 import { TemplatePreviewPage } from './templates/TemplatePreviewPage';
+
+// The browser cannot read a test file's header: by default no video can be probed (the upload then goes ahead).
+vi.mock('./cloudinary-upload', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./cloudinary-upload')>()),
+  probeVideoFile: vi.fn(async () => null),
+}));
 
 const F1 = '507f1f77bcf86cd799439011';
 const F2 = '507f1f77bcf86cd799439012';
@@ -54,8 +62,25 @@ const image = (id: string, type: WebsiteMediaDto['type'], displayOrder = 0): Web
   height: 600,
   bytes: 1000,
   format: 'png',
+  durationSeconds: null,
   createdAt: iso,
 });
+
+const video = (id: string, title: string | null = `${id} title`): WebsiteMediaDto => ({
+  ...image(id, 'VIDEO'),
+  url: `https://res.cloudinary.com/demo/video/upload/v1/${id}.mp4`,
+  altText: title,
+  caption: `${id} description`,
+  width: 1920,
+  height: 1080,
+  bytes: 20 * 1024 * 1024,
+  format: 'mp4',
+  durationSeconds: 75,
+});
+
+const V1 = '507f1f77bcf86cd799439021';
+const V2 = '507f1f77bcf86cd799439022';
+const V3 = '507f1f77bcf86cd799439023';
 
 const facility = (id: string, name: string, status: 'active' | 'inactive' = 'active'): FacilityDto =>
   ({ id, name, sport: 'box_cricket', status, createdAt: iso, updatedAt: iso }) as FacilityDto;
@@ -68,6 +93,8 @@ interface Options {
   failLoad?: boolean;
   saveError?: { status: number; code: string; message: string; details?: { path: string; message: string }[] };
   publishError?: { status: number; code: string; message: string; details?: { path: string; message: string }[] };
+  /** The business's existing image that the duplicate check finds, if any. */
+  duplicate?: WebsiteMediaDto;
   registerError?: { status: number; code: string; message: string; details?: { path: string; message: string }[] };
   preview?: PublicWebsiteDto;
   templateError?: { status: number; code: string; message: string };
@@ -123,8 +150,16 @@ function stubApi(options: Options = {}) {
     }
     if (url.endsWith('/business/website/preview')) return options.preview ? ok(options.preview) : jsonResponse(500, { success: false, error: { code: 'INTERNAL_ERROR', message: 'Preview failed' } });
     if (url.endsWith('/business/website/media') && method === 'GET') return ok(media);
+    if (url.endsWith('/media/check-duplicate')) return ok({ duplicate: options.duplicate ?? null });
     if (url.endsWith('/media/upload-signature'))
-      return ok({ uploadUrl: 'https://api.cloudinary.com/v1_1/demo/image/upload', apiKey: 'key', timestamp: 1, signature: 'sig', folder: 'bookmybox/websites/b1', allowedFormats: 'jpg,jpeg,png,webp', maxFileSizeBytes: 5242880 });
+      return ok({
+        uploadUrl: 'https://api.cloudinary.com/v1_1/demo/image/upload',
+        apiKey: 'key',
+        timestamp: 1,
+        signature: 'sig',
+        params: { asset_folder: 'assets/local/sixers/images', public_id_prefix: 'assets/local/sixers/images', allowed_formats: 'jpg,jpeg,png,webp,avif', tags: 'bmb-tenant-b1', transformation: 'c_limit,h_2560,w_2560' },
+        maxFileSizeBytes: 10485760,
+      });
     if (url.endsWith('/business/website/media') && method === 'POST') {
       if (options.registerError) {
         const { status, ...error } = options.registerError;
@@ -136,7 +171,7 @@ function stubApi(options: Options = {}) {
         const details = parsed.error.issues.map((issue) => ({ path: issue.path.map(String).join('.'), message: issue.message }));
         return jsonResponse(400, { success: false, error: { code: 'VALIDATION_ERROR', message: 'Request validation failed', details } });
       }
-      const created = image('new1', 'GALLERY', media.length);
+      const created = parsed.data.type === 'VIDEO' ? video('newv1') : image('new1', 'GALLERY', media.length);
       media = [...media, created];
       return jsonResponse(201, { success: true, data: created });
     }
@@ -505,11 +540,36 @@ describe('gallery', () => {
     expect(await screen.findByText('Uploaded')).toBeTruthy();
     const form = sent[0];
     expect(form?.get('signature')).toBe('sig');
-    expect(form?.get('folder')).toBe('bookmybox/websites/b1');
-    expect(form?.get('api_secret')).toBeNull();
+    // Exactly the signed fields, nothing else, and never the secret.
+    expect(Object.fromEntries([...(form?.entries() ?? [])].filter(([name]) => name !== 'file'))).toEqual({
+      api_key: 'key',
+      timestamp: '1',
+      signature: 'sig',
+      asset_folder: 'assets/local/sixers/images',
+      public_id_prefix: 'assets/local/sixers/images',
+      allowed_formats: 'jpg,jpeg,png,webp,avif',
+      tags: 'bmb-tenant-b1',
+      transformation: 'c_limit,h_2560,w_2560',
+    });
+    const sign = api.calls.find((call) => call.url.endsWith('/upload-signature'));
+    expect(sign?.body).toEqual({ type: 'GALLERY', contentType: 'image/png', sizeBytes: 1 });
     const register = api.calls.find((call) => call.method === 'POST' && call.url.endsWith('/business/website/media'));
-    expect(register?.body).toEqual({ type: 'GALLERY', publicId: 'bookmybox/websites/b1/abc', altText: null, caption: null });
+    expect(register?.body).toMatchObject({ type: 'GALLERY', publicId: 'bookmybox/websites/b1/abc', altText: null, caption: null, sourceBytes: 1 });
+    expect((register?.body as { sourceSha256?: string }).sourceSha256).toMatch(/^[a-f0-9]{64}$/);
     expect(await screen.findByAltText('new1 alt')).toBeTruthy();
+  });
+
+  it('reuses an image the business already has instead of uploading the same file again', async () => {
+    const existing = image('dup1', 'GALLERY', 0);
+    const api = stubApi({ media: [existing], duplicate: existing });
+    const sent = stubCloudinaryUpload();
+    open('gallery');
+    const input = (await screen.findByLabelText('Choose images to upload')) as HTMLInputElement;
+    fireEvent.change(input, { target: { files: [new File(['same bytes'], 'again.png', { type: 'image/png' })] } });
+    expect(await screen.findByText('Already in your gallery')).toBeTruthy();
+    expect(sent).toHaveLength(0);
+    expect(api.calls.some((call) => call.url.endsWith('/upload-signature'))).toBe(false);
+    expect(api.calls.some((call) => call.method === 'POST' && call.url.endsWith('/business/website/media'))).toBe(false);
   });
 
   it('shows why the API refused an upload, not only "Request validation failed"', async () => {
@@ -518,14 +578,14 @@ describe('gallery', () => {
         status: 400,
         code: 'VALIDATION_ERROR',
         message: 'Request validation failed',
-        details: [{ path: 'publicId', message: 'Images can be up to 5 MB.' }],
+        details: [{ path: 'publicId', message: 'Images can be up to 10 MB.' }],
       },
     });
     stubCloudinaryUpload();
     open('gallery');
     const input = (await screen.findByLabelText('Choose images to upload')) as HTMLInputElement;
     fireEvent.change(input, { target: { files: [new File(['x'], 'night.png', { type: 'image/png' })] } });
-    expect(await screen.findByText('Images can be up to 5 MB.')).toBeTruthy();
+    expect(await screen.findByText('Images can be up to 10 MB.')).toBeTruthy();
     expect(screen.getByText('Failed')).toBeTruthy();
     expect(screen.queryByText('Request validation failed')).toBeNull();
   });
@@ -536,7 +596,7 @@ describe('gallery', () => {
     open('gallery');
     const input = (await screen.findByLabelText('Choose images to upload')) as HTMLInputElement;
     fireEvent.change(input, { target: { files: [new File(['x'], 'night.png', { type: 'image/png' })] } });
-    expect(await screen.findByText('night.png: the image service refused the upload. Invalid Signature')).toBeTruthy();
+    expect(await screen.findByText('night.png: the upload service refused the file. Invalid Signature')).toBeTruthy();
   });
 
   it('refuses a wrong file type or an oversized file before uploading', async () => {
@@ -545,10 +605,10 @@ describe('gallery', () => {
     const input = (await screen.findByLabelText('Choose images to upload')) as HTMLInputElement;
     const pdf = new File(['x'], 'doc.pdf', { type: 'application/pdf' });
     const big = new File([new Uint8Array(10)], 'big.png', { type: 'image/png' });
-    Object.defineProperty(big, 'size', { value: 6 * 1024 * 1024 });
+    Object.defineProperty(big, 'size', { value: 11 * 1024 * 1024 });
     fireEvent.change(input, { target: { files: [pdf, big] } });
-    expect(await screen.findByText('doc.pdf: use a JPG, PNG or WebP image.')).toBeTruthy();
-    expect(await screen.findByText('big.png: images can be up to 5 MB.')).toBeTruthy();
+    expect(await screen.findByText('doc.pdf: use a JPG, PNG, WebP or AVIF image.')).toBeTruthy();
+    expect(await screen.findByText('big.png: images can be up to 10 MB.')).toBeTruthy();
     expect(api.calls.some((call) => call.url.endsWith('/upload-signature'))).toBe(false);
   });
 
@@ -601,6 +661,7 @@ const previewDto = (overrides: Partial<PublicWebsiteDto> = {}): PublicWebsiteDto
   sections: ['HERO', 'ABOUT', 'FACILITIES'],
   seo: { title: null, description: null },
   reviews: { heading: null, description: null },
+  videos: emptyPublicVideos(),
   bookingUrl: null,
   publishedAt: iso,
   ...overrides,
@@ -895,5 +956,178 @@ describe('template preview page', () => {
     renderRoutes(routes, '/business/website/templates/arena-pro');
     expect(await screen.findByText('Dashboard home')).toBeTruthy();
     expect(api.calls.some((call) => call.url.includes('/business/website'))).toBe(false);
+  });
+});
+
+describe('videos', () => {
+  const sections = (on: string[]) => websiteConfigSchema.parse({}).sections.map((entry) => ({ ...entry, enabled: on.includes(entry.section) }));
+  const chooseFile = async (file: File) => {
+    const input = (await screen.findByLabelText('Choose videos to upload')) as HTMLInputElement;
+    fireEvent.change(input, { target: { files: [file] } });
+  };
+  const mp4 = (name = 'match.mp4') => new File(['video bytes'], name, { type: 'video/mp4' });
+
+  it('lists the video library with its details, and keeps videos out of the image gallery count', async () => {
+    stubApi({ media: [video('v1'), image('g1', 'GALLERY')] });
+    open('videos');
+    expect(await screen.findByText('1 of 12 videos used.', { exact: false })).toBeTruthy();
+    expect(screen.getByText('1:15 · 20 MB · 1920x1080 · MP4')).toBeTruthy();
+    expect((screen.getByLabelText('Title') as HTMLInputElement).value).toBe('v1 title');
+    // Each card is the same lazy player visitors get: a poster and a play button, no video file yet.
+    expect(screen.getByRole('button', { name: 'Play video: v1 title' })).toBeTruthy();
+    expect(document.querySelector('video')).toBeNull();
+    expect(document.querySelector('img')?.getAttribute('src')).toBe('https://res.cloudinary.com/demo/video/upload/so_1,q_auto,c_fill,ar_16:9,w_480/v1/v1.jpg');
+  });
+
+  it('does not count videos as gallery images', async () => {
+    stubApi({ media: [video('v1'), image('g1', 'GALLERY')] });
+    open('gallery');
+    expect(await screen.findByText(/1 of 40 images used/)).toBeTruthy();
+  });
+
+  it('shows an empty state, and disables uploading with a clear message when uploads are not configured', async () => {
+    stubApi({ site: website({}, { uploadsEnabled: false }) });
+    open('videos');
+    expect(await screen.findByText('No videos yet')).toBeTruthy();
+    expect(screen.getByText('Uploads are not set up')).toBeTruthy();
+    expect((screen.getByRole('button', { name: 'Upload videos' }) as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('uploads a video: duplicate check, signature with its type and size, direct upload, registration, library', async () => {
+    const api = stubApi();
+    const sent = stubCloudinaryUpload({ status: 200, body: { public_id: 'assets/local/sixers/videos/abc' } });
+    open('videos');
+    await chooseFile(mp4());
+    expect(await screen.findByText('Uploaded')).toBeTruthy();
+    const sign = api.calls.find((call) => call.url.endsWith('/upload-signature'));
+    expect(sign?.body).toEqual({ type: 'VIDEO', contentType: 'video/mp4', sizeBytes: 11 });
+    expect(Object.keys(Object.fromEntries(sent[0]?.entries() ?? [])).sort()).toEqual(
+      ['allowed_formats', 'api_key', 'asset_folder', 'file', 'public_id_prefix', 'signature', 'tags', 'timestamp', 'transformation'],
+    );
+    const register = api.calls.find((call) => call.method === 'POST' && call.url.endsWith('/business/website/media'));
+    expect(register?.body).toMatchObject({ type: 'VIDEO', publicId: 'assets/local/sixers/videos/abc', altText: 'match', caption: null, sourceBytes: 11 });
+    // No duration, size or resolution is sent: the API reads them from the stored video.
+    expect(Object.keys(register?.body as object)).not.toEqual(expect.arrayContaining(['durationSeconds']));
+    expect(await screen.findByDisplayValue('newv1 title')).toBeTruthy();
+  });
+
+  it('refuses a wrong file type, an oversized file, or a video over the length limit before uploading', async () => {
+    const api = stubApi();
+    open('videos');
+    const input = (await screen.findByLabelText('Choose videos to upload')) as HTMLInputElement;
+    const mov = new File(['x'], 'clip.mov', { type: 'video/quicktime' });
+    const big = new File(['x'], 'big.mp4', { type: 'video/mp4' });
+    Object.defineProperty(big, 'size', { value: 101 * 1024 * 1024 });
+    const long = mp4('long.mp4');
+    vi.mocked(probeVideoFile).mockImplementation(async (file) => (file === long ? { duration: 600, width: 1920, height: 1080 } : null));
+    fireEvent.change(input, { target: { files: [mov, big, long] } });
+    expect(await screen.findByText('clip.mov: use an MP4 or WebM video.')).toBeTruthy();
+    expect(await screen.findByText('big.mp4: videos can be up to 100 MB.')).toBeTruthy();
+    expect(await screen.findByText('long.mp4: videos can be up to 5 minutes.')).toBeTruthy();
+    expect(api.calls.some((call) => call.url.endsWith('/upload-signature'))).toBe(false);
+    vi.mocked(probeVideoFile).mockImplementation(async () => null);
+  });
+
+  it('shows why the API refused a video, and reuses one the business already has', async () => {
+    stubApi({ registerError: { status: 400, code: 'VALIDATION_ERROR', message: 'Request validation failed', details: [{ path: 'publicId', message: 'Videos can be up to 5 minutes.' }] } });
+    stubCloudinaryUpload({ status: 200, body: { public_id: 'assets/local/sixers/videos/abc' } });
+    open('videos');
+    await chooseFile(mp4());
+    expect(await screen.findByText('Videos can be up to 5 minutes.')).toBeTruthy();
+    expect(screen.getByText('Failed')).toBeTruthy();
+  });
+
+  it('does not upload a video the business already has', async () => {
+    const existing = video('v1');
+    const api = stubApi({ media: [existing], duplicate: existing });
+    const sent = stubCloudinaryUpload();
+    open('videos');
+    await chooseFile(mp4());
+    expect(await screen.findByText('Already in your library')).toBeTruthy();
+    expect(sent).toHaveLength(0);
+    expect(api.calls.some((call) => call.url.endsWith('/upload-signature'))).toBe(false);
+  });
+
+  it('edits a video’s title and description straight away', async () => {
+    const api = stubApi({ media: [video('v1')] });
+    open('videos');
+    fireEvent.change(await screen.findByLabelText('Title'), { target: { value: 'Final over' } });
+    fireEvent.change(screen.getByLabelText('Description'), { target: { value: 'Last ball' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save details' }));
+    await waitFor(() => expect(api.calls.find((call) => call.method === 'PATCH')?.body).toEqual({ altText: 'Final over', caption: 'Last ball' }));
+  });
+
+  it('refreshes the website after a library change, so "unpublished changes" is up to date, and keeps unsaved edits', async () => {
+    const api = stubApi({ media: [video(V1, 'v1 title')] });
+    open('videos');
+    fireEvent.click(await screen.findByLabelText('Show the Video showcase on the homepage'));
+    const loads = () => api.calls.filter((call) => call.method === 'GET' && call.url.endsWith('/business/website')).length;
+    const before = loads();
+    fireEvent.change(await screen.findByLabelText('Title', { exact: true }), { target: { value: 'Final over' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save details' }));
+    await waitFor(() => expect(loads()).toBeGreaterThan(before));
+    // The unsaved switch is still on.
+    expect((screen.getByLabelText('Show the Video showcase on the homepage') as HTMLInputElement).checked).toBe(true);
+    expect(screen.getByText('Unsaved changes')).toBeTruthy();
+  });
+
+  it('chooses the showcase video, heading and description, switches it on and saves them to the draft', async () => {
+    const api = stubApi({ media: [video(V1, 'v1 title'), video(V2, 'v2 title')] });
+    open('videos');
+    fireEvent.click(await screen.findByLabelText('Show the Video showcase on the homepage'));
+    fireEvent.change(screen.getAllByLabelText('Section heading')[0] as HTMLElement, { target: { value: 'Match day' } });
+    fireEvent.change(screen.getAllByLabelText('Section description (optional)')[0] as HTMLElement, { target: { value: 'Highlights' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Feature v2 title' }));
+    expect(screen.getAllByText('Featured').length).toBe(1);
+    fireEvent.click(saveButton());
+    await screen.findByText(/Saved to your draft/);
+    const config = (api.puts()[0]?.body as { config: WebsiteConfig }).config;
+    expect(config.videos.showcase).toEqual({ heading: 'Match day', description: 'Highlights', videoId: V2 });
+    expect(config.sections.find((entry) => entry.section === 'VIDEO_SHOWCASE')?.enabled).toBe(true);
+    expect(config.sections.find((entry) => entry.section === 'VIDEO_GALLERY')?.enabled).toBe(false);
+  });
+
+  it('warns while a switched-on section has nothing chosen, and clears a featured video', async () => {
+    stubApi({ media: [video('v1')], site: website({ sections: sections(['HERO', 'VIDEO_SHOWCASE']), videos: { showcase: { heading: null, description: null, videoId: 'v1' }, gallery: { heading: null, description: null, videoIds: [] } } }) });
+    open('videos');
+    expect(await screen.findByText('Featured')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Stop featuring v1 title' }));
+    expect(screen.getByText('Nothing is shown to visitors until you choose a video below.')).toBeTruthy();
+  });
+
+  it('builds the gallery: add, order, remove and save, at most twelve', async () => {
+    const api = stubApi({ media: [video(V1, 'v1 title'), video(V2, 'v2 title'), video(V3, 'v3 title')] });
+    open('videos');
+    fireEvent.click(await screen.findByRole('button', { name: 'Add v1 title to the gallery' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add v2 title to the gallery' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add v3 title to the gallery' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Move v3 title up' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove v1 title from the gallery' }));
+    fireEvent.click(screen.getByLabelText('Show the Video gallery on the homepage'));
+    fireEvent.change(screen.getAllByLabelText('Section heading')[1] as HTMLElement, { target: { value: 'More videos' } });
+    fireEvent.click(saveButton());
+    await screen.findByText(/Saved to your draft/);
+    const config = (api.puts()[0]?.body as { config: WebsiteConfig }).config;
+    expect(config.videos.gallery).toMatchObject({ heading: 'More videos', videoIds: [V3, V2] });
+    expect(config.sections.find((entry) => entry.section === 'VIDEO_GALLERY')?.enabled).toBe(true);
+  });
+
+  it('will not delete a video the draft chooses, and deletes one that is not used', async () => {
+    const api = stubApi({
+      media: [video('v1'), video('v2')],
+      site: website({ videos: { showcase: { heading: null, description: null, videoId: 'v1' }, gallery: { heading: null, description: null, videoIds: [] } } }),
+    });
+    open('videos');
+    expect((await screen.findByRole('button', { name: 'Delete v1 title' }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Delete v2 title' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete video' }));
+    await waitFor(() => expect(api.calls.some((call) => call.method === 'DELETE' && call.url.endsWith('/media/v2'))).toBe(true));
+  });
+
+  it('lists both video sections, off by default, among the homepage sections', async () => {
+    stubApi();
+    open('sections');
+    expect(((await screen.findByLabelText('Video showcase')) as HTMLInputElement).checked).toBe(false);
+    expect((screen.getByLabelText('Video gallery') as HTMLInputElement).checked).toBe(false);
   });
 });

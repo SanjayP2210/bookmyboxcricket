@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type { BusinessPermission, PlatformPermission } from './auth.js';
 import type { BusinessStatus } from './businesses.js';
 import type { AuditAction } from './platform.js';
+import { IMAGE_CONTENT_TYPES, IMAGE_UPLOAD_POLICY, VIDEO_CONTENT_TYPES, VIDEO_UPLOAD_POLICY } from './media.js';
 import type { UserRef } from './users.js';
 
 /**
@@ -99,6 +100,8 @@ export const WEBSITE_SECTIONS = [
   'ABOUT',
   'FACILITIES',
   'GALLERY',
+  'VIDEO_SHOWCASE',
+  'VIDEO_GALLERY',
   'WHY_CHOOSE_US',
   'TESTIMONIALS',
   'REVIEWS',
@@ -113,6 +116,8 @@ export const WEBSITE_SECTION_LABELS: Record<WebsiteSection, string> = {
   ABOUT: 'About the business',
   FACILITIES: 'Facilities',
   GALLERY: 'Gallery',
+  VIDEO_SHOWCASE: 'Video showcase',
+  VIDEO_GALLERY: 'Video gallery',
   WHY_CHOOSE_US: 'Why choose us',
   TESTIMONIALS: 'Testimonials',
   REVIEWS: 'Customer reviews',
@@ -290,8 +295,42 @@ export const websiteReviewsSettingsSchema = z.strictObject({
   description: optionalText(200),
 });
 
+/** Most videos one website holds in its library, and most it lists in the Video Gallery (each costs storage and delivery). */
+export const MAX_WEBSITE_VIDEOS = 12;
+export const MAX_VIDEO_GALLERY_ITEMS = 12;
+
 export const MAX_WEBSITE_FACILITIES = 50;
 export const MAX_WHY_CHOOSE_US_ITEMS = 8;
+
+/**
+ * The two video sections: one featured video, and a list of videos in the business's order. Videos are chosen by media
+ * id from the business's own uploaded videos. The headings and descriptions fall back to defaults when empty.
+ */
+export const websiteVideosSchema = z.strictObject({
+  showcase: z
+    .strictObject({
+      heading: optionalText(80),
+      description: optionalText(200),
+      videoId: mediaIdSchema.nullable().default(null),
+    })
+    .default(() => ({ heading: null, description: null, videoId: null })),
+  gallery: z
+    .strictObject({
+      heading: optionalText(80),
+      description: optionalText(200),
+      videoIds: z.array(mediaIdSchema).max(MAX_VIDEO_GALLERY_ITEMS).default([]),
+    })
+    .refine((gallery) => new Set(gallery.videoIds.map((id) => id.toLowerCase())).size === gallery.videoIds.length, {
+      path: ['videoIds'],
+      message: 'Each video can be listed only once',
+    })
+    .default(() => ({ heading: null, description: null, videoIds: [] })),
+});
+
+export type WebsiteVideosConfig = z.infer<typeof websiteVideosSchema>;
+
+export const DEFAULT_VIDEO_SHOWCASE_HEADING = 'Watch us in action';
+export const DEFAULT_VIDEO_GALLERY_HEADING = 'Videos';
 
 export const websiteWhyChooseUsItemSchema = z.strictObject({
   title: z.string().trim().min(1, 'Title is required').max(60),
@@ -320,6 +359,7 @@ export const websiteConfigSchema = z
     sections: z.array(websiteSectionConfigSchema).max(WEBSITE_SECTIONS.length).default(() => defaultWebsiteSections()),
     seo: websiteSeoSchema.default(() => websiteSeoSchema.parse({})),
     reviews: websiteReviewsSettingsSchema.default(() => websiteReviewsSettingsSchema.parse({})),
+    videos: websiteVideosSchema.default(() => websiteVideosSchema.parse({})),
     /** Where "Book Your Slot" leads. The button shows only when this is set. */
     bookingUrl: optionalUrl,
   })
@@ -335,13 +375,16 @@ export const websiteConfigSchema = z
 export type WebsiteConfigInput = z.input<typeof websiteConfigSchema>;
 export type WebsiteConfig = z.infer<typeof websiteConfigSchema>;
 
+/** Sections that start off and that a business opts into, so no existing website gains a section it did not choose. */
+const OPT_IN_SECTIONS: ReadonlySet<WebsiteSection> = new Set(['TESTIMONIALS', 'REVIEWS', 'VIDEO_SHOWCASE', 'VIDEO_GALLERY']);
+
 /**
  * Starting order and visibility for a new website. Testimonials start off: they need real testimonial data, which the
  * platform does not hold yet. Customer reviews start off too: a business opts in, so no existing website gains a
  * section it did not choose.
  */
 export function defaultWebsiteSections(): WebsiteSectionConfig[] {
-  return WEBSITE_SECTIONS.map((section) => ({ section, enabled: section !== 'TESTIMONIALS' && section !== 'REVIEWS' }));
+  return WEBSITE_SECTIONS.map((section) => ({ section, enabled: !OPT_IN_SECTIONS.has(section) }));
 }
 
 // ── Public DTO ─────────────────────────────────────────────────
@@ -350,6 +393,17 @@ export interface PublicWebsiteImage {
   url: string;
   alt: string;
   caption: string | null;
+}
+
+/**
+ * A video as shown publicly: the Cloudinary address (the page derives the optimised file and poster from it), a title
+ * and description. No public id, size or business id.
+ */
+export interface PublicWebsiteVideo {
+  url: string;
+  title: string;
+  description: string | null;
+  durationSeconds: number | null;
 }
 
 /** A facility as shown publicly. No identifier: the page needs none, and internal ids stay internal. */
@@ -393,6 +447,11 @@ export interface PublicWebsiteDto {
   seo: { title: string | null; description: string | null };
   /** Text of the customer reviews section; the reviews themselves are fetched live (see website-reviews.ts). */
   reviews: { heading: string | null; description: string | null };
+  /** The video sections: only videos the business selected, as published. */
+  videos: {
+    showcase: { heading: string | null; description: string | null; video: PublicWebsiteVideo | null };
+    gallery: { heading: string | null; description: string | null; items: PublicWebsiteVideo[] };
+  };
   /** Null hides the "Book Your Slot" button. */
   bookingUrl: string | null;
   publishedAt: string;
@@ -400,15 +459,18 @@ export interface PublicWebsiteDto {
 
 // ── Media ──────────────────────────────────────────────────────
 
-/** What an uploaded image is used for. Logo, favicon and hero are single images picked in the config; the gallery is a list. */
-export const WEBSITE_MEDIA_TYPES = ['GALLERY', 'LOGO', 'FAVICON', 'HERO'] as const;
+/** What an uploaded file is used for (the media types are images, except VIDEO). Logo, favicon and hero are single images picked in the config; the gallery is a list. */
+export const WEBSITE_MEDIA_TYPES = ['GALLERY', 'LOGO', 'FAVICON', 'HERO', 'VIDEO'] as const;
 
 export type WebsiteMediaType = (typeof WEBSITE_MEDIA_TYPES)[number];
 
-export const WEBSITE_IMAGE_FORMATS = ['jpg', 'jpeg', 'png', 'webp'] as const;
+/** Cloudinary's resource type for a kind of media: videos are `video`, every image type is `image`. */
+export const mediaResourceType = (type: WebsiteMediaType): 'image' | 'video' => (type === 'VIDEO' ? 'video' : 'image');
 
-export const MAX_WEBSITE_IMAGE_BYTES = 5 * 1024 * 1024;
-/** Most images (all types) one website holds. */
+export const WEBSITE_IMAGE_FORMATS = IMAGE_UPLOAD_POLICY.formats;
+
+export const MAX_WEBSITE_IMAGE_BYTES = IMAGE_UPLOAD_POLICY.maxBytes;
+/** Most images (all image types) one website holds. Videos have their own limit, `MAX_WEBSITE_VIDEOS`. */
 export const MAX_WEBSITE_MEDIA = 40;
 
 const mediaTextSchema = (max: number) =>
@@ -418,7 +480,35 @@ const mediaTextSchema = (max: number) =>
     .max(max, `Use at most ${max} characters`)
     .transform((value) => (value === '' ? null : value));
 
-export const signWebsiteUploadSchema = z.strictObject({ type: z.enum(WEBSITE_MEDIA_TYPES) });
+const sha256Schema = z.string().regex(/^[a-f0-9]{64}$/, 'Invalid file fingerprint');
+
+/**
+ * `contentType` and `sizeBytes` only choose between storage policies that are all safe (see `imageIncomingTransformation`
+ * in the API): a wrong value costs the uploader some extra stored bytes, never access to anything. Both are optional;
+ * without them the image is only size-limited, never re-compressed.
+ */
+/** The most bytes a file of this media type may have, and the browser content types it may report. */
+function uploadLimits(type: (typeof WEBSITE_MEDIA_TYPES)[number]): { maxBytes: number; contentTypes: readonly string[] } {
+  return type === 'VIDEO'
+    ? { maxBytes: VIDEO_UPLOAD_POLICY.maxBytes, contentTypes: VIDEO_CONTENT_TYPES }
+    : { maxBytes: IMAGE_UPLOAD_POLICY.maxBytes, contentTypes: IMAGE_CONTENT_TYPES };
+}
+
+export const signWebsiteUploadSchema = z
+  .strictObject({
+    type: z.enum(WEBSITE_MEDIA_TYPES),
+    contentType: z.enum([...IMAGE_CONTENT_TYPES, ...VIDEO_CONTENT_TYPES]).optional(),
+    sizeBytes: z.number().int().min(1).max(VIDEO_UPLOAD_POLICY.maxBytes).optional(),
+  })
+  .superRefine((input, ctx) => {
+    const { maxBytes, contentTypes } = uploadLimits(input.type);
+    if (input.contentType !== undefined && !contentTypes.includes(input.contentType)) {
+      ctx.addIssue({ code: 'custom', path: ['contentType'], message: input.type === 'VIDEO' ? 'Use an MP4 or WebM video' : 'Use a JPG, PNG, WebP or AVIF image' });
+    }
+    if (input.sizeBytes !== undefined && input.sizeBytes > maxBytes) {
+      ctx.addIssue({ code: 'custom', path: ['sizeBytes'], message: `The file is too large (up to ${maxBytes / (1024 * 1024)} MB)` });
+    }
+  });
 
 export type SignWebsiteUploadInput = z.infer<typeof signWebsiteUploadSchema>;
 
@@ -426,19 +516,41 @@ export type SignWebsiteUploadInput = z.infer<typeof signWebsiteUploadSchema>;
  * Registers an image the browser has uploaded straight to Cloudinary. Only the public id is taken from the client;
  * everything else (URL, size, format) is read back from Cloudinary.
  */
-export const registerWebsiteMediaSchema = z.strictObject({
+export const registerWebsiteMediaSchema = z
+  .strictObject({
   type: z.enum(WEBSITE_MEDIA_TYPES),
   publicId: z
     .string()
     .trim()
     .min(1)
     .max(255)
-    .regex(/^[A-Za-z0-9][A-Za-z0-9/_-]*$/, 'Invalid image'),
+    .regex(/^[A-Za-z0-9][A-Za-z0-9/_-]*$/, 'Invalid file'),
   altText: mediaTextSchema(150).nullable().default(null),
   caption: mediaTextSchema(200).nullable().default(null),
-});
+  /**
+   * SHA-256 and size of the file the browser sent, kept only so the same file is not uploaded twice. The server never
+   * sees the bytes of a direct upload, so this is a hint within the business's own library, not proof of content.
+   */
+  sourceSha256: sha256Schema.optional(),
+  sourceBytes: z.number().int().min(1).max(VIDEO_UPLOAD_POLICY.maxBytes).optional(),
+  })
+  .refine((input) => input.sourceBytes === undefined || input.sourceBytes <= uploadLimits(input.type).maxBytes, {
+    path: ['sourceBytes'],
+    message: 'The file is too large',
+  });
 
 export type RegisterWebsiteMediaInput = z.infer<typeof registerWebsiteMediaSchema>;
+
+/** Asks whether this business already has this exact file as a file of this type. */
+export const checkWebsiteMediaDuplicateSchema = z
+  .strictObject({
+    type: z.enum(WEBSITE_MEDIA_TYPES),
+    sha256: sha256Schema,
+    bytes: z.number().int().min(1).max(VIDEO_UPLOAD_POLICY.maxBytes),
+  })
+  .refine((input) => input.bytes <= uploadLimits(input.type).maxBytes, { path: ['bytes'], message: 'The file is too large' });
+
+export type CheckWebsiteMediaDuplicateInput = z.infer<typeof checkWebsiteMediaDuplicateSchema>;
 
 /** New alt text and/or caption for one image. An empty string clears it. */
 export const updateWebsiteMediaSchema = z
@@ -468,6 +580,8 @@ export interface WebsiteMediaDto {
   height: number | null;
   bytes: number;
   format: string;
+  /** Seconds; only videos have one. */
+  durationSeconds: number | null;
   createdAt: string;
 }
 
@@ -477,9 +591,17 @@ export interface WebsiteUploadSignatureDto {
   apiKey: string;
   timestamp: number;
   signature: string;
-  folder: string;
-  allowedFormats: string;
+  /**
+   * Every other signed field (folder, allowed formats, tags, incoming transformation), to be sent exactly as given.
+   * Cloudinary refuses the upload if any of them is changed or left out.
+   */
+  params: Record<string, string>;
   maxFileSizeBytes: number;
+}
+
+/** The business's existing image for a file it is about to upload again, or null. */
+export interface WebsiteMediaDuplicateDto {
+  duplicate: WebsiteMediaDto | null;
 }
 
 // ── Business website (admin) ───────────────────────────────────
@@ -515,6 +637,14 @@ export interface BusinessWebsiteDto {
   updatedAt: string;
 }
 
+/** What a website with no video content publishes: both sections empty. Never filled with placeholders. */
+export function emptyPublicVideos(): PublicWebsiteDto['videos'] {
+  return {
+    showcase: { heading: null, description: null, video: null },
+    gallery: { heading: null, description: null, items: [] },
+  };
+}
+
 // ── Public API ─────────────────────────────────────────────────
 
 /** The only parameter of the public website endpoint. Same rules as a business's chosen address, reserved ones included. */
@@ -527,6 +657,13 @@ const publicImageSchema = z.strictObject({
 });
 
 const nullableText = z.string().nullable();
+
+const publicVideoSchema = z.strictObject({
+  url: z.string().regex(/^https:\/\/res\.cloudinary\.com\//, 'Videos are served from Cloudinary over https'),
+  title: z.string(),
+  description: z.string().nullable(),
+  durationSeconds: z.number().nullable(),
+});
 
 /**
  * The exact shape of the public response. Strict: a field not listed here can never leave the server, so adding one
@@ -560,6 +697,13 @@ export const publicWebsiteSchema = z.strictObject({
   seo: z.strictObject({ title: nullableText, description: nullableText }),
   // Snapshots published before reviews existed have no such field.
   reviews: z.strictObject({ heading: nullableText, description: nullableText }).default({ heading: null, description: null }),
+  // Snapshots published before videos existed have no such field.
+  videos: z
+    .strictObject({
+      showcase: z.strictObject({ heading: nullableText, description: nullableText, video: publicVideoSchema.nullable() }),
+      gallery: z.strictObject({ heading: nullableText, description: nullableText, items: z.array(publicVideoSchema) }),
+    })
+    .default({ showcase: { heading: null, description: null, video: null }, gallery: { heading: null, description: null, items: [] } }),
   bookingUrl: nullableText,
   publishedAt: z.string(),
 }) satisfies z.ZodType<PublicWebsiteDto>;
@@ -583,11 +727,14 @@ export type PublishedWebsiteContent = z.infer<typeof publishedWebsiteContentSche
 // application from breaking every website that was merely saved in the meantime. Reading is unchanged: the schemas fill
 // in the defaults. See docs/website-reviews.md ("Rolling back").
 
-/** A configuration as stored: `reviews` and the Customer reviews section are left out while a business does not use them. */
-export type StoredWebsiteConfig = Omit<WebsiteConfig, 'reviews'> & { reviews?: WebsiteConfig['reviews'] };
+/** A configuration as stored: `reviews` and `videos` and their sections are left out while a business does not use them. */
+export type StoredWebsiteConfig = Omit<WebsiteConfig, 'reviews' | 'videos'> & { reviews?: WebsiteConfig['reviews']; videos?: WebsiteConfig['videos'] };
 
-/** A published snapshot's content as stored: `reviews` is left out while the section is off and has no text of its own. */
-export type StoredPublishedWebsiteContent = Omit<PublishedWebsiteContent, 'reviews'> & { reviews?: PublishedWebsiteContent['reviews'] };
+/** A published snapshot's content as stored: `reviews` and `videos` are left out while unused. */
+export type StoredPublishedWebsiteContent = Omit<PublishedWebsiteContent, 'reviews' | 'videos'> & {
+  reviews?: PublishedWebsiteContent['reviews'];
+  videos?: PublishedWebsiteContent['videos'];
+};
 
 /** True when a business has switched Customer reviews on, or given it a heading or description of its own. */
 export function websiteUsesReviews(config: Pick<WebsiteConfig, 'sections' | 'reviews'>): boolean {
@@ -598,19 +745,51 @@ export function websiteUsesReviews(config: Pick<WebsiteConfig, 'sections' | 'rev
   );
 }
 
+/** True when a business has switched a video section on, or chosen, titled or described anything for one. */
+export function websiteUsesVideos(config: Pick<WebsiteConfig, 'sections' | 'videos'>): boolean {
+  const { showcase, gallery } = config.videos;
+  return (
+    showcase.heading !== null ||
+    showcase.description !== null ||
+    showcase.videoId !== null ||
+    gallery.heading !== null ||
+    gallery.description !== null ||
+    gallery.videoIds.length > 0 ||
+    config.sections.some((entry) => (entry.section === 'VIDEO_SHOWCASE' || entry.section === 'VIDEO_GALLERY') && entry.enabled)
+  );
+}
+
+const isVideoSection = (section: WebsiteSection) => section === 'VIDEO_SHOWCASE' || section === 'VIDEO_GALLERY';
+
 /** The draft (or the snapshot's source configuration) as it is written to the database. */
 export function toStoredWebsiteConfig(config: WebsiteConfig): StoredWebsiteConfig {
-  if (websiteUsesReviews(config)) return config;
-  const { reviews: _unused, ...rest } = config;
-  return { ...rest, sections: config.sections.filter((entry) => entry.section !== 'REVIEWS') };
+  const reviews = websiteUsesReviews(config);
+  const videos = websiteUsesVideos(config);
+  if (reviews && videos) return config;
+  const { reviews: reviewSettings, videos: videoSettings, ...rest } = config;
+  return {
+    ...rest,
+    ...(reviews ? { reviews: reviewSettings } : {}),
+    ...(videos ? { videos: videoSettings } : {}),
+    sections: config.sections.filter((entry) => (reviews || entry.section !== 'REVIEWS') && (videos || !isVideoSection(entry.section))),
+  };
 }
 
 /** The published snapshot's content as it is written to the database. */
 export function toStoredPublishedContent(content: PublishedWebsiteContent): StoredPublishedWebsiteContent {
-  const used = content.reviews.heading !== null || content.reviews.description !== null || content.sections.includes('REVIEWS');
-  if (used) return content;
-  const { reviews: _unused, ...rest } = content;
-  return rest;
+  const reviews = content.reviews.heading !== null || content.reviews.description !== null || content.sections.includes('REVIEWS');
+  const { showcase, gallery } = content.videos;
+  const videos =
+    showcase.heading !== null ||
+    showcase.description !== null ||
+    showcase.video !== null ||
+    gallery.heading !== null ||
+    gallery.description !== null ||
+    gallery.items.length > 0 ||
+    content.sections.some(isVideoSection);
+  if (reviews && videos) return content;
+  const { reviews: reviewSettings, videos: videoContent, ...rest } = content;
+  return { ...rest, ...(reviews ? { reviews: reviewSettings } : {}), ...(videos ? { videos: videoContent } : {}) };
 }
 
 /**

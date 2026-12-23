@@ -11,17 +11,20 @@ import { Input } from '@/components/ui/Input';
 import { FormField } from '@/components/ui/FormField';
 import { PageLoader } from '@/components/ui/Spinner';
 import { getErrorMessage } from '@/lib/api-client';
+import { imageAttributes } from '@/lib/cloudinary-url';
 import { IMAGE_ACCEPT, uploadErrorMessage, validateImageFile } from './cloudinary-upload';
 import { moveItem } from './FacilitiesSection';
 import {
   useDeleteMedia,
   useReorderMedia,
   useUpdateMedia,
-  useUploadWebsiteImage,
+  useUploadWebsiteMedia,
   useWebsiteMedia,
 } from './use-website';
 
 interface UploadRow {
+  /** The image was already in the library, so nothing was uploaded. */
+  reused?: boolean;
   key: number;
   name: string;
   percent: number;
@@ -35,7 +38,7 @@ interface UploadRow {
  */
 export function GallerySection({ uploadsEnabled, canManage }: { uploadsEnabled: boolean; canManage: boolean }) {
   const media = useWebsiteMedia();
-  const upload = useUploadWebsiteImage();
+  const upload = useUploadWebsiteMedia();
   const reorder = useReorderMedia();
   const remove = useDeleteMedia();
   const input = useRef<HTMLInputElement>(null);
@@ -54,7 +57,8 @@ export function GallerySection({ uploadsEnabled, canManage }: { uploadsEnabled: 
     );
   }
 
-  const all = media.data;
+  // Videos have their own tab and their own limit: the gallery counts images only.
+  const all = media.data.filter((item) => item.type !== 'VIDEO');
   const gallery = all.filter((item) => item.type === 'GALLERY');
   const canAdd = canManage && uploadsEnabled && all.length < MAX_WEBSITE_MEDIA;
 
@@ -74,8 +78,8 @@ export function GallerySection({ uploadsEnabled, canManage }: { uploadsEnabled: 
       setRows((current) => [...current, { key, name: file.name, percent: 0, error: invalid, done: false }]);
       if (invalid) continue;
       try {
-        await upload.mutateAsync({ file, type: 'GALLERY', onProgress: (percent) => patchRow(key, { percent }) });
-        patchRow(key, { percent: 100, done: true });
+        const { reused } = await upload.mutateAsync({ file, type: 'GALLERY', onProgress: (percent) => patchRow(key, { percent }) });
+        patchRow(key, { percent: 100, done: true, reused });
       } catch (error) {
         patchRow(key, { error: uploadErrorMessage(error) });
       }
@@ -119,7 +123,7 @@ export function GallerySection({ uploadsEnabled, canManage }: { uploadsEnabled: 
         {message && <Alert tone="warning" className="mb-4">{message}</Alert>}
         {reorder.isError && <Alert tone="error" className="mb-4">{getErrorMessage(reorder.error)}</Alert>}
         {remove.isError && <Alert tone="error" className="mb-4">{getErrorMessage(remove.error)}</Alert>}
-        <p className="mb-4 text-xs text-slate-500">JPG, PNG or WebP, up to 5 MB each. {all.length} of {MAX_WEBSITE_MEDIA} images used.</p>
+        <p className="mb-4 text-xs text-slate-500">JPG, PNG, WebP or AVIF, up to 10 MB each. Large photos are resized to 2560 px on upload. {all.length} of {MAX_WEBSITE_MEDIA} images used.</p>
 
         {rows.length > 0 && (
           <ul className="mb-4 space-y-2" aria-label="Uploads">
@@ -127,7 +131,7 @@ export function GallerySection({ uploadsEnabled, canManage }: { uploadsEnabled: 
               <li key={row.key} className="text-sm">
                 <div className="flex items-center justify-between gap-2">
                   <span className="min-w-0 truncate text-slate-700">{row.name}</span>
-                  <span className={row.error ? 'text-red-600' : 'text-slate-500'}>{row.error ? 'Failed' : row.done ? 'Uploaded' : `${row.percent}%`}</span>
+                  <span className={row.error ? 'text-red-600' : 'text-slate-500'}>{row.error ? 'Failed' : row.done ? (row.reused ? 'Already in your gallery' : 'Uploaded') : `${row.percent}%`}</span>
                 </div>
                 {row.error ? (
                   <p role="alert" className="text-xs text-red-600">{row.error}</p>
@@ -229,7 +233,7 @@ function GalleryCard({
 
   return (
     <li className="overflow-hidden rounded-xl border border-slate-200">
-      <img src={item.url} alt={item.altText ?? ''} className="aspect-4/3 w-full bg-slate-50 object-cover" loading="lazy" />
+      <img {...imageAttributes(item.url, 480)} alt={item.altText ?? ''} decoding="async" className="aspect-4/3 w-full bg-slate-50 object-cover" loading="lazy" />
       <form onSubmit={save} className="space-y-3 p-3">
         <fieldset disabled={!canManage} className="space-y-3">
           <FormField id={altId} label="Alt text" hint="Describe the photo for people using screen readers.">

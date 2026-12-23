@@ -1,4 +1,4 @@
-import type { PublicWebsiteDto } from '@bookmyboxcricket/shared';
+import { emptyPublicVideos, type PublicWebsiteDto } from '@bookmyboxcricket/shared';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { jsonResponse, renderRoutes } from '@/test/render';
@@ -44,6 +44,7 @@ function site(overrides: Partial<PublicWebsiteDto> = {}): PublicWebsiteDto {
     sections: ['HERO', 'ABOUT', 'FACILITIES', 'GALLERY', 'WHY_CHOOSE_US', 'CONTACT', 'BOOK_NOW'],
     seo: { title: 'Boundarybox | Box cricket in Surat', description: 'Book a turf box' },
     reviews: { heading: null, description: null },
+    videos: emptyPublicVideos(),
     bookingUrl: 'https://book.example.com/boundarybox',
     publishedAt: '2030-01-01T10:00:00.000Z',
     ...overrides,

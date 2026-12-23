@@ -1,4 +1,5 @@
 import {
+  mediaResourceType,
   toStoredPublishedContent,
   toStoredWebsiteConfig,
   websiteConfigSchema,
@@ -138,7 +139,7 @@ export async function publishTenantWebsite(tenantId: Types.ObjectId, by: Website
       _id: { $nin: built.mediaIds.map((id) => new Types.ObjectId(id)) },
     })
       .session(session)
-      .select('cloudinaryPublicId')
+      .select('cloudinaryPublicId type')
       .lean();
     if (orphaned.length > 0) {
       await WebsiteMedia.deleteMany({ _id: { $in: orphaned.map((media) => media._id) }, tenantId }, { session });
@@ -162,11 +163,11 @@ export async function publishTenantWebsite(tenantId: Types.ObjectId, by: Website
       context,
       session,
     });
-    return { orphans: orphaned.map((media) => media.cloudinaryPublicId) };
+    return { orphans: orphaned.map((media) => ({ publicId: media.cloudinaryPublicId, resourceType: mediaResourceType(media.type) })) };
   });
 
   const cloudinary = getCloudinaryConfig();
-  if (cloudinary) await Promise.all(orphans.map((publicId) => destroyCloudinaryAsset(cloudinary, publicId)));
+  if (cloudinary) await Promise.all(orphans.map((orphan) => destroyCloudinaryAsset(cloudinary, orphan.publicId, orphan.resourceType)));
 
   const updated = await BusinessWebsite.findOne({ tenantId }).lean();
   if (!updated) throw AppError.notFound('Website not found');

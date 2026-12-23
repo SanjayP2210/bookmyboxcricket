@@ -105,7 +105,7 @@ export const WEBSITE_TEMPLATES: readonly WebsiteTemplateDefinition[] = [
   template('PLAY_SPACE', {
     description: 'Minimal and calm: big light type, lots of white space and nothing that is not needed.',
     categories: ['MINIMAL', 'INDOOR_SPORTS'],
-    supportedSections: ['HERO', 'ABOUT', 'FACILITIES', 'GALLERY', 'REVIEWS', 'CONTACT', 'BOOK_NOW'],
+    supportedSections: ['HERO', 'ABOUT', 'FACILITIES', 'GALLERY', 'VIDEO_SHOWCASE', 'VIDEO_GALLERY', 'REVIEWS', 'CONTACT', 'BOOK_NOW'],
     features: ['Type-first hero', 'Simple text navigation', 'Clean list of facilities', 'Two-column gallery', 'Large contact links'],
   }),
   template('SPORTS_HUB', {

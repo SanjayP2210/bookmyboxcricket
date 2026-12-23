@@ -71,3 +71,22 @@ export async function setupPublishable(baseUrl: () => string, name = 'Sixers Are
   expectData(await agent.request<BusinessWebsiteDto>('PUT', '/business/website', { config }));
   return { business, agent: agent as TestAgent, user, website, active, inactive, logo, hero, g1, g2, config };
 }
+
+/** A video record of a website, as if uploaded and verified. */
+export async function seedVideo(tenantId: Types.ObjectId, websiteId: string, label = `video-${(counter += 1)}`, overrides: { altText?: string | null; caption?: string | null } = {}) {
+  return WebsiteMedia.create({
+    tenantId,
+    businessWebsiteId: websiteId,
+    type: 'VIDEO',
+    cloudinaryPublicId: `assets/test/vid/videos/${label}-${(counter += 1)}`,
+    secureUrl: `https://res.cloudinary.com/demo-cloud/video/upload/v1/assets/test/vid/videos/${label}.mp4`,
+    format: 'mp4',
+    bytes: 5_000_000,
+    width: 1280,
+    height: 720,
+    durationSeconds: 42,
+    altText: overrides.altText === undefined ? `${label} title` : overrides.altText,
+    caption: overrides.caption === undefined ? `${label} description` : overrides.caption,
+    displayOrder: 0,
+  });
+}

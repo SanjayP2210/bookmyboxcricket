@@ -354,6 +354,8 @@ const asset = (publicId: string, overrides: Partial<CloudinaryAsset> = {}): Clou
   width: 800,
   height: 600,
   secureUrl: `https://res.cloudinary.com/demo-cloud/image/upload/${publicId}.png`,
+  tags: [],
+  duration: null,
   ...overrides,
 });
 
@@ -380,15 +382,21 @@ describe('website images', () => {
     const { business, agent } = await tenantUser();
     const response = await agent.request<WebsiteUploadSignatureDto>('POST', '/business/website/media/upload-signature', { type: 'GALLERY' });
     const signed = expectData(response);
-    expect(signed.folder).toBe(`bookmybox/websites/${business._id.toString()}`);
+    const slug = expectData(await getWebsite(agent)).slug;
+    const folder = `assets/test/${slug}/images`;
+    expect(signed.params).toEqual({
+      asset_folder: folder,
+      public_id_prefix: folder,
+      allowed_formats: 'jpg,jpeg,png,webp,avif',
+      tags: `bmb-tenant-${business._id.toString()}`,
+      transformation: 'c_limit,h_2560,w_2560',
+    });
     expect(signed.apiKey).toBe(FAKE_CONFIG.apiKey);
-    expect(signed.signature).toBe(
-      signCloudinaryParams({ allowed_formats: signed.allowedFormats, folder: signed.folder, timestamp: signed.timestamp }, FAKE_CONFIG.apiSecret),
-    );
-    expect(signed.allowedFormats).toBe('jpg,jpeg,png,webp');
-    expect(signed.maxFileSizeBytes).toBe(5 * 1024 * 1024);
+    expect(signed.uploadUrl).toBe('https://api.cloudinary.com/v1_1/demo-cloud/image/upload');
+    expect(signed.signature).toBe(signCloudinaryParams({ ...signed.params, timestamp: signed.timestamp }, FAKE_CONFIG.apiSecret));
+    expect(signed.maxFileSizeBytes).toBe(10 * 1024 * 1024);
     expect(JSON.stringify(response.body)).not.toContain(FAKE_CONFIG.apiSecret);
-    expectError(await agent.request('POST', '/business/website/media/upload-signature', { type: 'VIDEO' }), 400, 'VALIDATION_ERROR');
+    expectError(await agent.request('POST', '/business/website/media/upload-signature', { type: 'DOCUMENT' }), 400, 'VALIDATION_ERROR');
   });
 
   it('registers a verified upload using Cloudinary’s data, and audits it', async () => {
@@ -465,10 +473,121 @@ describe('website images', () => {
     vi.mocked(destroyCloudinaryAsset).mockClear();
     vi.mocked(fetchCloudinaryAsset).mockResolvedValue(asset(publicId, { format: 'svg' }));
     expectError(await register(), 400, 'VALIDATION_ERROR');
-    vi.mocked(fetchCloudinaryAsset).mockResolvedValue(asset(publicId, { bytes: 6 * 1024 * 1024 }));
+    vi.mocked(fetchCloudinaryAsset).mockResolvedValue(asset(publicId, { bytes: 11 * 1024 * 1024 }));
     expectError(await register(), 400, 'VALIDATION_ERROR');
     expect(destroyCloudinaryAsset).toHaveBeenCalledTimes(2);
     expect(await WebsiteMedia.countDocuments()).toBe(0);
+  });
+
+  it('stores new uploads under assets/<environment>/<website>/images and never takes a folder from the client', async () => {
+    const { business, agent } = await tenantUser();
+    const slug = expectData(await getWebsite(agent)).slug;
+    const folder = `assets/test/${slug}/images`;
+    const sign = (body: unknown) => agent.request<WebsiteUploadSignatureDto>('POST', '/business/website/media/upload-signature', body);
+
+    const jpegPhoto = expectData(await sign({ type: 'GALLERY', contentType: 'image/jpeg', sizeBytes: 3_000_000 }));
+    expect(jpegPhoto.params.transformation).toBe('c_limit,h_2560,w_2560/q_auto:good');
+    expect(jpegPhoto.params.asset_folder).toBe(folder);
+    const logo = expectData(await sign({ type: 'LOGO', contentType: 'image/jpeg', sizeBytes: 3_000_000 }));
+    expect(logo.params.transformation).toBe('c_limit,h_1024,w_1024');
+    expect(expectData(await sign({ type: 'HERO', contentType: 'image/png', sizeBytes: 3_000_000 })).params.transformation).toBe('c_limit,h_2560,w_2560');
+
+    // Folder, environment, tags and transformation are the server's: the request schema accepts none of them.
+    for (const forbidden of [
+      { folder: 'assets/production/other/images' },
+      { assetFolder: 'assets/production/other/images' },
+      { environment: 'production' },
+      { tags: 'bmb-tenant-someone-else' },
+      { transformation: 'q_100' },
+      { websiteSlug: 'someone-else' },
+    ]) {
+      expectError(await sign({ type: 'GALLERY', ...forbidden }), 400, 'VALIDATION_ERROR');
+    }
+    expectError(await sign({ type: 'GALLERY', contentType: 'image/svg+xml' }), 400, 'VALIDATION_ERROR');
+    expectError(await sign({ type: 'GALLERY', sizeBytes: 11 * 1024 * 1024 }), 400, 'VALIDATION_ERROR');
+    expect(business._id.toString()).toBeTruthy();
+  });
+
+  it('registers an upload from the website folder only with the business tag, and refuses another business or environment', async () => {
+    const a = await tenantUser('Arena A');
+    const b = await tenantUser('Arena B');
+    const slugA = expectData(await getWebsite(a.agent)).slug;
+    const slugB = expectData(await getWebsite(b.agent)).slug;
+    const register = (agent: TestAgent, publicId: string) => agent.request('POST', '/business/website/media', { type: 'GALLERY', publicId });
+    const tagA = `bmb-tenant-${a.business._id.toString()}`;
+
+    const own = `assets/test/${slugA}/images/ok`;
+    vi.mocked(fetchCloudinaryAsset).mockResolvedValue(asset(own, { tags: [tagA] }));
+    expectData(await register(a.agent, own));
+    expect(fetchCloudinaryAsset).toHaveBeenCalledWith(FAKE_CONFIG, own, 'image');
+
+    // Another website's folder, another environment's folder, the videos folder and a made-up path are all refused.
+    vi.mocked(fetchCloudinaryAsset).mockClear();
+    for (const publicId of [
+      `assets/test/${slugB}/images/x`,
+      `assets/production/${slugA}/images/x`,
+      `assets/local/${slugA}/images/x`,
+      `assets/test/${slugA}/videos/x`,
+      `assets/test/${slugA}/images`,
+    ]) {
+      expectError(await register(a.agent, publicId), 403, 'FORBIDDEN');
+    }
+    expect(fetchCloudinaryAsset).not.toHaveBeenCalled();
+
+    // In the right folder but without this business's tag (for example a freed and re-used slug): refused, not registered.
+    const untagged = `assets/test/${slugA}/images/untagged`;
+    vi.mocked(fetchCloudinaryAsset).mockResolvedValue(asset(untagged, { tags: [] }));
+    expectError(await register(a.agent, untagged), 403, 'FORBIDDEN');
+    vi.mocked(fetchCloudinaryAsset).mockResolvedValue(asset(untagged, { tags: [`bmb-tenant-${b.business._id.toString()}`] }));
+    expectError(await register(a.agent, untagged), 403, 'FORBIDDEN');
+    expect(await WebsiteMedia.countDocuments()).toBe(1);
+  });
+
+  it('keeps images in the old per-business folder registering and rendering, and asks Cloudinary for the image resource type', async () => {
+    const { business, agent } = await tenantUser();
+    const publicId = `${tenantUploadFolder(business._id.toString())}/legacy`;
+    vi.mocked(fetchCloudinaryAsset).mockResolvedValue(asset(publicId));
+    expectData(await agent.request('POST', '/business/website/media', { type: 'GALLERY', publicId }));
+    expect(fetchCloudinaryAsset).toHaveBeenCalledWith(FAKE_CONFIG, publicId, 'image');
+  });
+
+  it('refuses a video sent to the image registration, and deletes an oversized or unsupported image', async () => {
+    const { business, agent } = await tenantUser();
+    const publicId = `${tenantUploadFolder(business._id.toString())}/clip`;
+    vi.mocked(fetchCloudinaryAsset).mockResolvedValue(asset(publicId, { resourceType: 'video', format: 'mp4', duration: 10 }));
+    expectError(await agent.request('POST', '/business/website/media', { type: 'GALLERY', publicId }), 400, 'VALIDATION_ERROR');
+    vi.mocked(destroyCloudinaryAsset).mockClear();
+    vi.mocked(fetchCloudinaryAsset).mockResolvedValue(asset(publicId, { bytes: 11 * 1024 * 1024 }));
+    expectError(await agent.request('POST', '/business/website/media', { type: 'GALLERY', publicId }), 400, 'VALIDATION_ERROR');
+    expect(destroyCloudinaryAsset).toHaveBeenCalledTimes(1);
+  });
+
+  it('finds an image the business already has by file fingerprint, inside the business and the type only', async () => {
+    const a = await tenantUser('Arena A');
+    const b = await tenantUser('Arena B');
+    const sha = 'a'.repeat(64);
+    const publicId = `${tenantUploadFolder(a.business._id.toString())}/dup`;
+    vi.mocked(fetchCloudinaryAsset).mockResolvedValue(asset(publicId));
+    const created = expectData(
+      await a.agent.request<WebsiteMediaDto>('POST', '/business/website/media', { type: 'GALLERY', publicId, sourceSha256: sha, sourceBytes: 5000 }),
+    );
+    const check = (agent: TestAgent, body: unknown) => agent.request<{ duplicate: WebsiteMediaDto | null }>('POST', '/business/website/media/check-duplicate', body);
+
+    expect(expectData(await check(a.agent, { type: 'GALLERY', sha256: sha, bytes: 5000 })).duplicate?.id).toBe(created.id);
+    // Same bytes in another business: no match, so assets are never shared across tenants.
+    expect(expectData(await check(b.agent, { type: 'GALLERY', sha256: sha, bytes: 5000 })).duplicate).toBeNull();
+    // Another type, another size, or another fingerprint: no match. A file name alone never matches.
+    expect(expectData(await check(a.agent, { type: 'HERO', sha256: sha, bytes: 5000 })).duplicate).toBeNull();
+    expect(expectData(await check(a.agent, { type: 'GALLERY', sha256: sha, bytes: 5001 })).duplicate).toBeNull();
+    expect(expectData(await check(a.agent, { type: 'GALLERY', sha256: 'b'.repeat(64), bytes: 5000 })).duplicate).toBeNull();
+    expectError(await check(a.agent, { type: 'GALLERY', sha256: 'not-a-hash', bytes: 5000 }), 400, 'VALIDATION_ERROR');
+    expectError(await check(a.agent, { type: 'GALLERY', sha256: sha, bytes: 5000, tenantId: b.business._id.toString() }), 400, 'VALIDATION_ERROR');
+    // A removed image no longer counts.
+    expectData(await a.agent.request('DELETE', `/business/website/media/${created.id}`));
+    expect(expectData(await check(a.agent, { type: 'GALLERY', sha256: sha, bytes: 5000 })).duplicate).toBeNull();
+    // Staff cannot manage media, so cannot probe it either.
+    const staff = await tenantUser('Arena S', 'STAFF');
+    expectError(await check(staff.agent, { type: 'GALLERY', sha256: sha, bytes: 5000 }), 403, 'FORBIDDEN');
   });
 
   it('lists, reorders and deletes images inside the business only', async () => {
@@ -505,7 +624,7 @@ describe('website images', () => {
 
     expectData(await a.agent.request('DELETE', `/business/website/media/${two.id}`));
     expect(await WebsiteMedia.countDocuments({ _id: two._id })).toBe(0);
-    expect(destroyCloudinaryAsset).toHaveBeenCalledWith(FAKE_CONFIG, two.cloudinaryPublicId);
+    expect(destroyCloudinaryAsset).toHaveBeenCalledWith(FAKE_CONFIG, two.cloudinaryPublicId, 'image');
     const audit = await AuditLog.findOne({ action: 'website.media_deleted' }).lean();
     expect(audit?.tenantId?.toString()).toBe(a.business._id.toString());
     expectError(await a.agent.request('DELETE', `/business/website/media/${two.id}`), 404, 'NOT_FOUND');

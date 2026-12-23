@@ -12,6 +12,7 @@ import {
   listMedia,
   previewWebsite,
   publishWebsite,
+  checkMediaDuplicate,
   registerMedia,
   reorderMedia,
   signUpload,
@@ -48,6 +49,7 @@ websitesRouter.delete('/reviews/:id', canManageReviews, deleteReview);
 websitesRouter.get('/media', canView, listMedia);
 // The two endpoints that call Cloudinary are rate limited, after the permission check.
 websitesRouter.post('/media/upload-signature', canManage, websiteMediaRateLimit('sign'), signUpload);
+websitesRouter.post('/media/check-duplicate', canManage, websiteMediaRateLimit('check'), checkMediaDuplicate);
 websitesRouter.post('/media', canManage, websiteMediaRateLimit('register'), registerMedia);
 websitesRouter.put('/media/reorder', canManage, reorderMedia);
 websitesRouter.patch('/media/:id', canManage, updateMedia);

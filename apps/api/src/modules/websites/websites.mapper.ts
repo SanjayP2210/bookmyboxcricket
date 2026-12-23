@@ -48,6 +48,7 @@ export function toWebsiteMediaDto(media: WithId<WebsiteMediaRecord>): WebsiteMed
     height: media.height,
     bytes: media.bytes,
     format: media.format,
+    durationSeconds: media.durationSeconds ?? null,
     createdAt: media.createdAt.toISOString(),
   };
 }

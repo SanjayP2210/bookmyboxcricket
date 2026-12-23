@@ -2,7 +2,7 @@ import { WEBSITE_MEDIA_TYPES, type WebsiteMediaType } from '@bookmyboxcricket/sh
 import mongoose, { Schema, type Types } from 'mongoose';
 
 /**
- * An image of a business website, uploaded to Cloudinary. A record exists only after the API has verified the asset
+ * An image or video of a business website, uploaded to Cloudinary (`type` VIDEO is a video, every other type an image). A record exists only after the API has verified the asset
  * with Cloudinary, so the URL is always a Cloudinary delivery URL read back from Cloudinary, never one the client
  * supplied. Every record carries the tenant and the website it belongs to.
  */
@@ -18,6 +18,15 @@ export interface WebsiteMediaRecord {
   height: number | null;
   altText: string | null;
   caption: string | null;
+  /**
+   * SHA-256 and byte size of the file the browser uploaded (before Cloudinary's incoming transformation), only to stop the
+   * same file being uploaded twice into one website. Reported by the browser, so a hint, never proof. Null on images
+   * registered before this existed.
+   */
+  /** Seconds. Only videos have one, read back from Cloudinary when the video is registered. */
+  durationSeconds: number | null;
+  sourceSha256: string | null;
+  sourceBytes: number | null;
   /** Position in the gallery (0-based). Other types keep 0. */
   displayOrder: number;
   /**
@@ -40,7 +49,7 @@ const websiteMediaSchema = new Schema<WebsiteMediaRecord>(
       type: String,
       required: true,
       maxlength: 600,
-      match: [/^https:\/\/res\.cloudinary\.com\//, 'Images must be served from Cloudinary'],
+      match: [/^https:\/\/res\.cloudinary\.com\//, 'Media must be served from Cloudinary'],
     },
     format: { type: String, required: true, maxlength: 10 },
     bytes: { type: Number, required: true, min: 1 },
@@ -48,6 +57,9 @@ const websiteMediaSchema = new Schema<WebsiteMediaRecord>(
     height: { type: Number, default: null, min: 1 },
     altText: { type: String, default: null, trim: true, maxlength: 150 },
     caption: { type: String, default: null, trim: true, maxlength: 200 },
+    durationSeconds: { type: Number, default: null, min: 0 },
+    sourceSha256: { type: String, default: null, match: [/^[a-f0-9]{64}$/, 'Invalid file fingerprint'] },
+    sourceBytes: { type: Number, default: null, min: 1 },
     displayOrder: { type: Number, required: true, default: 0, min: 0 },
     archivedAt: { type: Date, default: null },
     uploadedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },

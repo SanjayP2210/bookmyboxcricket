@@ -1,4 +1,4 @@
-import type { PublicWebsiteDto } from '@bookmyboxcricket/shared';
+import { emptyPublicVideos, type PublicWebsiteDto } from '@bookmyboxcricket/shared';
 import { render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { queryClient } from '@/lib/query-client';
@@ -23,6 +23,7 @@ const site: PublicWebsiteDto = {
   sections: ['HERO', 'ABOUT', 'CONTACT'],
   seo: { title: null, description: null },
   reviews: { heading: null, description: null },
+  videos: emptyPublicVideos(),
   bookingUrl: null,
   publishedAt: '2030-01-01T10:00:00.000Z',
 };

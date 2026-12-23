@@ -8,11 +8,12 @@ import type {
   UpdateWebsiteMediaInput,
   WebsiteMediaDto,
   WebsiteMediaType,
+  WebsiteMediaDuplicateDto,
   WebsiteUploadSignatureDto,
 } from '@bookmyboxcricket/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiRequest } from '@/lib/api-client';
-import { uploadToCloudinary } from './cloudinary-upload';
+import { fileFingerprint, mediaContentType, titleFromFileName, uploadToCloudinary } from './cloudinary-upload';
 
 /**
  * The session business's website. Switching business clears the whole query cache, so these keys need no business
@@ -95,9 +96,17 @@ export function useWebsiteMedia() {
   });
 }
 
+/**
+ * After any change to the library. The website itself is refreshed too: whether it has changes that are not live yet depends
+ * on the library (a gallery image added, a video's title edited), and only the website says so. Unsaved edits on the page
+ * are kept: the draft is page state, not a copy of the server's.
+ */
 function useMediaChanged() {
   const queryClient = useQueryClient();
-  return () => void queryClient.invalidateQueries({ queryKey: websiteKeys.media });
+  return () => {
+    void queryClient.invalidateQueries({ queryKey: websiteKeys.media });
+    void queryClient.invalidateQueries({ queryKey: websiteKeys.detail });
+  };
 }
 
 export function useUpdateMedia() {
@@ -134,21 +143,49 @@ interface UploadInput {
   onProgress?: (percent: number) => void;
 }
 
+/** The image or video, and whether it was already in the library (so nothing was uploaded). */
+export interface UploadResult {
+  media: WebsiteMediaDto;
+  reused: boolean;
+}
+
 /**
- * One image, end to end: ask the API to sign an upload for this business's folder, send the file straight to
- * Cloudinary, then have the API verify and register it. The API secret never reaches the browser.
+ * One image or video, end to end: fingerprint the file and reuse the business's own copy if it already has one, otherwise ask the
+ * API to sign an upload for this website's folder, send the file straight to Cloudinary, then have the API verify and
+ * register it. The API secret never reaches the browser. Nothing is retried automatically: a failed upload is only
+ * retried by the person choosing the file again.
  */
-export function useUploadWebsiteImage() {
+export function useUploadWebsiteMedia() {
   const onChanged = useMediaChanged();
   return useMutation({
-    mutationFn: async ({ file, type, onProgress }: UploadInput): Promise<WebsiteMediaDto> => {
+    mutationFn: async ({ file, type, onProgress }: UploadInput): Promise<UploadResult> => {
+      const sourceSha256 = await fileFingerprint(file);
+      if (sourceSha256) {
+        const existing = await apiRequest<WebsiteMediaDuplicateDto>(`${BASE}/media/check-duplicate`, {
+          method: 'POST',
+          body: { type, sha256: sourceSha256, bytes: file.size },
+        });
+        if (existing.duplicate) {
+          onProgress?.(100);
+          return { media: existing.duplicate, reused: true };
+        }
+      }
+      const contentType = mediaContentType(file);
       const signature = await apiRequest<WebsiteUploadSignatureDto>(`${BASE}/media/upload-signature`, {
         method: 'POST',
-        body: { type },
+        body: { type, ...(contentType ? { contentType } : {}), sizeBytes: file.size },
       });
       const publicId = await uploadToCloudinary(file, signature, onProgress);
-      const input: RegisterWebsiteMediaInput = { type, publicId, altText: null, caption: null };
-      return apiRequest<WebsiteMediaDto>(`${BASE}/media`, { method: 'POST', body: input });
+      const input: RegisterWebsiteMediaInput = {
+        type,
+        publicId,
+        // A video starts with its file name as the title, so the library and the page never show an unnamed video.
+        altText: type === 'VIDEO' ? titleFromFileName(file.name) : null,
+        caption: null,
+        ...(sourceSha256 ? { sourceSha256, sourceBytes: file.size } : {}),
+      };
+      const media = await apiRequest<WebsiteMediaDto>(`${BASE}/media`, { method: 'POST', body: input });
+      return { media, reused: false };
     },
     onSettled: onChanged,
   });

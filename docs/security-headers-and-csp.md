@@ -58,6 +58,7 @@ default-src 'self';
 script-src 'self';
 style-src 'self' 'unsafe-inline';
 img-src 'self' data: blob: https://res.cloudinary.com;
+media-src 'self' blob: https://res.cloudinary.com;
 font-src 'self' data:;
 connect-src 'self' https://api.cloudinary.com;
 manifest-src 'self';
@@ -74,6 +75,7 @@ report-uri /api/v1/csp-report
 | `script-src 'self'` | The built page has one module script and **no inline script**. No `'unsafe-inline'` and **no `'unsafe-eval'`**. |
 | `style-src 'self' 'unsafe-inline'` | The CSS is one file, but React `style=` attributes and the chart library write inline styles, which this directive governs. Removing `'unsafe-inline'` would need nonces or hashes for every one: not worth the risk now. Inline *styles* are a much smaller risk than inline scripts. |
 | `img-src … https://res.cloudinary.com` | Business images are served from Cloudinary. `data:` and `blob:` cover small embedded images and previews. |
+| `media-src 'self' blob: https://res.cloudinary.com` | Business videos are played from Cloudinary (`<video>`). Without it `default-src 'self'` blocks them; `blob:` covers the local preview the browser makes to read a video's length before upload. |
 | `font-src 'self' data:` | The app ships no web fonts today; `data:` is a harmless allowance for embedded ones. |
 | `connect-src 'self' https://api.cloudinary.com` | API calls are same-origin. The browser uploads images **directly** to `api.cloudinary.com`. |
 | `manifest-src`, `worker-src 'self'` | The installable app's manifest and its service worker (`/sw.js`). |
@@ -110,7 +112,7 @@ URLs lose their query string and fragment (they can hold tokens or search terms)
 1. **Deploy the code** that contains the collector and the Zod fix (they are harmless without a header).
 2. **Add the header** (needs approval A3). In `vercel.json`, in the `web` service's `headers`, in the block whose `source` is `"/(.*)"`, add two entries next to the existing three:
    ```json
-   { "key": "Content-Security-Policy-Report-Only", "value": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://res.cloudinary.com; font-src 'self' data:; connect-src 'self' https://api.cloudinary.com; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; report-uri /api/v1/csp-report" },
+   { "key": "Content-Security-Policy-Report-Only", "value": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://res.cloudinary.com; media-src 'self' blob: https://res.cloudinary.com; font-src 'self' data:; connect-src 'self' https://api.cloudinary.com; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; report-uri /api/v1/csp-report" },
    { "key": "Permissions-Policy", "value": "camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()" }
    ```
    Deploy. A report-only policy **cannot block anything**: the worst case is noise in the logs.

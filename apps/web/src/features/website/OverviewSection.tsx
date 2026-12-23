@@ -3,7 +3,7 @@ import {
   WEBSITE_THEME_LABELS,
   type BusinessWebsiteDto,
 } from '@bookmyboxcricket/shared';
-import { Eye, Images, Info, LandPlot, LayoutList, LayoutTemplate, Palette, Phone } from 'lucide-react';
+import { Eye, Images, Info, LandPlot, LayoutList, LayoutTemplate, Palette, Phone, Video } from 'lucide-react';
 import { Link } from 'react-router';
 import { Alert } from '@/components/ui/Alert';
 import { Badge } from '@/components/ui/Badge';
@@ -19,6 +19,7 @@ export const WEBSITE_TABS = [
   { id: 'templates', label: 'Templates', icon: LayoutTemplate },
   { id: 'info', label: 'Business information', icon: Info },
   { id: 'gallery', label: 'Gallery', icon: Images },
+  { id: 'videos', label: 'Videos', icon: Video },
   { id: 'contact', label: 'Contact', icon: Phone },
   { id: 'facilities', label: 'Facilities', icon: LandPlot },
   { id: 'appearance', label: 'Appearance', icon: Palette },

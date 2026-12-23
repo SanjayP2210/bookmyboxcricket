@@ -19,17 +19,22 @@ import {
  * satisfy these, or rolling the application back would break every website saved since. The rollback itself is tested
  * against the previous release's real code (docs/website-reviews.md, "Rolling back").
  */
-const PREVIOUS_SECTIONS = WEBSITE_SECTIONS.filter((section) => section !== 'REVIEWS');
-const { reviews: _reviews, sections: _sections, ...configShape } = websiteConfigSchema.shape;
+const PREVIOUS_SECTIONS = WEBSITE_SECTIONS.filter((section) => section !== 'REVIEWS' && !section.startsWith('VIDEO_'));
+const { reviews: _reviews, videos: _videos, sections: _sections, ...configShape } = websiteConfigSchema.shape;
 const previousConfigSchema = z.strictObject({
   ...configShape,
   sections: z.array(z.strictObject({ section: z.enum(PREVIOUS_SECTIONS as [string, ...string[]]), enabled: z.boolean() })).max(PREVIOUS_SECTIONS.length),
 });
 const previousContentSchema = publishedWebsiteContentSchema
-  .omit({ reviews: true, sections: true })
+  .omit({ reviews: true, videos: true, sections: true })
   .extend({ sections: z.array(z.enum(PREVIOUS_SECTIONS as [string, ...string[]])) });
 
 const config = (overrides: Partial<WebsiteConfig> = {}): WebsiteConfig => websiteConfigSchema.parse({ about: 'About us', ...overrides });
+/** What is stored when no video is used: a draft without the video settings and the two video sections. */
+const withoutVideos = (value: WebsiteConfig): Record<string, unknown> => {
+  const { videos: _v, ...rest } = value;
+  return { ...rest, sections: value.sections.filter((entry) => !entry.section.startsWith('VIDEO_')) };
+};
 const withReviewsSection = (enabled: boolean): WebsiteConfig['sections'] =>
   config().sections.map((entry) => (entry.section === 'REVIEWS' ? { ...entry, enabled } : entry));
 
@@ -89,7 +94,7 @@ describe('toStoredWebsiteConfig', () => {
       { section: 'HERO', enabled: false },
     ]);
     const { reviews: _dropped, sections: _s1, ...storedRest } = stored as Record<string, unknown>;
-    const { reviews: _r2, sections: _s2, ...originalRest } = original;
+    const { reviews: _r2, videos: _v2, sections: _s2, ...originalRest } = original;
     expect(storedRest).toEqual(originalRest);
   });
 
@@ -101,7 +106,7 @@ describe('toStoredWebsiteConfig', () => {
       // A heading written and then the section switched off: the text is kept for when it is switched back on.
       config({ sections: withReviewsSection(false), reviews: { heading: 'Player feedback', description: null } }),
     ]) {
-      expect(toStoredWebsiteConfig(used)).toEqual(used);
+      expect(toStoredWebsiteConfig(used)).toEqual(withoutVideos(used));
     }
   });
 
@@ -139,7 +144,8 @@ describe('toStoredPublishedContent', () => {
       content({ reviews: { heading: 'Player feedback', description: null } }),
       content({ sections: ['HERO'], reviews: { heading: null, description: 'Tell us' } }),
     ]) {
-      expect(toStoredPublishedContent(used)).toEqual(used);
+      const { videos: _videos2, ...usedWithoutVideos } = used;
+      expect(toStoredPublishedContent(used)).toEqual(usedWithoutVideos);
       expect(previousContentSchema.safeParse(toStoredPublishedContent(used)).success).toBe(false);
     }
   });
