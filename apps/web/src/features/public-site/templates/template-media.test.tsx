@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { SiteShell } from '../SiteShell';
 import { sampleWebsite } from './sample-content';
 
-const cloudinary = (name: string) => `https://res.cloudinary.com/demo/image/upload/v1/assets/production/sixers/images/${name}.jpg`;
+const cloudinary = (name: string) => `https://res.cloudinary.com/demo/image/upload/v1/bookmybox/production/sixers/images/${name}.jpg`;
 const image = (name: string) => ({ url: cloudinary(name), alt: `${name} alt`, caption: null });
 
 /** Every theme (the three original ones and the ten templates) shows its images through the shared delivery profiles. */
@@ -23,7 +23,7 @@ describe.each(WEBSITE_THEMES)('%s media delivery', (theme) => {
     const widths = new Set<number>();
     for (const img of images) {
       const src = img.getAttribute('src') ?? '';
-      expect(src, 'src').toMatch(/\/image\/upload\/f_auto,q_auto(?::best)?,c_limit,w_\d+\/v1\/assets\/production\/sixers\/images\//);
+      expect(src, 'src').toMatch(/\/image\/upload\/f_auto,q_auto(?::best)?,c_limit,w_\d+\/v1\/bookmybox\/production\/sixers\/images\//);
       const srcSet = img.getAttribute('srcset') ?? '';
       expect(srcSet, 'srcset').not.toBe('');
       for (const match of srcSet.matchAll(/w_(\d+)\//g)) widths.add(Number(match[1]));

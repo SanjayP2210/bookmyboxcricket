@@ -167,7 +167,7 @@ describe('media request schemas for video', () => {
   });
 
   it('register and duplicate check: the fingerprint size limit follows the type, and no duration is accepted', () => {
-    const base = { publicId: 'assets/local/sixers/videos/abc' };
+    const base = { publicId: 'bookmybox/local/sixers/videos/abc' };
     expect(registerWebsiteMediaSchema.safeParse({ ...base, type: 'VIDEO', sourceSha256: PNG_FINGERPRINT, sourceBytes: 90 * 1024 * 1024 }).success).toBe(true);
     expect(registerWebsiteMediaSchema.safeParse({ ...base, type: 'GALLERY', sourceSha256: PNG_FINGERPRINT, sourceBytes: 90 * 1024 * 1024 }).success).toBe(false);
     expect(registerWebsiteMediaSchema.safeParse({ ...base, type: 'VIDEO', durationSeconds: 5 }).success).toBe(false);

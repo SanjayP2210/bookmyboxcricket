@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { LazyVideo } from './LazyVideo';
 
-const video = 'https://res.cloudinary.com/demo-cloud/video/upload/v1/assets/production/boundarybox/videos/match.mp4';
+const video = 'https://res.cloudinary.com/demo-cloud/video/upload/v1/bookmybox/production/boundarybox/videos/match.mp4';
 
 describe('LazyVideo', () => {
   let play: ReturnType<typeof vi.spyOn>;
@@ -15,7 +15,7 @@ describe('LazyVideo', () => {
     const { container } = render(<LazyVideo src={video} title="Match highlights" />);
     expect(container.querySelector('video')).toBeNull();
     const poster = container.querySelector('img');
-    expect(poster?.getAttribute('src')).toBe('https://res.cloudinary.com/demo-cloud/video/upload/so_1,q_auto,c_fill,ar_16:9,w_800/v1/assets/production/boundarybox/videos/match.jpg');
+    expect(poster?.getAttribute('src')).toBe('https://res.cloudinary.com/demo-cloud/video/upload/so_1,q_auto,c_fill,ar_16:9,w_800/v1/bookmybox/production/boundarybox/videos/match.jpg');
     expect(poster?.getAttribute('loading')).toBe('lazy');
     expect(screen.getByRole('button', { name: 'Play video: Match highlights' })).toBeTruthy();
     expect(play).not.toHaveBeenCalled();
@@ -30,7 +30,7 @@ describe('LazyVideo', () => {
     const { container } = render(<LazyVideo src={video} title="Match highlights" />);
     fireEvent.click(screen.getByRole('button', { name: /Play video/ }));
     const element = container.querySelector('video');
-    expect(element?.getAttribute('src')).toBe('https://res.cloudinary.com/demo-cloud/video/upload/f_auto:video,q_auto,c_limit,w_1280/v1/assets/production/boundarybox/videos/match');
+    expect(element?.getAttribute('src')).toBe('https://res.cloudinary.com/demo-cloud/video/upload/f_auto:video,q_auto,c_limit,w_1280/v1/bookmybox/production/boundarybox/videos/match');
     expect(element?.hasAttribute('autoplay')).toBe(false);
     expect(element?.hasAttribute('controls')).toBe(true);
     expect(play).toHaveBeenCalledTimes(1);

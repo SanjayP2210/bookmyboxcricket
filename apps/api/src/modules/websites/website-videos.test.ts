@@ -62,7 +62,7 @@ const publish = (agent: TestAgent) => agent.request<BusinessWebsiteDto>('POST', 
 const publicSite = (slug: string) => new TestAgent(baseUrl).request<PublicWebsiteDto>('GET', `/public/websites/${slug}`);
 
 describe('video upload signing', () => {
-  it('signs a video upload into assets/<environment>/<website>/videos with the business tag and no incoming transformation', async () => {
+  it('signs a video upload into bookmybox/<environment>/<website>/videos with the business tag and no incoming transformation', async () => {
     const { business, agent, website } = await tenantUser();
     const response = await agent.request<WebsiteUploadSignatureDto>('POST', '/business/website/media/upload-signature', {
       type: 'VIDEO',
@@ -70,7 +70,7 @@ describe('video upload signing', () => {
       sizeBytes: 50_000_000,
     });
     const signed = expectData(response);
-    const folder = `assets/test/${website.slug}/videos`;
+    const folder = `bookmybox/test/${website.slug}/videos`;
     expect(signed.params).toEqual({
       asset_folder: folder,
       public_id_prefix: folder,
@@ -86,7 +86,7 @@ describe('video upload signing', () => {
   it('refuses a folder or environment from the client, files that are too big, and the wrong kind of file', async () => {
     const { agent } = await tenantUser();
     const sign = (body: unknown) => agent.request('POST', '/business/website/media/upload-signature', body);
-    expectError(await sign({ type: 'VIDEO', folder: 'assets/production/other/videos' }), 400, 'VALIDATION_ERROR');
+    expectError(await sign({ type: 'VIDEO', folder: 'bookmybox/production/other/videos' }), 400, 'VALIDATION_ERROR');
     expectError(await sign({ type: 'VIDEO', environment: 'production' }), 400, 'VALIDATION_ERROR');
     expectError(await sign({ type: 'VIDEO', sizeBytes: 101 * 1024 * 1024 }), 400, 'VALIDATION_ERROR');
     expectError(await sign({ type: 'VIDEO', contentType: 'image/png' }), 400, 'VALIDATION_ERROR');
@@ -123,7 +123,7 @@ describe('video registration', () => {
 
   it('registers a verified video using Cloudinary’s data (duration included), and audits it', async () => {
     const { business, agent, website } = await tenantUser();
-    const publicId = `assets/test/${website.slug}/videos/abc`;
+    const publicId = `bookmybox/test/${website.slug}/videos/abc`;
     vi.mocked(fetchCloudinaryAsset).mockResolvedValue(videoAsset(publicId, { tags: [`bmb-tenant-${business._id.toString()}`] }));
     const media = expectData(await register(agent, publicId, { sourceSha256: 'c'.repeat(64), sourceBytes: 20_000_000 }));
     expect(askedResourceTypes()).toEqual(['video']);
@@ -138,7 +138,7 @@ describe('video registration', () => {
 
   it('does not accept a duration, size or resolution from the browser: the asset’s own metadata decides', async () => {
     const { business, agent, website } = await tenantUser();
-    const publicId = `assets/test/${website.slug}/videos/claims`;
+    const publicId = `bookmybox/test/${website.slug}/videos/claims`;
     vi.mocked(fetchCloudinaryAsset).mockResolvedValue(videoAsset(publicId, { tags: [`bmb-tenant-${business._id.toString()}`], duration: 600 }));
     // The request schema has no such fields, and the real duration (10 minutes) is over the limit.
     expectError(await register(agent, publicId, { durationSeconds: 5 }), 400, 'VALIDATION_ERROR');
@@ -149,7 +149,7 @@ describe('video registration', () => {
   it('enforces the format, size, duration and resolution policy on the stored asset, and deletes what it refuses', async () => {
     const { business, agent, website } = await tenantUser();
     const tag = `bmb-tenant-${business._id.toString()}`;
-    const publicId = `assets/test/${website.slug}/videos/policy`;
+    const publicId = `bookmybox/test/${website.slug}/videos/policy`;
     const attempt = async (overrides: Partial<CloudinaryAsset>) => {
       vi.mocked(destroyCloudinaryAsset).mockClear();
       vi.mocked(fetchCloudinaryAsset).mockResolvedValue(videoAsset(publicId, { tags: [tag], ...overrides }));
@@ -172,17 +172,17 @@ describe('video registration', () => {
     const b = await tenantUser('Arena B');
     const tagA = `bmb-tenant-${a.business._id.toString()}`;
     for (const publicId of [
-      `assets/test/${b.website.slug}/videos/x`,
-      `assets/production/${a.website.slug}/videos/x`,
-      `assets/test/${a.website.slug}/images/x`,
+      `bookmybox/test/${b.website.slug}/videos/x`,
+      `bookmybox/production/${a.website.slug}/videos/x`,
+      `bookmybox/test/${a.website.slug}/images/x`,
       `${tenantUploadFolder(a.business._id.toString())}/x`,
-      `assets/test/${a.website.slug}/videos`,
+      `bookmybox/test/${a.website.slug}/videos`,
     ]) {
       expectError(await register(a.agent, publicId), 403, 'FORBIDDEN');
     }
     expect(askedResourceTypes()).toEqual([]);
 
-    const own = `assets/test/${a.website.slug}/videos/mine`;
+    const own = `bookmybox/test/${a.website.slug}/videos/mine`;
     vi.mocked(fetchCloudinaryAsset).mockResolvedValue(videoAsset(own, { tags: [] }));
     expectError(await register(a.agent, own), 403, 'FORBIDDEN');
     vi.mocked(fetchCloudinaryAsset).mockResolvedValue(videoAsset(own, { tags: [`bmb-tenant-${b.business._id.toString()}`] }));
@@ -207,11 +207,11 @@ describe('video registration', () => {
     const tag = `bmb-tenant-${business._id.toString()}`;
     for (let i = 0; i < 40; i += 1) await seedMedia(business._id, website.id, 'GALLERY', i);
     // 40 images do not stop a video …
-    const publicId = `assets/test/${website.slug}/videos/after-images`;
+    const publicId = `bookmybox/test/${website.slug}/videos/after-images`;
     vi.mocked(fetchCloudinaryAsset).mockResolvedValue(videoAsset(publicId, { tags: [tag] }));
     expectData(await register(agent, publicId));
     // … and the 41st image is still refused.
-    const imageId = `assets/test/${website.slug}/images/one-too-many`;
+    const imageId = `bookmybox/test/${website.slug}/images/one-too-many`;
     vi.mocked(fetchCloudinaryAsset).mockResolvedValue({
       ...videoAsset(imageId, { tags: [tag] }),
       resourceType: 'image',
@@ -233,7 +233,7 @@ describe('video registration', () => {
   it('reuses a video the business already has, inside the business only', async () => {
     const a = await tenantUser('Arena A');
     const b = await tenantUser('Arena B');
-    const publicId = `assets/test/${a.website.slug}/videos/dup`;
+    const publicId = `bookmybox/test/${a.website.slug}/videos/dup`;
     vi.mocked(fetchCloudinaryAsset).mockResolvedValue(videoAsset(publicId, { tags: [`bmb-tenant-${a.business._id.toString()}`] }));
     const sha = 'd'.repeat(64);
     const created = expectData(await register(a.agent, publicId, { sourceSha256: sha, sourceBytes: 80 * 1024 * 1024 }));

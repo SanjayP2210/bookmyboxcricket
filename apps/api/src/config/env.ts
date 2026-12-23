@@ -54,7 +54,7 @@ const envSchema = z
     CLOUDINARY_API_KEY: optionalString,
     CLOUDINARY_API_SECRET: optionalString,
     /**
-     * Which asset folder tree this deployment writes to: `assets/<ASSET_ENVIRONMENT>/<website>/<images|videos>`. Optional:
+     * Which asset folder tree this deployment writes to: `bookmybox/<ASSET_ENVIRONMENT>/<website>/<images|videos>`. Optional:
      * on Vercel it follows VERCEL_ENV (production -> production, preview -> preview, development -> local), and outside
      * Vercel NODE_ENV development -> local and test -> test. A production-mode server that is not on Vercel must set it
      * explicitly: uploads are refused rather than guessed. Never taken from a request.

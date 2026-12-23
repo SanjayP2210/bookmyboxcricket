@@ -157,7 +157,7 @@ function stubApi(options: Options = {}) {
         apiKey: 'key',
         timestamp: 1,
         signature: 'sig',
-        params: { asset_folder: 'assets/local/sixers/images', public_id_prefix: 'assets/local/sixers/images', allowed_formats: 'jpg,jpeg,png,webp,avif', tags: 'bmb-tenant-b1', transformation: 'c_limit,h_2560,w_2560' },
+        params: { asset_folder: 'bookmybox/local/sixers/images', public_id_prefix: 'bookmybox/local/sixers/images', allowed_formats: 'jpg,jpeg,png,webp,avif', tags: 'bmb-tenant-b1', transformation: 'c_limit,h_2560,w_2560' },
         maxFileSizeBytes: 10485760,
       });
     if (url.endsWith('/business/website/media') && method === 'POST') {
@@ -545,8 +545,8 @@ describe('gallery', () => {
       api_key: 'key',
       timestamp: '1',
       signature: 'sig',
-      asset_folder: 'assets/local/sixers/images',
-      public_id_prefix: 'assets/local/sixers/images',
+      asset_folder: 'bookmybox/local/sixers/images',
+      public_id_prefix: 'bookmybox/local/sixers/images',
       allowed_formats: 'jpg,jpeg,png,webp,avif',
       tags: 'bmb-tenant-b1',
       transformation: 'c_limit,h_2560,w_2560',
@@ -995,7 +995,7 @@ describe('videos', () => {
 
   it('uploads a video: duplicate check, signature with its type and size, direct upload, registration, library', async () => {
     const api = stubApi();
-    const sent = stubCloudinaryUpload({ status: 200, body: { public_id: 'assets/local/sixers/videos/abc' } });
+    const sent = stubCloudinaryUpload({ status: 200, body: { public_id: 'bookmybox/local/sixers/videos/abc' } });
     open('videos');
     await chooseFile(mp4());
     expect(await screen.findByText('Uploaded')).toBeTruthy();
@@ -1005,7 +1005,7 @@ describe('videos', () => {
       ['allowed_formats', 'api_key', 'asset_folder', 'file', 'public_id_prefix', 'signature', 'tags', 'timestamp', 'transformation'],
     );
     const register = api.calls.find((call) => call.method === 'POST' && call.url.endsWith('/business/website/media'));
-    expect(register?.body).toMatchObject({ type: 'VIDEO', publicId: 'assets/local/sixers/videos/abc', altText: 'match', caption: null, sourceBytes: 11 });
+    expect(register?.body).toMatchObject({ type: 'VIDEO', publicId: 'bookmybox/local/sixers/videos/abc', altText: 'match', caption: null, sourceBytes: 11 });
     // No duration, size or resolution is sent: the API reads them from the stored video.
     expect(Object.keys(register?.body as object)).not.toEqual(expect.arrayContaining(['durationSeconds']));
     expect(await screen.findByDisplayValue('newv1 title')).toBeTruthy();
@@ -1030,7 +1030,7 @@ describe('videos', () => {
 
   it('shows why the API refused a video, and reuses one the business already has', async () => {
     stubApi({ registerError: { status: 400, code: 'VALIDATION_ERROR', message: 'Request validation failed', details: [{ path: 'publicId', message: 'Videos can be up to 5 minutes.' }] } });
-    stubCloudinaryUpload({ status: 200, body: { public_id: 'assets/local/sixers/videos/abc' } });
+    stubCloudinaryUpload({ status: 200, body: { public_id: 'bookmybox/local/sixers/videos/abc' } });
     open('videos');
     await chooseFile(mp4());
     expect(await screen.findByText('Videos can be up to 5 minutes.')).toBeTruthy();

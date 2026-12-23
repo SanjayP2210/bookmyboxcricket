@@ -49,19 +49,19 @@ describe('imageIncomingTransformation', () => {
 describe('upload specs', () => {
   it('puts image uploads in the images folder and video uploads in the videos folder, from the same utility', () => {
     const image = buildImageUploadSpec(context, { mediaType: 'GALLERY' });
-    expect(image.folderParams).toEqual({ asset_folder: 'assets/local/boundarybox/images', public_id_prefix: 'assets/local/boundarybox/images' });
+    expect(image.folderParams).toEqual({ asset_folder: 'bookmybox/local/boundarybox/images', public_id_prefix: 'bookmybox/local/boundarybox/images' });
     expect(image).toMatchObject({ resourceType: 'image', tags: ['bmb-tenant-tenant1'], maxFileSizeBytes: 10 * 1024 * 1024 });
     expect(image.allowedFormats).toEqual(['jpg', 'jpeg', 'png', 'webp', 'avif']);
 
     const video = buildVideoUploadSpec({ ...context, environment: 'production' });
-    expect(video.folderParams.asset_folder).toBe('assets/production/boundarybox/videos');
+    expect(video.folderParams.asset_folder).toBe('bookmybox/production/boundarybox/videos');
     expect(video).toMatchObject({ resourceType: 'video', transformation: null, maxFileSizeBytes: 100 * 1024 * 1024 });
     expect(video.allowedFormats).toEqual(['mp4', 'webm']);
   });
 
   it('uses the legacy folder parameter only for a fixed-folder-mode account', () => {
-    expect(folderUploadParams('assets/local/boundarybox/images', 'fixed')).toEqual({ folder: 'assets/local/boundarybox/images' });
-    expect(buildImageUploadSpec({ ...context, folderMode: 'fixed' }, { mediaType: 'GALLERY' }).folderParams).toEqual({ folder: 'assets/local/boundarybox/images' });
+    expect(folderUploadParams('bookmybox/local/boundarybox/images', 'fixed')).toEqual({ folder: 'bookmybox/local/boundarybox/images' });
+    expect(buildImageUploadSpec({ ...context, folderMode: 'fixed' }, { mediaType: 'GALLERY' }).folderParams).toEqual({ folder: 'bookmybox/local/boundarybox/images' });
   });
 
   it('refuses to build a spec without a trusted environment', () => {
@@ -78,8 +78,8 @@ describe('createUploadSignature', () => {
     expect(JSON.stringify(image)).not.toContain(CONFIG.apiSecret);
     // Changing any signed field changes the signature, so a tampered upload is refused by Cloudinary.
     for (const [key, value] of [
-      ['asset_folder', 'assets/production/boundarybox/images'],
-      ['public_id_prefix', 'assets/production/boundarybox/images'],
+      ['asset_folder', 'bookmybox/production/boundarybox/images'],
+      ['public_id_prefix', 'bookmybox/production/boundarybox/images'],
       ['tags', 'bmb-tenant-other'],
       ['transformation', 'q_100'],
       ['allowed_formats', 'svg'],

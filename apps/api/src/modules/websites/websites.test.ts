@@ -383,7 +383,7 @@ describe('website images', () => {
     const response = await agent.request<WebsiteUploadSignatureDto>('POST', '/business/website/media/upload-signature', { type: 'GALLERY' });
     const signed = expectData(response);
     const slug = expectData(await getWebsite(agent)).slug;
-    const folder = `assets/test/${slug}/images`;
+    const folder = `bookmybox/test/${slug}/images`;
     expect(signed.params).toEqual({
       asset_folder: folder,
       public_id_prefix: folder,
@@ -479,10 +479,10 @@ describe('website images', () => {
     expect(await WebsiteMedia.countDocuments()).toBe(0);
   });
 
-  it('stores new uploads under assets/<environment>/<website>/images and never takes a folder from the client', async () => {
+  it('stores new uploads under bookmybox/<environment>/<website>/images and never takes a folder from the client', async () => {
     const { business, agent } = await tenantUser();
     const slug = expectData(await getWebsite(agent)).slug;
-    const folder = `assets/test/${slug}/images`;
+    const folder = `bookmybox/test/${slug}/images`;
     const sign = (body: unknown) => agent.request<WebsiteUploadSignatureDto>('POST', '/business/website/media/upload-signature', body);
 
     const jpegPhoto = expectData(await sign({ type: 'GALLERY', contentType: 'image/jpeg', sizeBytes: 3_000_000 }));
@@ -494,8 +494,8 @@ describe('website images', () => {
 
     // Folder, environment, tags and transformation are the server's: the request schema accepts none of them.
     for (const forbidden of [
-      { folder: 'assets/production/other/images' },
-      { assetFolder: 'assets/production/other/images' },
+      { folder: 'bookmybox/production/other/images' },
+      { assetFolder: 'bookmybox/production/other/images' },
       { environment: 'production' },
       { tags: 'bmb-tenant-someone-else' },
       { transformation: 'q_100' },
@@ -516,7 +516,7 @@ describe('website images', () => {
     const register = (agent: TestAgent, publicId: string) => agent.request('POST', '/business/website/media', { type: 'GALLERY', publicId });
     const tagA = `bmb-tenant-${a.business._id.toString()}`;
 
-    const own = `assets/test/${slugA}/images/ok`;
+    const own = `bookmybox/test/${slugA}/images/ok`;
     vi.mocked(fetchCloudinaryAsset).mockResolvedValue(asset(own, { tags: [tagA] }));
     expectData(await register(a.agent, own));
     expect(fetchCloudinaryAsset).toHaveBeenCalledWith(FAKE_CONFIG, own, 'image');
@@ -524,18 +524,18 @@ describe('website images', () => {
     // Another website's folder, another environment's folder, the videos folder and a made-up path are all refused.
     vi.mocked(fetchCloudinaryAsset).mockClear();
     for (const publicId of [
-      `assets/test/${slugB}/images/x`,
-      `assets/production/${slugA}/images/x`,
-      `assets/local/${slugA}/images/x`,
-      `assets/test/${slugA}/videos/x`,
-      `assets/test/${slugA}/images`,
+      `bookmybox/test/${slugB}/images/x`,
+      `bookmybox/production/${slugA}/images/x`,
+      `bookmybox/local/${slugA}/images/x`,
+      `bookmybox/test/${slugA}/videos/x`,
+      `bookmybox/test/${slugA}/images`,
     ]) {
       expectError(await register(a.agent, publicId), 403, 'FORBIDDEN');
     }
     expect(fetchCloudinaryAsset).not.toHaveBeenCalled();
 
     // In the right folder but without this business's tag (for example a freed and re-used slug): refused, not registered.
-    const untagged = `assets/test/${slugA}/images/untagged`;
+    const untagged = `bookmybox/test/${slugA}/images/untagged`;
     vi.mocked(fetchCloudinaryAsset).mockResolvedValue(asset(untagged, { tags: [] }));
     expectError(await register(a.agent, untagged), 403, 'FORBIDDEN');
     vi.mocked(fetchCloudinaryAsset).mockResolvedValue(asset(untagged, { tags: [`bmb-tenant-${b.business._id.toString()}`] }));

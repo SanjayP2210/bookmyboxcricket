@@ -20,12 +20,12 @@ export function isMediaEnvironment(value: unknown): value is MediaEnvironment {
   return typeof value === 'string' && (MEDIA_ENVIRONMENTS as readonly string[]).includes(value);
 }
 
-/** The folder level that separates images from videos: `assets/<environment>/<website>/<images|videos>`. */
+/** The folder level that separates images from videos: `bookmybox/<environment>/<website>/<images|videos>`. */
 export const MEDIA_FOLDER_KINDS = ['images', 'videos'] as const;
 
 export type MediaFolderKind = (typeof MEDIA_FOLDER_KINDS)[number];
 
-export const MEDIA_FOLDER_ROOT = 'assets';
+export const MEDIA_FOLDER_ROOT = 'bookmybox';
 
 // ── Upload policy ──────────────────────────────────────────────
 
