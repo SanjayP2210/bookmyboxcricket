@@ -1,7 +1,7 @@
 import { AUDIT_ACTIONS, type AuditAction } from '@bookmyboxcricket/shared';
 import mongoose, { Schema, type Types } from 'mongoose';
 
-export const AUDIT_TARGET_TYPES = ['business', 'membership', 'facility', 'customer', 'booking', 'payment', 'booking_import'] as const;
+export const AUDIT_TARGET_TYPES = ['business', 'membership', 'facility', 'customer', 'booking', 'payment', 'booking_import', 'website', 'website_media'] as const;
 
 export type AuditTargetType = (typeof AUDIT_TARGET_TYPES)[number];
 
@@ -43,6 +43,8 @@ const auditLogSchema = new Schema<AuditLogRecord>(
 auditLogSchema.index({ createdAt: -1 });
 auditLogSchema.index({ targetUserId: 1, createdAt: -1 });
 auditLogSchema.index({ actorId: 1, createdAt: -1 });
+// The platform's website audit history filters on the action.
+auditLogSchema.index({ action: 1, createdAt: -1 });
 auditLogSchema.index({ tenantId: 1, createdAt: -1 }, { partialFilterExpression: { tenantId: { $type: 'objectId' } } });
 
 export const AuditLog = mongoose.model<AuditLogRecord>('AuditLog', auditLogSchema);

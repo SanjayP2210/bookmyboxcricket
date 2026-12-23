@@ -5,6 +5,8 @@ import type {
   CreateBusinessInput,
   ListBusinessesQuery,
   MembershipDto,
+  OwnershipTransferResult,
+  TransferOwnershipInput,
   UpdateBusinessInput,
   BusinessStatus,
   UpdateMemberInput,
@@ -104,5 +106,20 @@ export function useUpdateMember(businessId: string) {
         body: input,
       }),
     onSuccess: () => onChanged(),
+  });
+}
+
+/** Platform Admins only: hands the business to another active member and disables the previous owner, in one step. */
+export function useTransferOwnership(businessId: string) {
+  const onChanged = useBusinessChanged();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (input: TransferOwnershipInput) =>
+      apiRequest<OwnershipTransferResult>(`${businessPath(businessId)}/ownership-transfer`, { method: 'POST', body: input }),
+    onSuccess: () => {
+      onChanged();
+      // The transfer appears in the website activity history.
+      void queryClient.invalidateQueries({ queryKey: ['platform', 'websites'] });
+    },
   });
 }

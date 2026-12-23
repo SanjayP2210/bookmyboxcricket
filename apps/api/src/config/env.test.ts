@@ -19,6 +19,32 @@ describe('parseEnv', () => {
     expect(env.MONGODB_URI).toBeUndefined();
   });
 
+  it('reads the website root domain: optional, lowercased, a bare domain or localhost', () => {
+    expect(parseEnv({}).PUBLIC_SITE_ROOT_DOMAIN).toBeUndefined();
+    expect(parseEnv({ PUBLIC_SITE_ROOT_DOMAIN: ' BookMyBox.IN. ' }).PUBLIC_SITE_ROOT_DOMAIN).toBe('bookmybox.in');
+    expect(parseEnv({ PUBLIC_SITE_ROOT_DOMAIN: 'localhost' }).PUBLIC_SITE_ROOT_DOMAIN).toBe('localhost');
+    for (const bad of ['https://bookmybox.in', 'bookmybox.in/sites', 'bookmybox.in:443', '*.bookmybox.in', 'bookmybox', '10.0.0.1', 'vercel.app', 'bookmyboxcricket.vercel.app']) {
+      expect(() => parseEnv({ PUBLIC_SITE_ROOT_DOMAIN: bad }), bad).toThrow(/PUBLIC_SITE_ROOT_DOMAIN/);
+    }
+  });
+
+  it('the intended Vercel production setup: production mode, one trusted proxy, no CORS, no hostname websites, uploads off until configured', () => {
+    const env = parseEnv({ VERCEL: '1', MONGODB_URI: 'mongodb+srv://cluster.example.net/bookmyboxcricket' });
+    expect(env).toMatchObject({ NODE_ENV: 'production', TRUST_PROXY: true, CORS_ORIGINS: [] });
+    expect(env.PUBLIC_SITE_ROOT_DOMAIN).toBeUndefined();
+    expect([env.CLOUDINARY_CLOUD_NAME, env.CLOUDINARY_API_KEY, env.CLOUDINARY_API_SECRET]).toEqual([undefined, undefined, undefined]);
+  });
+
+  it('refuses a production start with no database unless a preview is explicitly allowed', () => {
+    expect(() => parseEnv({ VERCEL: '1' })).toThrow(/MONGODB_URI/);
+    expect(parseEnv({ VERCEL: '1', ALLOW_MISSING_DATABASE: 'true' }).MONGODB_URI).toBeUndefined();
+  });
+
+  it('refuses half-configured Cloudinary credentials, so uploads are never half-enabled', () => {
+    expect(() => parseEnv({ CLOUDINARY_CLOUD_NAME: 'demo', CLOUDINARY_API_KEY: 'key' })).toThrow(/CLOUDINARY/);
+    expect(parseEnv({ CLOUDINARY_CLOUD_NAME: 'demo', CLOUDINARY_API_KEY: 'key', CLOUDINARY_API_SECRET: 'secret' }).CLOUDINARY_API_SECRET).toBe('secret');
+  });
+
   it('accepts a complete production configuration', () => {
     expect(parseEnv(production).CORS_ORIGINS).toEqual(['https://admin.example.com']);
   });

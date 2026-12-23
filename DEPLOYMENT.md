@@ -1,6 +1,6 @@
 # Deploying BookMyBoxCricket to Vercel
 
-One Vercel project deploys both apps as [services](https://vercel.com/docs/services). The root [`vercel.json`](./vercel.json) is the only Vercel configuration in the repository.
+One Vercel project deploys both apps as [services](https://vercel.com/docs/services). The root [`vercel.json`](./vercel.json) is the only Vercel configuration in the repository. Before a launch, work through [docs/production-readiness.md](./docs/production-readiness.md).
 
 | Service | Root | Framework | Public path | What it serves |
 |---|---|---|---|---|
@@ -32,6 +32,8 @@ Set these for Production, and for Preview if preview deployments should work:
 | Name | Value |
 |---|---|
 | `MONGODB_URI` | The Atlas connection string. Required for sign-in and every data feature. |
+| `PUBLIC_SITE_ROOT_DOMAIN` | **Leave unset** on the current `bookmyboxcricket.vercel.app` deployment: business websites are then served at `/sites/<slug>`. Set it only after a custom domain is owned and configured (e.g. `bookmybox.in` for `boundarybox.bookmybox.in`). It is read by both the web build and the API, so redeploy after changing it. `vercel.app` and names under it are refused. See [docs/custom-domains.md](./docs/custom-domains.md). |
+| `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | Optional: business website image uploads. Set **all three or none** (the API refuses to start with only some). Without them uploads are disabled and the Website page says so. The secret stays on the server. See [docs/production-readiness.md](./docs/production-readiness.md#3-cloudinary-readiness). |
 | `ALLOW_MISSING_DATABASE` | Only for a UI preview with no database: `true`. Sign-in is then unavailable (the API answers `503 SERVICE_UNAVAILABLE`). Remove it once `MONGODB_URI` is set. |
 
 Do **not** set these:
@@ -47,16 +49,42 @@ The API refuses to start with a missing or invalid production variable. The func
 
 ## Database setup (once per database)
 
-Production builds no MongoDB indexes automatically, and there is no default account. After creating the Atlas database (and allowing Vercel to reach it in Atlas **Network Access**), run these once from a trusted machine with a checkout of this repository. Point `MONGODB_URI` at the production database for these commands only:
+Production builds no MongoDB indexes automatically, and there is no default account. After creating the Atlas database (and allowing the machine you run this from in Atlas **Network Access**), run these from a trusted machine with a checkout of this repository. Build the shared package first (`npm run build -w @bookmyboxcricket/shared`).
+
+**1. Give the shell the connection string without showing it or saving it.** Do not type `$env:MONGODB_URI = "…"` as a command: PowerShell keeps typed commands in a history file, password included. Use a hidden prompt, for this window only:
 
 ```powershell
-$env:MONGODB_URI = "mongodb+srv://<user>:<password>@<cluster>/<db>"   # PowerShell
-npm run db:indexes                # unique email, session/link expiry (TTL) and listing indexes
-npm run bootstrap:super-admin     # the first Platform Super Admin
+$secure = Read-Host -Prompt 'MongoDB connection string (hidden)' -AsSecureString
+$bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
+try { $env:MONGODB_URI = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr) }
+finally { [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr); $secure.Dispose() }
+
+# Check its shape without printing it (no username or password is shown):
+$u = [Uri]$env:MONGODB_URI
+[pscustomobject]@{ Scheme = $u.Scheme; Host = $u.Host; Database = $u.AbsolutePath.Trim('/'); HasCredentials = [bool]$u.UserInfo } | Format-List
+```
+
+The string **must name the database** (`…mongodb.net/<database>`). If it does not, the commands below refuse. Always set it explicitly: if the variable is unset, the commands fall back to the root `.env` file, which may point somewhere else.
+
+**2. Look first (read-only), then create:**
+
+```powershell
+npm run db:check-indexes -w @bookmyboxcricket/api -- --confirm --expect <host>/<database>   # read-only: what exists, what is missing, what is in the way
+npm run db:indexes -w @bookmyboxcricket/api -- --confirm --expect <host>/<database>         # creates only the missing indexes, one at a time
 Remove-Item Env:MONGODB_URI
 ```
 
-The bootstrap command prints the target host and database and asks for confirmation before prompting for the name, email and password. It refuses if a Super Admin already exists. Everyone else is then created from **User Management** in the app. Run `npm run db:indexes` again whenever a release adds indexes; it only creates missing ones. The booking import release adds the `booking_import_batches` and `booking_import_rows` collections and an import index on `bookings` (see [docs/booking-import.md](./docs/booking-import.md)). The payments and dashboard release adds listing indexes on `payments` and `bookings` (see [docs/payments-dashboard.md](./docs/payments-dashboard.md)).
+- **`--expect <host>/<database>`** is **required**. Copy the host and the database name from Atlas (for example `cluster0.abc12.mongodb.net/mydatabase`; never a connection string, and never credentials). The command resolves the host and database from `MONGODB_URI`, and **stops before connecting** unless they match exactly (the host's letter case is ignored, the database name's is not). A missing, empty, malformed or repeated `--expect` also stops it, before connecting: it can never be skipped. Both forms work: `--expect value` and `--expect=value`.
+- **`Target:`** is printed first, as `Target: <host>/<database>`. The database is the one the connection will really use: it is passed to the driver by name and checked after connecting, so the driver's silent default (`test`) can never be used. A string with no database name, an unreadable string, or a malformed multi-host string is **refused**. A well-formed multi-host string (`mongodb://h1:27017,h2:27017/<database>`) shows every host. Credentials are never printed, and error messages never repeat any part of the string.
+- **`db:check-indexes`** changes nothing: it connects without letting Mongoose build an index or a collection. It reports each declared index as PRESENT, MISSING, CONFLICT or BUILDING (a build the server is still running, which a plain listing cannot tell from a finished index), and counts data that would stop a missing unique index from being built. It exits 1 on a conflict or duplicate data.
+- **`db:indexes`** prints the same report, **refuses to create anything** if an index conflicts or duplicate data would block a unique index, and otherwise creates exactly the missing indexes **one at a time**, printing `Creating <collection>.<index> ...` and then `Created <collection>.<index>` (or `FAILED …` / `TIMED OUT …`), and ends with a summary: `<n> already present, <n> created now, <n> missing`. If one build fails it **stops there**, keeps what it already built (there is no rollback and nothing is ever dropped), and lists what was created, what failed and what was not attempted. Fix the cause, run `db:check-indexes`, and run it again: it creates only what is still missing. **Build timeout:** `db:indexes` waits at most `--timeout-seconds <n>` for each index (default 600, 1 to 86400). When that passes it **stops waiting and stops the run**; it does **not** cancel the build on the server and drops nothing, and the database may still be building the index. It prints `TIMED OUT <collection>.<index> …` and exits 1. Before running again, check whether that build is still running ("Inspecting an index build" in [docs/production-launch-checklist.md](docs/production-launch-checklist.md)); while it is, both commands show it as BUILDING and `db:indexes` refuses. Both commands refuse without `--confirm` and refuse inside Vercel. (Pass the flags with the workspace form shown: the root `npm run db:indexes` shortcut chains two npm scripts and does not forward them.)
+- **A remote database is never indexed implicitly.** Mongoose builds indexes by itself only on a local database outside production, so starting `npm run dev` or running a script with a remote `MONGODB_URI` in `.env` creates nothing there.
+
+**3. The first Platform Super Admin (once):** `npm run bootstrap:super-admin`. It prints `Target database: <host>/<database>` (the database it will really use; it refuses a string that names none) and asks for confirmation, then asks for the name, email and password. It refuses if a Super Admin already exists. It **never creates indexes**: it first checks, read-only, that the `users` collection has its unique indexes (email, and the single bootstrap admin) and refuses, naming the command above, if it does not. So on a new database run `db:indexes` first. Everyone else is then created from **User Management** in the app.
+
+Run `db:check-indexes` and then `db:indexes` again whenever a release adds indexes. The booking import release adds the `booking_import_batches` and `booking_import_rows` collections and an import index on `bookings` (see [docs/booking-import.md](./docs/booking-import.md)). The payments and dashboard release adds listing indexes on `payments` and `bookings` (see [docs/payments-dashboard.md](./docs/payments-dashboard.md)).
+
+**The website builder release needs `db:indexes` before it is relied on.** It adds the `business_websites` and `website_media` collections, with unique indexes on website `tenantId`, `slug` and `hostname` and on the image id, plus an `audit_logs` index on `action`. Production never creates indexes on its own, and without the unique ones two simultaneous requests could create two websites for one business or give two websites one address. Take a backup first. The full procedure, with read-only duplicate checks and rollback limits, is in [docs/production-launch-checklist.md](./docs/production-launch-checklist.md#2-database-safety-and-indexes); backup, restore and rollback are in [docs/production-readiness.md](./docs/production-readiness.md#5-database-readiness).
 
 
 ### Payments "largest first" index
@@ -101,9 +129,10 @@ The verified public production URL is **https://bookmyboxcricket.vercel.app/** (
 - Open every web route directly (not only through in-app navigation): `/login`, `/forgot-password`, `/platform`, `/platform/users`, `/`, `/bookings`, `/schedule`, `/customers`, `/facilities`, `/payments`, `/reports`, `/settings`, plus an unknown path for the 404 page.
 - Browser DevTools: the `health` request goes to `/api/v1/health` on the same host with status 200 and no CORS error, and the console is clean. The header badge reads "API online · Database not configured".
 
-## Known limitations of the preview deployment
+## Known limitations
 
 - Without `MONGODB_URI` nobody can sign in, so every page past `/login` is unreachable.
-- The business admin screens (`/`, bookings, customers, ...) are a preview with no data. A banner on those pages says so.
 - No email delivery: password setup and reset links are issued by an administrator.
 - Vercel Deployment Protection (Vercel Authentication) requires a Vercel login for preview URLs, per-deployment URLs and `bookmyboxcricket-sanjayp2210s-projects.vercel.app`. Only `https://bookmyboxcricket.vercel.app/` is public.
+- Business websites are served at `/sites/<slug>` only; hostname-based websites are off (see [docs/custom-domains.md](./docs/custom-domains.md)).
+- No monitoring, error tracking or backup procedure is configured yet. See the readiness checklist in [docs/production-readiness.md](./docs/production-readiness.md).

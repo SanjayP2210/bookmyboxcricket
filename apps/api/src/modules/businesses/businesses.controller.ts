@@ -5,9 +5,11 @@ import {
   updateBusinessSchema,
   updateBusinessStatusSchema,
   updateMemberSchema,
+  transferOwnershipSchema,
   type AddMemberResult,
   type BusinessDto,
   type MembershipDto,
+  type OwnershipTransferResult,
 } from '@bookmyboxcricket/shared';
 import type { RequestHandler } from 'express';
 import { getAuth } from '../../middleware/authenticate.js';
@@ -15,6 +17,7 @@ import { sendSuccess } from '../../utils/api-response.js';
 import { getRequestContext } from '../../utils/request-context.js';
 import { objectIdParamsSchema, objectIdSchema } from '../../utils/validation.js';
 import * as businessesService from './businesses.service.js';
+import * as ownershipTransferService from './ownership-transfer.service.js';
 
 const memberParamsSchema = objectIdParamsSchema.extend({ membershipId: objectIdSchema });
 
@@ -71,5 +74,14 @@ export const updateMember: RequestHandler = async (req, res) => {
   sendSuccess<MembershipDto>(
     res,
     await businessesService.updateMember(getAuth(req).user, id, membershipId, input, getRequestContext(req)),
+  );
+};
+
+export const transferOwnership: RequestHandler = async (req, res) => {
+  const { id } = objectIdParamsSchema.parse(req.params);
+  const input = transferOwnershipSchema.parse(req.body);
+  sendSuccess<OwnershipTransferResult>(
+    res,
+    await ownershipTransferService.transferOwnership(getAuth(req).user, id, input, getRequestContext(req)),
   );
 };

@@ -2,6 +2,7 @@
 import { fileURLToPath, URL } from 'node:url';
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
+import { siteRootDomainProblem } from '@bookmyboxcricket/shared';
 import { defineConfig, loadEnv } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 import { pwaOptions } from './pwa.config';
@@ -25,6 +26,14 @@ function assertHostedApiBaseUrl(value: string | undefined): void {
 export default defineConfig(({ command, mode }) => {
   const env = loadEnv(mode, envDir, '');
   const apiPort = env.PORT || '4000';
+  // Business websites are served on subdomains of this domain (e.g. boundarybox.bookmybox.in). The same variable the
+  // API reads; not a secret. Empty: every host serves the admin app, and websites only at /sites/<slug>.
+  const siteRootDomain = (env.PUBLIC_SITE_ROOT_DOMAIN ?? '').trim().toLowerCase().replace(/\.$/, '');
+
+  // The API refuses to start on an invalid root; the web build must not ship one either (e.g. `vercel.app`, which would
+  // make bookmyboxcricket.vercel.app itself look like a business website and hide the admin app).
+  const siteRootProblem = siteRootDomain ? siteRootDomainProblem(siteRootDomain) : null;
+  if (siteRootProblem) throw new Error(`PUBLIC_SITE_ROOT_DOMAIN "${siteRootDomain}": ${siteRootProblem}.`);
 
   if (command === 'build' && process.env.VERCEL === '1') {
     assertHostedApiBaseUrl(env.VITE_API_BASE_URL);
@@ -32,6 +41,7 @@ export default defineConfig(({ command, mode }) => {
 
   return {
     envDir,
+    define: { 'import.meta.env.VITE_PUBLIC_SITE_ROOT_DOMAIN': JSON.stringify(siteRootDomain) },
     plugins: [react(), tailwindcss(), VitePWA(pwaOptions)],
     resolve: {
       alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
@@ -51,8 +61,11 @@ export default defineConfig(({ command, mode }) => {
     },
     server: {
       port: 5173,
+      // Vite already allows localhost and *.localhost; another root needs its subdomains allowed for local testing.
+      ...(siteRootDomain && siteRootDomain !== 'localhost' ? { allowedHosts: [`.${siteRootDomain}`] } : {}),
       proxy: {
-        '/api': { target: `http://localhost:${apiPort}`, changeOrigin: true },
+        // The original Host is kept, so the API resolves boundarybox.localhost:5173 just as it would the real hostname.
+        '/api': { target: `http://localhost:${apiPort}`, changeOrigin: false },
       },
     },
   };

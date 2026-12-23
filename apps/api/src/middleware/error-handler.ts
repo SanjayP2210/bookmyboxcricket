@@ -3,6 +3,7 @@ import type { ApiErrorResponse } from '@bookmyboxcricket/shared';
 import mongoose from 'mongoose';
 import { ZodError } from 'zod';
 import { AppError } from '../utils/app-error.js';
+import { describeError, logEvent, pathOnly } from '../utils/logger.js';
 
 interface HttpLikeError {
   status: number;
@@ -75,8 +76,22 @@ function toAppError(error: unknown): AppError {
 export const errorHandler: ErrorRequestHandler = (error: unknown, req, res, _next) => {
   const appError = toAppError(error);
 
-  if (appError.statusCode >= 500) {
-    console.error(`[api] ${req.method} ${req.originalUrl} failed`, error);
+  // Server errors, and rate-limit hits (a sign of someone hammering sign-in or an endpoint). Only ids and the path
+  // without its query string are logged: no bodies, headers or search terms.
+  if (appError.statusCode >= 500 || appError.statusCode === 429) {
+    const serverError = appError.statusCode >= 500;
+    logEvent(serverError ? 'error' : 'warn', serverError ? 'api.request_failed' : 'api.rate_limited', {
+      requestId: req.requestId,
+      vercelId: req.get('x-vercel-id') || undefined,
+      method: req.method,
+      path: pathOnly(req.originalUrl),
+      status: appError.statusCode,
+      code: appError.code,
+      userId: req.auth?.user.id,
+      tenantId: req.auth?.tenant?.tenantId.toString(),
+      // A deliberate AppError (e.g. the database is unreachable) needs no stack; an unexpected error does.
+      ...(serverError ? { error: describeError(error, { stack: !(error instanceof AppError) }) } : {}),
+    });
   }
 
   const body: ApiErrorResponse = {

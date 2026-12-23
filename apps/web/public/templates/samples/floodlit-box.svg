@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" role="img" aria-label="Illustration of a floodlit box cricket arena at night">
+<defs>
+<linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0b1026"/><stop offset=".6" stop-color="#1e2a5a"/><stop offset="1" stop-color="#3b2d6b"/></linearGradient>
+<linearGradient id="turf" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2f8f3a"/><stop offset="1" stop-color="#145c22"/></linearGradient>
+<radialGradient id="glow" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#fff9d6" stop-opacity=".95"/><stop offset=".35" stop-color="#ffe98a" stop-opacity=".35"/><stop offset="1" stop-color="#ffe98a" stop-opacity="0"/></radialGradient>
+<linearGradient id="beam" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff4b8" stop-opacity=".45"/><stop offset="1" stop-color="#fff4b8" stop-opacity="0"/></linearGradient>
+<pattern id="net" width="22" height="22" patternUnits="userSpaceOnUse"><path d="M0 0L22 22M22 0L0 22" stroke="#e7eefc" stroke-opacity=".22" stroke-width="1.2"/></pattern>
+</defs>
+<rect width="1600" height="1000" fill="url(#sky)"/>
+<g fill="#fff" opacity=".6"><circle cx="160" cy="90" r="1.6"/><circle cx="420" cy="140" r="1.2"/><circle cx="760" cy="70" r="1.4"/><circle cx="1080" cy="120" r="1.1"/><circle cx="1350" cy="60" r="1.6"/><circle cx="1500" cy="180" r="1.2"/></g>
+<polygon points="250,150 120,640 520,640" fill="url(#beam)"/><polygon points="1350,150 1080,640 1480,640" fill="url(#beam)"/>
+<g fill="#20263f"><rect x="240" y="150" width="20" height="520"/><rect x="1340" y="150" width="20" height="520"/><rect x="200" y="120" width="100" height="44" rx="6"/><rect x="1300" y="120" width="100" height="44" rx="6"/></g>
+<circle cx="250" cy="140" r="120" fill="url(#glow)"/><circle cx="1350" cy="140" r="120" fill="url(#glow)"/>
+<path d="M0 640 L1600 640 L1600 1000 L0 1000Z" fill="url(#turf)"/>
+<g stroke="#ffffff" stroke-opacity=".07" stroke-width="60"><path d="M100 1000 L520 640"/><path d="M420 1000 L700 640"/><path d="M760 1000 L860 640"/><path d="M1100 1000 L1020 640"/><path d="M1440 1000 L1180 640"/></g>
+<path d="M330 330 L1270 330 L1450 900 L150 900Z" fill="url(#net)"/>
+<path d="M330 330 L1270 330 L1450 900 L150 900Z" fill="none" stroke="#dfe7fb" stroke-opacity=".55" stroke-width="5"/>
+<path d="M330 330 L330 640 M1270 330 L1270 640" stroke="#dfe7fb" stroke-opacity=".45" stroke-width="4"/>
+<rect x="690" y="610" width="220" height="330" fill="#c9a86b" opacity=".85"/>
+<g stroke="#fff" stroke-width="5"><path d="M672 650 L928 650"/><path d="M660 900 L940 900"/></g>
+<g fill="#f5f1e6"><rect x="784" y="600" width="7" height="52"/><rect x="797" y="600" width="7" height="52"/><rect x="810" y="600" width="7" height="52"/><rect x="772" y="840" width="10" height="62"/><rect x="796" y="840" width="10" height="62"/><rect x="820" y="840" width="10" height="62"/></g>
+</svg>
