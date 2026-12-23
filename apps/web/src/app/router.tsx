@@ -5,6 +5,7 @@ import { BUSINESS_NAVIGATION, BUSINESS_PROFILE_PATH, MORE_TAB } from '@/componen
 import type { RouteHandle } from '@/components/layout/route-title';
 import { AuthLayout } from '@/features/auth/AuthLayout';
 import { RequireAuth } from '@/features/auth/RequireAuth';
+import { RequireWebsiteAccess } from '@/features/website/RequireWebsiteAccess';
 import { RequireBusiness } from '@/features/auth/RequireBusiness';
 import { NotFoundPage } from '@/features/errors/NotFoundPage';
 import { RouteErrorPage } from '@/features/errors/RouteErrorPage';
@@ -254,27 +255,33 @@ export const router = createBrowserRouter([
       {
         path: 'business/website',
         element: (
-          <RequireAuth permission="website.view" redirectTo="/">
-            <WebsitePage />
-          </RequireAuth>
+          <RequireWebsiteAccess>
+            <RequireAuth permission="website.view" redirectTo="/">
+              <WebsitePage />
+            </RequireAuth>
+          </RequireWebsiteAccess>
         ),
         handle: title('Website'),
       },
       {
         path: 'business/website/preview',
         element: (
-          <RequireAuth permission="website.view" redirectTo="/">
-            <WebsitePreviewPage />
-          </RequireAuth>
+          <RequireWebsiteAccess>
+            <RequireAuth permission="website.view" redirectTo="/">
+              <WebsitePreviewPage />
+            </RequireAuth>
+          </RequireWebsiteAccess>
         ),
         handle: title('Website preview'),
       },
       {
         path: 'business/website/templates/:templateId',
         element: (
-          <RequireAuth permission="website.view" redirectTo="/">
-            <TemplatePreviewPage />
-          </RequireAuth>
+          <RequireWebsiteAccess>
+            <RequireAuth permission="website.view" redirectTo="/">
+              <TemplatePreviewPage />
+            </RequireAuth>
+          </RequireWebsiteAccess>
         ),
         handle: title('Template preview'),
       },

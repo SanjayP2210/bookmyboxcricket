@@ -39,6 +39,7 @@ const PERMISSION_LABELS: Record<Permission, string> = {
   'platform.users.manage': 'Create, edit, disable and reset platform users',
   'platform.businesses.read': 'View businesses and their members',
   'platform.businesses.manage': 'Create, edit and suspend businesses; add and remove members',
+  'platform.businesses.website-access.manage': 'Turn the Website Builder on or off for a business',
   'platform.websites.view': 'View every business’s public website and its status',
   'platform.websites.manage': 'Edit any business’s public website, address and hostname',
   'platform.websites.publish': 'Publish and unpublish any business’s public website',

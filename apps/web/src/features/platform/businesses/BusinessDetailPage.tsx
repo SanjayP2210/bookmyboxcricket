@@ -35,6 +35,7 @@ import { applyServerFieldErrors, describedBy } from '@/lib/form-errors';
 import { AddMemberDialog } from './AddMemberDialog';
 import { BackToBusinesses, BusinessStatusBadge, TimeZoneSelect } from './business-ui';
 import { TransferOwnershipDialog } from './TransferOwnershipDialog';
+import { WebsiteAccessCard } from './WebsiteAccessCard';
 import {
   useBusiness,
   useBusinessMembers,
@@ -50,6 +51,9 @@ export function BusinessDetailPage() {
   const { data: session } = useSession();
   const canManage = session ? hasPermission(session.user.permissions, 'platform.businesses.manage') : false;
   const canTransfer = session ? hasPermission(session.user.permissions, 'platform.websites.transfer') : false;
+  const canManageWebsiteAccess = session
+    ? hasPermission(session.user.permissions, 'platform.businesses.website-access.manage')
+    : false;
   const justCreated = (location.state as { created?: boolean } | null)?.created === true;
 
   if (business.isPending) return <PageLoader />;
@@ -84,6 +88,9 @@ export function BusinessDetailPage() {
           {canManage ? <EditBusinessCard business={business.data} /> : <BusinessDetailsCard business={business.data} />}
         </div>
         <StatusCard business={business.data} canManage={canManage} />
+        <div className="lg:col-span-3">
+          <WebsiteAccessCard business={business.data} canManage={canManageWebsiteAccess} />
+        </div>
         {/* Full width: the members table needs the room for its role selects and actions. */}
         <div className="lg:col-span-3">
           <MembersCard business={business.data} canManage={canManage} canTransfer={canTransfer} />

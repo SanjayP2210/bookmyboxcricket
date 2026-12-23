@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { requireAuth, requirePermission } from '../../middleware/authenticate.js';
 import { noStore } from '../../middleware/no-store.js';
 import { requireDatabase } from '../../middleware/require-database.js';
-import { requireTenant } from '../../middleware/tenant.js';
+import { requireTenant, requireWebsiteAccess } from '../../middleware/tenant.js';
 import { websiteMediaRateLimit } from './website-media.rate-limit.js';
 import {
   applyTemplate,
@@ -25,7 +25,7 @@ import {
  */
 export const websitesRouter: Router = Router();
 
-websitesRouter.use(requireDatabase, noStore, requireAuth, requireTenant);
+websitesRouter.use(requireDatabase, noStore, requireAuth, requireTenant, requireWebsiteAccess);
 
 const canView = requirePermission('website.view');
 const canManage = requirePermission('website.manage');

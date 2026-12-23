@@ -45,7 +45,7 @@ export async function resolveTenantContext(
   const [membership, business] = await Promise.all([
     Membership.findOne({ tenantId, userId, status: 'active' }).select('role').lean(),
     Business.findOne({ _id: tenantId, status: 'active' })
-      .select('name timezone currency bookingTimeStepMinutes bookingFirstSlotTime')
+      .select('name timezone currency bookingTimeStepMinutes bookingFirstSlotTime websiteAccessEnabled')
       .lean(),
   ]);
   if (!membership || !business) return null;
@@ -59,6 +59,7 @@ export async function resolveTenantContext(
     // Businesses saved before these settings existed use the defaults.
     bookingTimeStepMinutes: resolveBookingInterval(business.bookingTimeStepMinutes),
     bookingFirstSlotTime: resolveFirstSlotTime(business.bookingFirstSlotTime),
+    websiteAccessEnabled: business.websiteAccessEnabled !== false,
   };
   return { tenantId: business._id, business: activeBusiness };
 }

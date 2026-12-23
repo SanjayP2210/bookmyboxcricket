@@ -1,3 +1,4 @@
+import { WEBSITE_PERMISSIONS, type AuthSession, type Permission } from '@bookmyboxcricket/shared';
 import { MutationCache, QueryCache, QueryClient } from '@tanstack/react-query';
 import { ApiClientError, setCsrfToken } from './api-client';
 
@@ -27,9 +28,39 @@ function handleSessionEnded(error: unknown): void {
   }
 }
 
+/** Website Builder data, under the keys of `features/website/use-website.ts`. */
+const WEBSITE_QUERY_PREFIX = ['website'] as const;
+
+/**
+ * The platform switched the Website Builder off while the user was in it. The cached session is updated at once (no
+ * website permissions, access off), so the website routes show the blocked screen and the menu hides without a
+ * reload. Website data is dropped so nothing keeps asking for it. The user stays signed in and other pages are not
+ * touched. The session is then re-read from the server, which stays the authority.
+ */
+export function handleWebsiteAccessDisabled(client: QueryClient, error: unknown): void {
+  if (!(error instanceof ApiClientError && error.status === 403 && error.code === 'WEBSITE_ACCESS_DISABLED')) return;
+  const session = client.getQueryData<AuthSession | null>(SESSION_QUERY_KEY);
+  if (session?.activeBusiness?.websiteAccessEnabled) {
+    const website = WEBSITE_PERMISSIONS as readonly Permission[];
+    client.setQueryData<AuthSession>(SESSION_QUERY_KEY, {
+      ...session,
+      user: { ...session.user, permissions: session.user.permissions.filter((p) => !website.includes(p)) },
+      activeBusiness: { ...session.activeBusiness, websiteAccessEnabled: false },
+    });
+  }
+  void client.cancelQueries({ queryKey: WEBSITE_QUERY_PREFIX });
+  client.removeQueries({ queryKey: WEBSITE_QUERY_PREFIX });
+  void client.invalidateQueries({ queryKey: SESSION_QUERY_KEY });
+}
+
+function handleApiError(error: unknown): void {
+  handleSessionEnded(error);
+  handleWebsiteAccessDisabled(queryClient, error);
+}
+
 export const queryClient: QueryClient = new QueryClient({
-  queryCache: new QueryCache({ onError: handleSessionEnded }),
-  mutationCache: new MutationCache({ onError: handleSessionEnded }),
+  queryCache: new QueryCache({ onError: handleApiError }),
+  mutationCache: new MutationCache({ onError: handleApiError }),
   defaultOptions: {
     queries: {
       staleTime: 30_000,

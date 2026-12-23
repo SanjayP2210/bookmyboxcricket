@@ -35,6 +35,8 @@ export const PLATFORM_PERMISSIONS = [
   'platform.users.manage',
   'platform.businesses.read',
   'platform.businesses.manage',
+  /** Turning the Website Builder on or off for a business. Separate from `platform.businesses.manage`. */
+  'platform.businesses.website-access.manage',
   /** Business public websites across all businesses. Separate from the business-level `website.*` permissions. */
   'platform.websites.view',
   'platform.websites.manage',
@@ -119,8 +121,22 @@ export const BUSINESS_ROLE_PERMISSIONS: Record<BusinessRole, readonly BusinessPe
   STAFF: ['facilities.read', 'customers.read', 'customers.create', 'bookings.read', 'bookings.create', 'payments.record'],
 };
 
-export function getBusinessPermissions(role: BusinessRole | null): BusinessPermission[] {
-  return role ? [...BUSINESS_ROLE_PERMISSIONS[role]] : [];
+/** The Website Builder permissions: a business whose access is switched off by the platform holds none of them. */
+export const WEBSITE_PERMISSIONS = ['website.view', 'website.manage', 'website.publish'] as const satisfies readonly BusinessPermission[];
+
+export const WEBSITE_ACCESS_DISABLED_MESSAGE =
+  'Website Builder access has been disabled for this business by the platform administrator. Please contact BookMyBox support for assistance.';
+
+/**
+ * The role's permissions in a business. `websiteAccessEnabled` is the business's platform-controlled Website Builder
+ * switch (default on): when off, the `website.*` permissions are withheld from every role.
+ */
+export function getBusinessPermissions(role: BusinessRole | null, websiteAccessEnabled = true): BusinessPermission[] {
+  if (!role) return [];
+  const permissions = [...BUSINESS_ROLE_PERMISSIONS[role]];
+  return websiteAccessEnabled
+    ? permissions
+    : permissions.filter((permission) => !(WEBSITE_PERMISSIONS as readonly string[]).includes(permission));
 }
 
 export function getPlatformPermissions(role: PlatformRole | null): PlatformPermission[] {
@@ -216,6 +232,8 @@ export interface ActiveBusiness extends BusinessAccess {
   bookingTimeStepMinutes: BookingIntervalMinutes;
   /** When the day's first slot starts, HH:mm. */
   bookingFirstSlotTime: string;
+  /** Whether the platform allows this business to use the Website Builder (on unless switched off). */
+  websiteAccessEnabled: boolean;
 }
 
 export interface AuthSession {

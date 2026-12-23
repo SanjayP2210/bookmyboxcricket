@@ -9,13 +9,19 @@ const toIso = (date: Date | null | undefined): string | null => (date ? date.toI
 export const BUSINESS_POPULATE: PopulateOptions[] = [
   { path: 'createdBy', select: USER_REF_FIELDS },
   { path: 'suspendedBy', select: USER_REF_FIELDS },
+  { path: 'websiteAccessUpdatedBy', select: USER_REF_FIELDS },
 ];
 
-export type BusinessLean = Omit<BusinessRecord, 'createdBy' | 'suspendedBy'> & {
+export type BusinessLean = Omit<BusinessRecord, 'createdBy' | 'suspendedBy' | 'websiteAccessUpdatedBy'> & {
   _id: Types.ObjectId;
   createdBy: PopulatedUserRef;
   suspendedBy: PopulatedUserRef;
+  websiteAccessUpdatedBy?: PopulatedUserRef;
 };
+
+/** A business saved before the setting existed has no value: it keeps its access. */
+export const isWebsiteAccessEnabled = (business: Pick<BusinessRecord, 'websiteAccessEnabled'>): boolean =>
+  business.websiteAccessEnabled !== false;
 
 export function toBusinessDto(business: BusinessLean, memberCount: number): BusinessDto {
   return {
@@ -25,6 +31,9 @@ export function toBusinessDto(business: BusinessLean, memberCount: number): Busi
     timezone: business.timezone,
     currency: business.currency,
     bookingTimeStepMinutes: resolveBookingInterval(business.bookingTimeStepMinutes),
+    websiteAccessEnabled: isWebsiteAccessEnabled(business),
+    websiteAccessUpdatedAt: toIso(business.websiteAccessUpdatedAt),
+    websiteAccessUpdatedBy: toUserRef(business.websiteAccessUpdatedBy ?? null),
     memberCount,
     createdAt: business.createdAt.toISOString(),
     updatedAt: business.updatedAt.toISOString(),

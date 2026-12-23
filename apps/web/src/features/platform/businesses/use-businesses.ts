@@ -8,6 +8,7 @@ import type {
   OwnershipTransferResult,
   TransferOwnershipInput,
   UpdateBusinessInput,
+  UpdateWebsiteAccessInput,
   BusinessStatus,
   UpdateMemberInput,
 } from '@bookmyboxcricket/shared';
@@ -84,6 +85,15 @@ export function useUpdateBusinessStatus(id: string) {
   return useMutation({
     mutationFn: (input: { status: BusinessStatus; reason?: string }) =>
       apiRequest<BusinessDto>(`${businessPath(id)}/status`, { method: 'PATCH', body: input }),
+    onSuccess: onChanged,
+  });
+}
+
+export function useUpdateWebsiteAccess(id: string) {
+  const onChanged = useBusinessChanged();
+  return useMutation({
+    mutationFn: (input: UpdateWebsiteAccessInput) =>
+      apiRequest<BusinessDto>(`${businessPath(id)}/website-access`, { method: 'PATCH', body: input }),
     onSuccess: onChanged,
   });
 }
