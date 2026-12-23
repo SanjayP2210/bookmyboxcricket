@@ -18,6 +18,7 @@ import { Facility } from '../facilities/facilities.model.js';
 import { User } from '../users/users.model.js';
 import { getCloudinaryConfig } from './cloudinary.client.js';
 import { WebsiteMedia } from './website-media.model.js';
+import { assertWebsiteUniqueIndexes } from './website-index-guard.js';
 import { isSafeHttpsUrl } from './website-urls.js';
 import { toWebsiteDto } from './websites.mapper.js';
 import { BusinessWebsite, type BusinessWebsiteRecord } from './websites.model.js';
@@ -69,6 +70,8 @@ function defaultConfig(businessName: string): WebsiteConfig {
 async function getOrCreateWebsite(tenant: TenantContext, actorId: string, context: RequestContext): Promise<WebsiteDoc> {
   const existing = await BusinessWebsite.findOne({ tenantId: tenant.tenantId }).lean();
   if (existing) return existing;
+  // Without the unique tenantId and slug indexes, concurrent first requests could create two websites.
+  await assertWebsiteUniqueIndexes();
 
   const base = slugFromName(tenant.business.name);
   const actor = new Types.ObjectId(actorId);
@@ -217,6 +220,7 @@ export async function updateWebsite(
     if (website.status === 'PUBLISHED' || website.status === 'SUSPENDED') {
       throw AppError.conflict('Unpublish the website before changing its address.');
     }
+    await assertWebsiteUniqueIndexes();
     if (await BusinessWebsite.exists({ slug, tenantId: { $ne: tenant.tenantId } })) {
       throw AppError.conflict('This website address is already taken. Choose another.');
     }

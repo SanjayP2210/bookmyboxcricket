@@ -92,8 +92,8 @@ export function compareIndex(
   return { status: 'missing', detail: null };
 }
 
-/** A collection that does not exist yet has no indexes (MongoDB error 26, "namespace not found"). */
-async function listIndexes(collection: Collection<Document>): Promise<Document[]> {
+/** A collection that does not exist yet has no indexes (MongoDB error 26, "namespace not found"). Read-only. */
+export async function listIndexes(collection: Collection<Document>): Promise<Document[]> {
   try {
     return await collection.listIndexes().toArray();
   } catch (error: unknown) {
