@@ -43,6 +43,7 @@ function site(overrides: Partial<PublicWebsiteDto> = {}): PublicWebsiteDto {
     whyChooseUs: [{ title: 'Floodlights', description: 'Play after dark' }],
     sections: ['HERO', 'ABOUT', 'FACILITIES', 'GALLERY', 'WHY_CHOOSE_US', 'CONTACT', 'BOOK_NOW'],
     seo: { title: 'Boundarybox | Box cricket in Surat', description: 'Book a turf box' },
+    reviews: { heading: null, description: null },
     bookingUrl: 'https://book.example.com/boundarybox',
     publishedAt: '2030-01-01T10:00:00.000Z',
     ...overrides,

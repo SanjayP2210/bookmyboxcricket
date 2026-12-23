@@ -25,3 +25,7 @@ Thumbs.db
 
 # Vercel
 .vercel
+
+# Website reviews rollback backups (hold website content: never commit them)
+*reviews-compat-backup*.json
+*reviews-backup*.json

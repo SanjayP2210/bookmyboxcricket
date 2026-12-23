@@ -86,6 +86,8 @@ Run `db:check-indexes` and then `db:indexes` again whenever a release adds index
 
 **The website builder release (PR #37) has a mandatory release gate:** its indexes must be created and verified in production **before** it is deployed. Follow [Website Builder Release Gate – PR #37](#website-builder-release-gate--pr-37) below.
 
+**The customer reviews release has one too:** one more index, created and verified **before** the code is deployed. The code declares **49** indexes in total (PR #37's 48 plus that one). Follow [Customer Reviews Release Gate](#customer-reviews-release-gate) below; creating the index and deploying the code are two separate approvals.
+
 
 ### Payments "largest first" index
 
@@ -125,7 +127,7 @@ Creating the indexes **before** the deploy matters for a second reason: the two 
 
 ### Required indexes
 
-The code declares **48** indexes on 16 collections (`apps/api/src/config/indexes.ts`). **41** were already declared on `main`. PR #37 adds these **7**:
+The code declares **49** indexes on 17 collections (`apps/api/src/config/indexes.ts`). **41** were already declared on `main`. PR #37 added these **7** (bringing the total to 48), and the customer reviews release added one more, `website_reviews` (see the [Customer Reviews Release Gate](#customer-reviews-release-gate)). The numbers in steps 4 to 9 below are for a database that has **none** of the 8 yet, so `--require-complete` ends at **49**. A production database that already holds PR #37's 7 indexes (48 present) is missing only the reviews index: use the Customer Reviews Release Gate for it. PR #37's 7:
 
 | Collection | Index name | Key | Options | Protects |
 |---|---|---|---|---|
@@ -137,7 +139,7 @@ The code declares **48** indexes on 16 collections (`apps/api/src/config/indexes
 | `website_media` | `tenantId_1_businessWebsiteId_1_type_1_displayOrder_1` | `{ tenantId: 1, businessWebsiteId: 1, type: 1, displayOrder: 1 }` | | Gallery listing. |
 | `audit_logs` | `action_1_createdAt_-1` | `{ action: 1, createdAt: -1 }` | | Platform website history. |
 
-`business_websites` and `website_media` are new collections. `audit_logs` already exists; its new index is not unique. This list and the counts are checked against the code by `apps/api/src/config/website-release-gate.test.ts`, which runs in CI. If a later change adds an index, that test fails until this section is updated.
+`business_websites` and `website_media` are new collections. `audit_logs` already exists; its new index is not unique. This list and the counts are checked against the code by `apps/api/src/config/website-release-gate.test.ts`, which runs in CI; the reviews index is listed there separately (`AFTER_PR37`), and the test checks that it is still declared. If a later change adds an index, that test fails until this section is updated.
 
 ### Known risk: Preview deployments and the production database
 
@@ -193,18 +195,18 @@ The first two lines must be:
 
 A `Refused:` line means nothing was read. Fix the cause it names. Never remove `--expect` to get past it.
 
-**4. Review every line of the report.** Each index is `PRESENT`, `MISSING`, `CONFLICT` or `BUILDING`. The last line is `[db] <n> present, <m> missing, <c> in conflict, <d> blocked by duplicate data.` For a production database that is up to date with `main`, expect:
+**4. Review every line of the report.** Each index is `PRESENT`, `MISSING`, `CONFLICT` or `BUILDING`. The last line is `[db] <n> present, <m> missing, <c> in conflict, <d> blocked by duplicate data.` For a production database that is up to date with `main` (and has neither PR #37's indexes nor the reviews index), expect:
 
 ```
-[db] 41 present, 7 missing, 0 in conflict, 0 blocked by duplicate data.
+[db] 41 present, 8 missing, 0 in conflict, 0 blocked by duplicate data.
 ```
 
 and exit code `0`. *Stop if* any line is `CONFLICT` or `BUILDING`, if any line mentions duplicate data, if a `WARNING` says build status is unknown (then check Atlas **Real Time → Operations** first; see [checklist §2.8](./docs/production-launch-checklist.md#28-inspecting-an-index-build)), or if the exit code is not `0`.
 
-**5. Confirm that the missing indexes are exactly the expected ones.** Every `MISSING` line must name one of the 7 indexes in the table above, and nothing else:
+**5. Confirm that the missing indexes are exactly the expected ones.** Every `MISSING` line must name one of the 8 expected indexes (the 7 in the table above, and `website_reviews.tenantId_1_businessWebsiteId_1_status_1_createdAt_-1__id_-1_rating_1`), and nothing else:
 
 - **Another index is MISSING** (one an earlier release declared): *stop and investigate.* An earlier release's `db:indexes` was skipped or failed. Find out which and why before going on; `db:indexes` would create it too.
-- **Some of the 7 already show PRESENT**: possible if a process once built indexes on connect (see [checklist §2.2](./docs/production-launch-checklist.md#22-what-could-go-wrong-and-what-was-checked)). The tool has already compared their options; PRESENT means identical. Note it, and expect fewer than 7 to be created.
+- **Some of the 8 already show PRESENT**: possible if a process once built indexes on connect (see [checklist §2.2](./docs/production-launch-checklist.md#22-what-could-go-wrong-and-what-was-checked)), and the normal case for a database that finished PR #37's gate earlier (only the reviews index is then missing; use the [Customer Reviews Release Gate](#customer-reviews-release-gate)). The tool has already compared their options; PRESENT means identical. Note it, and expect fewer than 8 to be created.
 - **`business_websites` or `website_media` already hold documents**: *stop and investigate.* PR #37 code has then already written to this database, for example through a preview deployment that uses the production `MONGODB_URI`. Check read-only in `mongosh`: `db.business_websites.estimatedDocumentCount()` and `db.website_media.estimatedDocumentCount()` must both be `0`, or the collections must not exist.
 
 Save the full output of steps 3 to 5 (it contains no credentials).
@@ -218,10 +220,10 @@ npm run db:indexes -w @bookmyboxcricket/api -- --confirm --expect <host>/<databa
 $LASTEXITCODE
 ```
 
-Expected: the same `Target:` lines, the report, then `[db] Creating 7 missing index(es) one at a time; 41 already present.` For each index there is a `[db] Creating <collection>.<index> ...` line and then a `[db] Created <collection>.<index>` line, ending with:
+Expected: the same `Target:` lines, the report, then `[db] Creating 8 missing index(es) one at a time; 41 already present.` For each index there is a `[db] Creating <collection>.<index> ...` line and then a `[db] Created <collection>.<index>` line, ending with:
 
 ```
-[db] Summary: 41 already present, 7 created now, 0 missing.
+[db] Summary: 41 already present, 8 created now, 0 missing.
 [db] Indexes are in place.
 ```
 
@@ -239,8 +241,8 @@ $LASTEXITCODE
 **9. Confirm zero missing and zero conflicts.** The output must end with:
 
 ```
-[db] 48 present, 0 missing, 0 in conflict, 0 blocked by duplicate data.
-[db] Release gate met: all 48 declared indexes are present.
+[db] 49 present, 0 missing, 0 in conflict, 0 blocked by duplicate data.
+[db] Release gate met: all 49 declared indexes are present.
 ```
 
 and `$LASTEXITCODE` must be `0`. Any other result, including `Release gate NOT met`, means **do not deploy**. Then clear the variable and close the window:
@@ -258,7 +260,7 @@ Do not go on to the next step, and never deploy, while any of these is true:
 - No usable backup (step 1), or the backup time is unknown.
 - The `Target:` line is not the intended production host and database, or any command prints `Refused:`.
 - Any `CONFLICT`, `BUILDING`, duplicate data, or build-status `WARNING` that has not been resolved.
-- A `MISSING` index that is not one of the 7 above, or website data already present before the release (step 5).
+- A `MISSING` index that is not one of the 8 expected in step 5, or website data already present before the release (step 5).
 - It is unknown whether the Vercel Preview `MONGODB_URI` points at the production database (see "Known risk" above).
 - `db:indexes` reports `FAILED` or `TIMED OUT`, or any step exits non-zero.
 - The step 8 check does not print `Release gate met` with exit code `0`.
@@ -273,7 +275,7 @@ GitHub Actions (`.github/workflows/ci.yml`) runs typecheck, tests and build on e
 - A CI job that checked production would need a production connection string stored as a GitHub secret. It would also need Atlas Network Access opened to GitHub's runner address ranges, which is effectively the whole internet.
 - Vercel deploys `main` through its own Git integration, not through GitHub Actions, so a failing CI job does not stop a Vercel deployment.
 
-So CI verifies only the code side, and says so: the 7 indexes are declared with the right options, `INDEXED_MODELS` includes the new models, the tooling refuses conflicts and duplicates, the backstop works, and this section names the right indexes and commands. **CI does not verify production.** A protected deployment step (a manually triggered GitHub workflow in an Environment with required reviewers and a read-only database user, or Vercel deployment checks) is possible later. It would need Atlas, GitHub and Vercel changes, and so a separate decision. Until then this manual gate is mandatory.
+So CI verifies only the code side, and says so: PR #37's 7 indexes (and the reviews index) are declared with the right options, `INDEXED_MODELS` includes the new models, the tooling refuses conflicts and duplicates, the backstop works, and this section names the right indexes and commands. **CI does not verify production.** A protected deployment step (a manually triggered GitHub workflow in an Environment with required reviewers and a read-only database user, or Vercel deployment checks) is possible later. It would need Atlas, GitHub and Vercel changes, and so a separate decision. Until then this manual gate is mandatory.
 
 ### Rollback
 
@@ -294,6 +296,110 @@ If PR #37 causes a production problem:
 - During a rollback, published business websites (`/sites/<slug>`) are unavailable, because the old app has no such page, and shared links show its 404 page. They come back unchanged on the next forward deploy. Uploaded images stay in Cloudinary.
 - Ownership transfers made with the new release (PR #37) changed `memberships` documents in the existing format. They stay valid for the old code and are **not** undone by a rollback.
 - A future release that renames or removes a field, or changes a unique index, is not covered by this reasoning. It needs its own written plan.
+- **The customer reviews release is not covered by the points above.** It changes what is stored in `business_websites`, and the previous release refuses a website that uses reviews. Its rollback has its own tool and procedure, tested against the previous release's real code: [Customer Reviews Release Gate](#customer-reviews-release-gate), "Rolling back this release".
+
+## Customer Reviews Release Gate
+
+> **The customer reviews release must not be deployed until its one MongoDB index has been created and verified in production.** Creating the index and deploying the code are **two separate approvals**, in this order.
+
+The release ([docs/website-reviews.md](./docs/website-reviews.md)) adds one collection, `website_reviews`, with one non-unique index. It migrates and changes no existing document. Production is the Vercel project's `main` branch, which Vercel deploys by itself on every merge, so **merging the `develop` → `main` release pull request is the deployment**. `db:indexes` is a different thing, a database operation that nothing in the deployment runs (production has `autoIndex` off).
+
+| | Index creation | Code deployment |
+|---|---|---|
+| What it is | `npm run db:indexes`: creates the index (and, with it, the empty `website_reviews` collection) | Merging `develop` → `main`; Vercel builds and releases the application |
+| What it changes | One new, non-unique index on a new, empty collection. Nothing is dropped or modified. | The application code and the web app |
+| Approval | **R2** | **R3** |
+| When | **First**, after the read-only check | **Last**, only once the gate below is met |
+| Undo | Not needed: the previous release ignores the collection and the index | Promote the previous deployment (see "Rolling back this release") |
+
+**Why the index comes first.** The code works without it (no rule depends on it), but then every review query reads the whole collection, and an index is built instantly on an empty collection and not once reviews exist. It is also what this repository's gate means: `db:check-indexes --require-complete` exits `1` until **every** index the code declares, now **49**, is present, and a deployment must not go ahead on a failing gate. The index:
+
+| Collection | Index name | Key | Options |
+|---|---|---|---|
+| `website_reviews` | `tenantId_1_businessWebsiteId_1_status_1_createdAt_-1__id_-1_rating_1` | `{ tenantId: 1, businessWebsiteId: 1, status: 1, createdAt: -1, _id: -1, rating: 1 }` | not unique, not partial |
+
+It is declared in `apps/api/src/modules/website-reviews/website-reviews.model.ts`, counted apart from PR #37's 48 by `apps/api/src/config/website-release-gate.test.ts` (which fails if the index goes missing from the code), and its fit to the queries is checked by `website-reviews.query-plans.test.ts`.
+
+### Approval checkpoints
+
+Nothing in this gate has been run against production.
+
+| # | Approve | Changes production? |
+|---|---|---|
+| R1 | Connecting to the production database to run the **read-only** checks (steps 2 and 4) | No. It reads index lists and counts. |
+| R2 | **Creating** the missing index (step 3) | Yes, additive only. |
+| R3 | **Deploying**: merging the `develop` → `main` release PR (step 5) | Yes: releases the code. |
+
+### Sequence
+
+This is for a production database that already holds PR #37's indexes (48 present). A database without them follows the PR #37 sequence above, which then creates all 8 and ends at 49. Use one PowerShell window, from a trusted machine with a checkout of the release commit, after `npm ci` and `npm run build -w @bookmyboxcricket/shared`. Give it the connection string through the hidden prompt in "Database setup", check `Host` and `Database`, and use them as `<host>/<database>`.
+
+**1. Verify Atlas backup and restore readiness.** Atlas → **Backup**: a *Completed* snapshot from the last 24 hours (or take one now; on shared tiers use the independent export in [checklist §4.1](./docs/production-launch-checklist.md#41-production-backup-checklist-before-the-release)), and know how a restore is done ([checklist §4.2 and §4.3](./docs/production-launch-checklist.md#42-backup-verification-checklist)). Write down the backup time. *Stop if there is no usable backup.*
+
+**2. Run the read-only index check (approval R1).**
+
+```powershell
+npm run db:check-indexes -w @bookmyboxcricket/api -- --confirm --expect <host>/<database>
+$LASTEXITCODE
+```
+
+Expected: the `Target:` and `matches --expect` lines, exactly one `MISSING` line,
+
+```
+[db] MISSING  website_reviews.tenantId_1_businessWebsiteId_1_status_1_createdAt_-1__id_-1_rating_1
+[db] 48 present, 1 missing, 0 in conflict, 0 blocked by duplicate data.
+```
+
+and exit code `0`. *Stop if* any other index is `MISSING`, `CONFLICT` or `BUILDING`, if the `Target:` is not the intended production database, or if the counts differ. In `mongosh`, `db.website_reviews.estimatedDocumentCount()` must be `0` (or the collection must not exist): a review can only be there if this release's code has already run against this database, for example from a preview deployment that uses the production `MONGODB_URI`.
+
+**3. Create the missing index (approval R2).** Off-peak:
+
+```powershell
+npm run db:indexes -w @bookmyboxcricket/api -- --confirm --expect <host>/<database> --timeout-seconds 600
+$LASTEXITCODE
+```
+
+Expected: `[db] Creating 1 missing index(es) one at a time; 48 already present.`, then `Creating website_reviews.<index> ...` and `Created website_reviews.<index>`, ending
+
+```
+[db] Summary: 48 already present, 1 created now, 0 missing.
+[db] Indexes are in place.
+```
+
+and exit code `0`. It never drops or changes an index. *Stop if* you see `Refused:`, `FAILED` or `TIMED OUT`, or a non-zero exit code, and follow [checklist §2.5](./docs/production-launch-checklist.md#25-create-the-missing-indexes-needs-your-approval-a1) and [§2.8](./docs/production-launch-checklist.md#28-inspecting-an-index-build). Building on an empty collection takes moments.
+
+**4. Verify all 49 indexes (the gate).**
+
+```powershell
+npm run db:check-indexes -w @bookmyboxcricket/api -- --confirm --expect <host>/<database> --require-complete
+$LASTEXITCODE
+```
+
+The output must end with
+
+```
+[db] 49 present, 0 missing, 0 in conflict, 0 blocked by duplicate data.
+[db] Release gate met: all 49 declared indexes are present.
+```
+
+and `$LASTEXITCODE` must be `0`. Anything else, including `Release gate NOT met`, means **do not deploy**. Then `Remove-Item Env:MONGODB_URI`.
+
+**5. Only then approve the deployment (R3), as a separate decision.** Merge the `develop` → `main` release PR. Vercel deploys `main`. Afterwards run the [post-deployment checks](./docs/production-launch-checklist.md#8-post-deployment-verification), and check that nothing changed for existing websites: **Website → Homepage sections** shows Customer reviews **off**, and every published website looks as before (the section starts off, so no business gains it by itself). Do not submit test reviews on production without approval.
+
+### Stop conditions
+
+- No usable backup, or the backup time is unknown.
+- The `Target:` is not the intended production host and database, or any command prints `Refused:`.
+- Any other index `MISSING`, or any `CONFLICT`, `BUILDING` or duplicate data.
+- `db:indexes` reports `FAILED` or `TIMED OUT`, or any step exits non-zero.
+- The step 4 check does not print `Release gate met: all 49` with exit code `0`.
+- Approval R1, R2 or R3 has not been given. **Approval of the index is not approval to deploy**, and the reverse.
+
+### Rolling back this release
+
+Roll the application back as usual (promote the last good deployment). **Keep** the index, the `website_reviews` collection and every review. The previous release never reads that collection, and the index cannot reject anything it does.
+
+The one thing a rollback does not handle by itself: **the previous release cannot read a website that uses reviews** (its Website Builder page fails and its public page answers `404`). The application therefore stores review settings only for a business that uses them, so every other website is unaffected, and for the others there is a tool, `npm run db:website-reviews-compat -w @bookmyboxcricket/api`, that you run **before** rolling back: `check`, `export` (a backup file), `downgrade` (dry run, then `--apply`), then the gate `check --require-compatible`; after rolling forward, `restore`. It never runs by itself, never touches the reviews, needs `--confirm` and `--expect <host>/<database>`, and has **not been run against production**: each use needs its own approval. A rollback cannot keep the section visible: the previous release cannot show it, so it is switched off for those websites meanwhile and comes back on `restore`. The whole procedure, what was tested against the previous release's real code (and the results), and its limits are in [docs/website-reviews.md, "Rolling back"](./docs/website-reviews.md#rolling-back). A preview deployment of the previous release that shares the production database has the same issue.
 
 ## CORS: adding trusted origins later
 

@@ -22,6 +22,7 @@ const site: PublicWebsiteDto = {
   whyChooseUs: [],
   sections: ['HERO', 'ABOUT', 'CONTACT'],
   seo: { title: null, description: null },
+  reviews: { heading: null, description: null },
   bookingUrl: null,
   publishedAt: '2030-01-01T10:00:00.000Z',
 };

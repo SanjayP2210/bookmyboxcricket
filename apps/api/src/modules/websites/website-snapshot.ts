@@ -132,6 +132,7 @@ export async function buildWebsiteContent({ tenantId, websiteId, businessName, c
     whyChooseUs: config.whyChooseUs.map((item) => ({ title: item.title, description: item.description })),
     sections,
     seo: { title: config.seo.title, description: config.seo.description },
+    reviews: { heading: config.reviews.heading, description: config.reviews.description },
     bookingUrl: hasBooking ? config.bookingUrl : null,
   });
 

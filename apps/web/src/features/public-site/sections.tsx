@@ -3,6 +3,8 @@ import { ArrowUpRight, ExternalLink, LandPlot, Mail, MapPin, Navigation, Phone, 
 import type { ComponentType, ReactNode } from 'react';
 import { cn } from '@/lib/cn';
 import { directionsHref, externalLinkProps, isSafeExternalUrl, mailtoHref, telHref, whatsappHref } from './links';
+import { ReviewsSection } from './reviews/ReviewsSection';
+import { legacyReviewStyle } from './reviews/review-styles';
 import { SafeImage } from './SafeImage';
 import { WhatsAppIcon } from './WhatsAppIcon';
 import type { ThemeTokens } from './themes';
@@ -280,6 +282,8 @@ export const SECTION_REGISTRY: Record<WebsiteSection, SectionDefinition> = {
   WHY_CHOOSE_US: { render: WhyChooseUs, hasContent: (site) => site.whyChooseUs.length > 0, nav: { id: 'why-choose-us', label: 'Why choose us' } },
   // No testimonial data exists, so this never renders, whatever the configuration says.
   TESTIMONIALS: { render: () => null, hasContent: () => false },
+  // One shared implementation; only its look follows the theme. Always shown when switched on: with no reviews it says so.
+  REVIEWS: { render: ({ site, tokens }) => <ReviewsSection site={site} style={legacyReviewStyle(tokens)} />, hasContent: () => true, nav: { id: 'reviews', label: 'Reviews' } },
   CONTACT: {
     render: Contact,
     hasContent: (site) => contactItems(site).length > 0 || socialLinks(site).length > 0,

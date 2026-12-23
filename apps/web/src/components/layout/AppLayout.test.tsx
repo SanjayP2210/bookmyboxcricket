@@ -92,6 +92,7 @@ describe('business app on small screens', () => {
       'Facilities',
       'Reports',
       'Website',
+      'Reviews',
       'Settings',
       'Profile',
     ]);
@@ -119,6 +120,7 @@ describe('business app on a desktop', () => {
       'Payments',
       'Reports',
       'Website',
+      'Reviews',
       'Settings',
     ]);
     expect(document.documentElement.hasAttribute('data-mobile-app')).toBe(false);

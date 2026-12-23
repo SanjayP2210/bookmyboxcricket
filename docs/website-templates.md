@@ -52,6 +52,14 @@ publishes. Content of sections a template does not show stays saved and returns 
 Never rename or remove an id: saved drafts and live snapshots reference it. To retire a template, set `isActive: false`:
 it disappears from the gallery but keeps rendering for websites that use it.
 
+## Customer reviews section
+
+`REVIEWS` is a section like the others in the business's section list (off by default, ordered and titled in the
+builder), but it is **not** drawn by each template: one shared component
+(`public-site/reviews/ReviewsSection.tsx`) draws it in every design, and `reviews/review-styles.ts` gives each template its
+own class set (heading type, card, button, star colour) on top of the template's `--site-*` variables. A new template
+needs an entry there (the type check fails without one) and nothing else. The section's settings are stored only for a business that uses it, and an editor that finds the section missing from a draft puts it back, switched off, after Testimonials (its place on a new website), not at the bottom. See [website-reviews.md](./website-reviews.md).
+
 ## Previews and sample content
 
 The template preview renders the real renderer with the business's saved draft. Missing content is filled with
