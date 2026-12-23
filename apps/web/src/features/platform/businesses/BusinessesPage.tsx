@@ -20,7 +20,7 @@ import { RecordCard } from '@/components/ui/RecordCard';
 import { SearchInput } from '@/components/ui/SearchInput';
 import { useSession } from '@/features/auth/use-session';
 import { formatDate } from '@/lib/format';
-import { BusinessStatusBadge } from './business-ui';
+import { BusinessStatusBadge, WebsiteAccessBadge } from './business-ui';
 import { useBusinesses } from './use-businesses';
 
 const SEARCH_DEBOUNCE_MS = 300;
@@ -90,6 +90,7 @@ export function BusinessesPage() {
     { key: 'members', header: 'Members', align: 'right', render: (business) => business.memberCount },
     { key: 'timezone', header: 'Timezone', render: (business) => business.timezone },
     { key: 'status', header: 'Status', render: (business) => <BusinessStatusBadge status={business.status} /> },
+    { key: 'websiteAccess', header: 'Website Builder', render: (business) => <WebsiteAccessBadge enabled={business.websiteAccessEnabled} /> },
     {
       key: 'createdAt',
       header: 'Created',
@@ -153,6 +154,7 @@ export function BusinessesPage() {
             fields={[
               { label: 'Members', value: business.memberCount },
               { label: 'Timezone', value: business.timezone },
+              { label: 'Website Builder', value: <WebsiteAccessBadge enabled={business.websiteAccessEnabled} /> },
               { label: 'Created', value: formatDate(business.createdAt) },
             ]}
             actions={manageLink(business)}

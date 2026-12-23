@@ -14,6 +14,7 @@ const ACTION_TEXT: Record<AuditAction, string> = {
   'user.password_link_issued': 'issued a password link for',
   'business.created': 'created business',
   'business.updated': 'updated business',
+  'business.website_access_changed': 'changed Website Builder access for',
   'business.suspended': 'suspended business',
   'business.reactivated': 'reactivated business',
   'business.settings_updated': 'changed the settings of',
@@ -56,6 +57,7 @@ const SELF_ACTIONS = new Set<AuditAction>(['auth.login', 'auth.logout', 'auth.pa
 const BUSINESS_ACTIONS = new Set<AuditAction>([
   'business.created',
   'business.updated',
+  'business.website_access_changed',
   'business.suspended',
   'business.reactivated',
   'business.settings_updated',

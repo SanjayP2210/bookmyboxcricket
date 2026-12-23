@@ -79,6 +79,7 @@ export async function login(
   const authUser = toAuthUser(
     { _id: user._id, fullName: user.fullName, email: user.email, platformRole: user.platformRole, lastLoginAt },
     tenant?.business.role ?? null,
+    tenant?.business.websiteAccessEnabled ?? true,
   );
   return {
     session,
@@ -109,7 +110,7 @@ export async function authenticateSessionToken(token: string): Promise<AuthConte
   return {
     sessionId: session._id.toString(),
     csrfToken: session.csrfToken,
-    user: toAuthUser(user, tenant?.business.role ?? null),
+    user: toAuthUser(user, tenant?.business.role ?? null, tenant?.business.websiteAccessEnabled ?? true),
     tenant,
   };
 }
@@ -135,7 +136,7 @@ export async function switchActiveBusiness(auth: AuthContext, input: SwitchBusin
   await setSessionActiveTenant(auth.sessionId, tenant.tenantId);
   const user = await User.findById(auth.user.id);
   if (!user) throw AppError.unauthorized();
-  return describeSession({ ...auth, user: toAuthUser(user, tenant.business.role), tenant });
+  return describeSession({ ...auth, user: toAuthUser(user, tenant.business.role, tenant.business.websiteAccessEnabled), tenant });
 }
 
 export async function logout(auth: AuthContext, context: RequestContext): Promise<void> {

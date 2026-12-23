@@ -8,6 +8,8 @@ export const ERROR_CODES = [
   'FORBIDDEN',
   /** Signed in, but no business is selected (none available, or one must be chosen first). */
   'NO_ACTIVE_BUSINESS',
+  /** The platform administrator turned the Website Builder off for the session's business. */
+  'WEBSITE_ACCESS_DISABLED',
   'NOT_FOUND',
   'CONFLICT',
   /** The facility already has a booking that overlaps the requested time. */

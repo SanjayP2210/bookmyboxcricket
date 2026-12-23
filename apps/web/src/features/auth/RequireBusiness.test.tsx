@@ -12,7 +12,8 @@ const sixers: ActiveBusiness = {
   timezone: 'Asia/Kolkata',
   currency: 'INR',
   bookingTimeStepMinutes: 30,
-      bookingFirstSlotTime: '00:00',
+  bookingFirstSlotTime: '00:00',
+  websiteAccessEnabled: true,
 };
 
 const baseSession: AuthSession = {

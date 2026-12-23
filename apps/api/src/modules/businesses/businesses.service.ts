@@ -11,6 +11,7 @@ import {
   type PasswordLink,
   type UpdateBusinessInput,
   type UpdateBusinessStatusInput,
+  type UpdateWebsiteAccessInput,
   type UpdateMemberInput,
 } from '@bookmyboxcricket/shared';
 import { Types, type QueryFilter } from 'mongoose';
@@ -23,6 +24,7 @@ import { User } from '../users/users.model.js';
 import {
   BUSINESS_POPULATE,
   hasMemberUser,
+  isWebsiteAccessEnabled,
   MEMBERSHIP_POPULATE,
   toBusinessDto,
   toMembershipDto,
@@ -105,6 +107,7 @@ export async function createBusiness(
     currency: NEW_BUSINESS_DEFAULTS.currency,
     bookingTimeStepMinutes: NEW_BUSINESS_DEFAULTS.bookingTimeStepMinutes,
     bookingFirstSlotTime: NEW_BUSINESS_DEFAULTS.bookingFirstSlotTime,
+    websiteAccessEnabled: NEW_BUSINESS_DEFAULTS.websiteAccessEnabled,
     createdBy: actorId,
     updatedBy: actorId,
   });
@@ -180,6 +183,38 @@ export async function setBusinessStatus(
     tenantId: business._id,
     target: { type: 'business', id: business._id },
     details: input.reason ? { reason: input.reason } : {},
+    context,
+  });
+  return getBusiness(id);
+}
+
+/**
+ * Switches the Website Builder on or off for a business. Only management access changes: the draft, gallery, published
+ * snapshot, slug, hostname and platform suspension are left exactly as they are, so a published site stays live.
+ */
+export async function setWebsiteAccess(
+  actor: AuthUser,
+  id: string,
+  input: UpdateWebsiteAccessInput,
+  context: RequestContext,
+): Promise<BusinessDto> {
+  const business = await loadBusinessOrThrow(id);
+  const previous = isWebsiteAccessEnabled(business);
+  if (previous === input.enabled) return getBusiness(id);
+
+  const actorId = new Types.ObjectId(actor.id);
+  const updatedAt = new Date();
+  // Written as a targeted update (not save()): only these fields change, and never from a stale copy of the rest.
+  await Business.updateOne(
+    { _id: business._id },
+    { $set: { websiteAccessEnabled: input.enabled, websiteAccessUpdatedAt: updatedAt, websiteAccessUpdatedBy: actorId, updatedBy: actorId } },
+  );
+  await recordAudit({
+    action: 'business.website_access_changed',
+    actorId,
+    tenantId: business._id,
+    target: { type: 'business', id: business._id },
+    details: { from: previous, to: input.enabled, ...(input.reason ? { reason: input.reason } : {}) },
     context,
   });
   return getBusiness(id);

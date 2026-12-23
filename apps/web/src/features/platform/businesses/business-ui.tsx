@@ -8,6 +8,11 @@ export function BusinessStatusBadge({ status }: { status: BusinessStatus }) {
   return <Badge tone={status === 'active' ? 'success' : 'danger'}>{BUSINESS_STATUS_LABELS[status]}</Badge>;
 }
 
+/** Whether the platform lets the business use the Website Builder. */
+export function WebsiteAccessBadge({ enabled }: { enabled: boolean }) {
+  return <Badge tone={enabled ? 'success' : 'danger'}>{enabled ? 'Enabled' : 'Disabled'}</Badge>;
+}
+
 export function BackToBusinesses() {
   return <BackLink to="/platform/businesses">All businesses</BackLink>;
 }

@@ -14,6 +14,7 @@ export const AUDIT_ACTIONS = [
   'user.password_link_issued',
   'business.created',
   'business.updated',
+  'business.website_access_changed',
   'business.suspended',
   'business.reactivated',
   'business.settings_updated',

@@ -53,11 +53,13 @@ export const NEW_BUSINESS_DEFAULTS = {
   currency: 'INR',
   bookingTimeStepMinutes: 30,
   bookingFirstSlotTime: '00:00',
+  websiteAccessEnabled: true,
 } as const satisfies {
   timezone: string;
   currency: Currency;
   bookingTimeStepMinutes: BookingIntervalMinutes;
   bookingFirstSlotTime: string;
+  websiteAccessEnabled: boolean;
 };
 
 /**
@@ -156,6 +158,14 @@ export const updateBusinessStatusSchema = z.strictObject({
   reason: optionalReasonSchema,
 });
 
+/** Turns the Website Builder on or off for a business. Strict: the business comes from the URL only. */
+export const updateWebsiteAccessSchema = z.strictObject({
+  enabled: z.boolean(),
+  reason: optionalReasonSchema,
+});
+
+export type UpdateWebsiteAccessInput = z.infer<typeof updateWebsiteAccessSchema>;
+
 export type UpdateBusinessStatusInput = z.infer<typeof updateBusinessStatusSchema>;
 
 export const BUSINESS_SORT_FIELDS = ['name', 'createdAt'] as const;
@@ -187,6 +197,10 @@ export interface BusinessDto {
   timezone: string;
   currency: Currency;
   bookingTimeStepMinutes: BookingIntervalMinutes;
+  /** Whether the business may use the Website Builder (platform-controlled; on unless switched off). */
+  websiteAccessEnabled: boolean;
+  websiteAccessUpdatedAt: string | null;
+  websiteAccessUpdatedBy: UserRef | null;
   /** Active memberships. */
   memberCount: number;
   createdAt: string;

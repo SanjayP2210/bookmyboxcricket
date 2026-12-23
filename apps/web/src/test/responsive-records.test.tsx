@@ -59,7 +59,7 @@ function stubPlatform(handle: (url: string, init?: RequestInit) => Response | un
 
 const business: BusinessDto = {
   id: 'b1', name: 'Sixers Arena', status: 'active', timezone: 'Asia/Kolkata', currency: 'INR', bookingTimeStepMinutes: 60, memberCount: 2,
-  createdAt: CREATED, updatedAt: CREATED, createdBy: null, suspendedAt: null, suspendedBy: null, suspendedReason: null,
+  createdAt: CREATED, updatedAt: CREATED, createdBy: null, suspendedAt: null, suspendedBy: null, suspendedReason: null, websiteAccessEnabled: true, websiteAccessUpdatedAt: null, websiteAccessUpdatedBy: null,
 };
 const user: UserDto = {
   id: 'u1', fullName: LONG_NAME, email: 'a.very.long.address@corporate-sports.example.com', phone: '+91 98765 43210', platformRole: null, status: 'active',

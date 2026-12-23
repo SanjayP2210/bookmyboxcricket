@@ -4,6 +4,7 @@ import {
   listBusinessesQuerySchema,
   updateBusinessSchema,
   updateBusinessStatusSchema,
+  updateWebsiteAccessSchema,
   updateMemberSchema,
   transferOwnershipSchema,
   type AddMemberResult,
@@ -53,6 +54,15 @@ export const updateBusinessStatus: RequestHandler = async (req, res) => {
   sendSuccess<BusinessDto>(
     res,
     await businessesService.setBusinessStatus(getAuth(req).user, id, input, getRequestContext(req)),
+  );
+};
+
+export const updateWebsiteAccess: RequestHandler = async (req, res) => {
+  const { id } = objectIdParamsSchema.parse(req.params);
+  const input = updateWebsiteAccessSchema.parse(req.body);
+  sendSuccess<BusinessDto>(
+    res,
+    await businessesService.setWebsiteAccess(getAuth(req).user, id, input, getRequestContext(req)),
   );
 };
 
