@@ -19,7 +19,7 @@ export const WEBSITE_MEDIA_RATE_LIMITS = {
 } as const;
 
 /** Which endpoint is counted: each has its own budget. */
-export type WebsiteMediaAction = 'sign' | 'register';
+export type WebsiteMediaAction = 'sign' | 'register' | 'check';
 
 /**
  * Counts one request against the person's and the business's budgets for `action`, and answers 429 with Retry-After

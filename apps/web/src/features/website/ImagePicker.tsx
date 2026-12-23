@@ -4,6 +4,7 @@ import { useId, useRef, useState } from 'react';
 import { Alert } from '@/components/ui/Alert';
 import { Button } from '@/components/ui/Button';
 import { cn } from '@/lib/cn';
+import { imageAttributes } from '@/lib/cloudinary-url';
 import { IMAGE_ACCEPT, uploadErrorMessage, validateImageFile } from './cloudinary-upload';
 import { useUploadWebsiteImage } from './use-website';
 
@@ -40,7 +41,8 @@ export function ImagePicker({ label, hint, type, value, onChange, media, uploads
     upload.mutate(
       { file, type, onProgress: setProgress },
       {
-        onSuccess: (created) => onChange(created.id),
+        // An image the business already had is simply selected: nothing was uploaded.
+        onSuccess: ({ media: chosen }) => onChange(chosen.id),
         onError: (uploadError) => setProblem(uploadErrorMessage(uploadError)),
         onSettled: () => setProgress(null),
       },
@@ -53,7 +55,7 @@ export function ImagePicker({ label, hint, type, value, onChange, media, uploads
       {hint && <p className="mb-2 text-xs text-slate-500">{hint}</p>}
       <div className="flex flex-wrap items-start gap-3">
         <div className="flex size-24 items-center justify-center overflow-hidden rounded-lg border border-slate-200 bg-slate-50 text-xs text-slate-400">
-          {current ? <img src={current.url} alt={current.altText ?? `${label} (selected)`} className="size-full object-contain" /> : 'None'}
+          {current ? <img {...imageAttributes(current.url, 96)} alt={current.altText ?? `${label} (selected)`} loading="lazy" decoding="async" className="size-full object-contain" /> : 'None'}
         </div>
         <div className="min-w-0 flex-1 space-y-2">
           {options.length > 0 && (
@@ -71,7 +73,7 @@ export function ImagePicker({ label, hint, type, value, onChange, media, uploads
                       item.id === value && 'ring-2 ring-emerald-600',
                     )}
                   >
-                    <img src={item.url} alt="" className="size-full object-cover" />
+                    <img {...imageAttributes(item.url, 56)} alt="" loading="lazy" decoding="async" className="size-full object-cover" />
                   </button>
                 </li>
               ))}

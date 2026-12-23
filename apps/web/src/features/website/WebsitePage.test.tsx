@@ -68,6 +68,8 @@ interface Options {
   failLoad?: boolean;
   saveError?: { status: number; code: string; message: string; details?: { path: string; message: string }[] };
   publishError?: { status: number; code: string; message: string; details?: { path: string; message: string }[] };
+  /** The business's existing image that the duplicate check finds, if any. */
+  duplicate?: WebsiteMediaDto;
   registerError?: { status: number; code: string; message: string; details?: { path: string; message: string }[] };
   preview?: PublicWebsiteDto;
   templateError?: { status: number; code: string; message: string };
@@ -123,8 +125,16 @@ function stubApi(options: Options = {}) {
     }
     if (url.endsWith('/business/website/preview')) return options.preview ? ok(options.preview) : jsonResponse(500, { success: false, error: { code: 'INTERNAL_ERROR', message: 'Preview failed' } });
     if (url.endsWith('/business/website/media') && method === 'GET') return ok(media);
+    if (url.endsWith('/media/check-duplicate')) return ok({ duplicate: options.duplicate ?? null });
     if (url.endsWith('/media/upload-signature'))
-      return ok({ uploadUrl: 'https://api.cloudinary.com/v1_1/demo/image/upload', apiKey: 'key', timestamp: 1, signature: 'sig', folder: 'bookmybox/websites/b1', allowedFormats: 'jpg,jpeg,png,webp', maxFileSizeBytes: 5242880 });
+      return ok({
+        uploadUrl: 'https://api.cloudinary.com/v1_1/demo/image/upload',
+        apiKey: 'key',
+        timestamp: 1,
+        signature: 'sig',
+        params: { asset_folder: 'assets/local/sixers/images', public_id_prefix: 'assets/local/sixers/images', allowed_formats: 'jpg,jpeg,png,webp,avif', tags: 'bmb-tenant-b1', transformation: 'c_limit,h_2560,w_2560' },
+        maxFileSizeBytes: 10485760,
+      });
     if (url.endsWith('/business/website/media') && method === 'POST') {
       if (options.registerError) {
         const { status, ...error } = options.registerError;
@@ -505,11 +515,36 @@ describe('gallery', () => {
     expect(await screen.findByText('Uploaded')).toBeTruthy();
     const form = sent[0];
     expect(form?.get('signature')).toBe('sig');
-    expect(form?.get('folder')).toBe('bookmybox/websites/b1');
-    expect(form?.get('api_secret')).toBeNull();
+    // Exactly the signed fields, nothing else, and never the secret.
+    expect(Object.fromEntries([...(form?.entries() ?? [])].filter(([name]) => name !== 'file'))).toEqual({
+      api_key: 'key',
+      timestamp: '1',
+      signature: 'sig',
+      asset_folder: 'assets/local/sixers/images',
+      public_id_prefix: 'assets/local/sixers/images',
+      allowed_formats: 'jpg,jpeg,png,webp,avif',
+      tags: 'bmb-tenant-b1',
+      transformation: 'c_limit,h_2560,w_2560',
+    });
+    const sign = api.calls.find((call) => call.url.endsWith('/upload-signature'));
+    expect(sign?.body).toEqual({ type: 'GALLERY', contentType: 'image/png', sizeBytes: 1 });
     const register = api.calls.find((call) => call.method === 'POST' && call.url.endsWith('/business/website/media'));
-    expect(register?.body).toEqual({ type: 'GALLERY', publicId: 'bookmybox/websites/b1/abc', altText: null, caption: null });
+    expect(register?.body).toMatchObject({ type: 'GALLERY', publicId: 'bookmybox/websites/b1/abc', altText: null, caption: null, sourceBytes: 1 });
+    expect((register?.body as { sourceSha256?: string }).sourceSha256).toMatch(/^[a-f0-9]{64}$/);
     expect(await screen.findByAltText('new1 alt')).toBeTruthy();
+  });
+
+  it('reuses an image the business already has instead of uploading the same file again', async () => {
+    const existing = image('dup1', 'GALLERY', 0);
+    const api = stubApi({ media: [existing], duplicate: existing });
+    const sent = stubCloudinaryUpload();
+    open('gallery');
+    const input = (await screen.findByLabelText('Choose images to upload')) as HTMLInputElement;
+    fireEvent.change(input, { target: { files: [new File(['same bytes'], 'again.png', { type: 'image/png' })] } });
+    expect(await screen.findByText('Already in your gallery')).toBeTruthy();
+    expect(sent).toHaveLength(0);
+    expect(api.calls.some((call) => call.url.endsWith('/upload-signature'))).toBe(false);
+    expect(api.calls.some((call) => call.method === 'POST' && call.url.endsWith('/business/website/media'))).toBe(false);
   });
 
   it('shows why the API refused an upload, not only "Request validation failed"', async () => {
@@ -518,14 +553,14 @@ describe('gallery', () => {
         status: 400,
         code: 'VALIDATION_ERROR',
         message: 'Request validation failed',
-        details: [{ path: 'publicId', message: 'Images can be up to 5 MB.' }],
+        details: [{ path: 'publicId', message: 'Images can be up to 10 MB.' }],
       },
     });
     stubCloudinaryUpload();
     open('gallery');
     const input = (await screen.findByLabelText('Choose images to upload')) as HTMLInputElement;
     fireEvent.change(input, { target: { files: [new File(['x'], 'night.png', { type: 'image/png' })] } });
-    expect(await screen.findByText('Images can be up to 5 MB.')).toBeTruthy();
+    expect(await screen.findByText('Images can be up to 10 MB.')).toBeTruthy();
     expect(screen.getByText('Failed')).toBeTruthy();
     expect(screen.queryByText('Request validation failed')).toBeNull();
   });
@@ -545,10 +580,10 @@ describe('gallery', () => {
     const input = (await screen.findByLabelText('Choose images to upload')) as HTMLInputElement;
     const pdf = new File(['x'], 'doc.pdf', { type: 'application/pdf' });
     const big = new File([new Uint8Array(10)], 'big.png', { type: 'image/png' });
-    Object.defineProperty(big, 'size', { value: 6 * 1024 * 1024 });
+    Object.defineProperty(big, 'size', { value: 11 * 1024 * 1024 });
     fireEvent.change(input, { target: { files: [pdf, big] } });
-    expect(await screen.findByText('doc.pdf: use a JPG, PNG or WebP image.')).toBeTruthy();
-    expect(await screen.findByText('big.png: images can be up to 5 MB.')).toBeTruthy();
+    expect(await screen.findByText('doc.pdf: use a JPG, PNG, WebP or AVIF image.')).toBeTruthy();
+    expect(await screen.findByText('big.png: images can be up to 10 MB.')).toBeTruthy();
     expect(api.calls.some((call) => call.url.endsWith('/upload-signature'))).toBe(false);
   });
 

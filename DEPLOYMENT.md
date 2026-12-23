@@ -33,7 +33,9 @@ Set these for Production, and for Preview if preview deployments should work:
 |---|---|
 | `MONGODB_URI` | The Atlas connection string. Required for sign-in and every data feature. |
 | `PUBLIC_SITE_ROOT_DOMAIN` | **Leave unset** on the current `bookmyboxcricket.vercel.app` deployment: business websites are then served at `/sites/<slug>`. Set it only after a custom domain is owned and configured (e.g. `bookmybox.in` for `boundarybox.bookmybox.in`). It is read by both the web build and the API, so redeploy after changing it. `vercel.app` and names under it are refused. See [docs/custom-domains.md](./docs/custom-domains.md). |
-| `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | Optional: business website image uploads. Set **all three or none** (the API refuses to start with only some). Without them uploads are disabled and the Website page says so. The secret stays on the server. See [docs/production-readiness.md](./docs/production-readiness.md#3-cloudinary-readiness). |
+| `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | Optional: business website image uploads. Set **all three or none** (the API refuses to start with only some). Without them uploads are disabled and the Website page says so. The secret stays on the server. See [docs/production-readiness.md](./docs/production-readiness.md#3-cloudinary-readiness) and [docs/cloudinary-media.md](./docs/cloudinary-media.md). |
+| `ASSET_ENVIRONMENT` | Optional: `local`, `test`, `preview` or `production`, the asset folder tree (`assets/<environment>/<website>/<images\|videos>`). On Vercel it follows `VERCEL_ENV` (production, preview). Outside Vercel a production server must set it. Never from a request. |
+| `CLOUDINARY_FOLDER_MODE` | Optional: `dynamic` (default) or `fixed`, to match the Cloudinary account's folder mode. |
 | `ALLOW_MISSING_DATABASE` | Only for a UI preview with no database: `true`. Sign-in is then unavailable (the API answers `503 SERVICE_UNAVAILABLE`). Remove it once `MONGODB_URI` is set. |
 
 Do **not** set these:

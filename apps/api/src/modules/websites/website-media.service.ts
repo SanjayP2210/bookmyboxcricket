@@ -1,16 +1,17 @@
 import {
-  MAX_WEBSITE_IMAGE_BYTES,
   MAX_WEBSITE_MEDIA,
-  WEBSITE_IMAGE_FORMATS,
+  type CheckWebsiteMediaDuplicateInput,
   type RegisterWebsiteMediaInput,
   type ReorderWebsiteMediaInput,
   type SignWebsiteUploadInput,
   type UpdateWebsiteMediaInput,
   type WebsiteMediaDto,
+  type WebsiteMediaDuplicateDto,
   type WebsiteUploadSignatureDto,
 } from '@bookmyboxcricket/shared';
 import { websiteConfigSchema } from '@bookmyboxcricket/shared';
 import { Types } from 'mongoose';
+import { env } from '../../config/env.js';
 import { AppError } from '../../utils/app-error.js';
 import type { RequestContext } from '../../utils/request-context.js';
 import { runInTransaction } from '../../utils/transaction.js';
@@ -24,6 +25,8 @@ import {
   tenantUploadFolder,
   type CloudinaryConfig,
 } from './cloudinary.client.js';
+import { currentMediaEnvironment, getWebsiteMediaFolder, tenantMediaTag } from './media-folders.js';
+import { buildImageUploadSpec, verifyImageAsset } from './media-policy.js';
 import { assertWebsiteUniqueIndexes } from './website-index-guard.js';
 import { WebsiteMedia } from './website-media.model.js';
 import { toWebsiteMediaDto } from './websites.mapper.js';
@@ -38,8 +41,6 @@ function requireCloudinary(): CloudinaryConfig {
   return config;
 }
 
-const ALLOWED_FORMATS: readonly string[] = WEBSITE_IMAGE_FORMATS;
-
 function isDuplicateKey(error: unknown): boolean {
   return error instanceof Error && 'code' in error && error.code === 11000;
 }
@@ -52,16 +53,46 @@ export async function listMedia(tenant: TenantContext, actorId: string, context:
   return media.map(toWebsiteMediaDto);
 }
 
-/** Signed parameters for a direct upload into this business's own folder. Needs credentials; otherwise 503. */
+/**
+ * Signed parameters for a direct upload into this website's own folder. The folder comes from the server's environment
+ * and the signed-in business's website slug, never from the request. Needs credentials; otherwise 503.
+ */
 export async function signUpload(
   tenant: TenantContext,
   actorId: string,
-  _input: SignWebsiteUploadInput,
+  input: SignWebsiteUploadInput,
   context: RequestContext,
 ): Promise<WebsiteUploadSignatureDto> {
   const config = requireCloudinary();
-  await ensureWebsite(tenant, actorId, context);
-  return createUploadSignature(config, tenantUploadFolder(tenant.tenantId.toString()));
+  const website = await ensureWebsite(tenant, actorId, context);
+  const spec = buildImageUploadSpec(
+    { tenantId: tenant.tenantId.toString(), websiteSlug: website.slug, environment: currentMediaEnvironment(), folderMode: env.CLOUDINARY_FOLDER_MODE },
+    { mediaType: input.type, contentType: input.contentType, sizeBytes: input.sizeBytes },
+  );
+  return createUploadSignature(config, spec);
+}
+
+/**
+ * The business's existing image of this type for the same file, if it has one, so the browser can reuse it instead of
+ * uploading the same bytes again. Looked up inside the tenant and website only; never across businesses. The match is on
+ * the fingerprint and size the browser reported when it registered that image.
+ */
+export async function checkDuplicate(
+  tenant: TenantContext,
+  actorId: string,
+  input: CheckWebsiteMediaDuplicateInput,
+  context: RequestContext,
+): Promise<WebsiteMediaDuplicateDto> {
+  const website = await ensureWebsite(tenant, actorId, context);
+  const media = await WebsiteMedia.findOne({
+    tenantId: tenant.tenantId,
+    businessWebsiteId: website._id,
+    type: input.type,
+    archivedAt: null,
+    sourceSha256: input.sha256,
+    sourceBytes: input.bytes,
+  }).lean();
+  return { duplicate: media ? toWebsiteMediaDto(media) : null };
 }
 
 /**
@@ -75,20 +106,23 @@ export async function registerMedia(
   context: RequestContext,
 ): Promise<WebsiteMediaDto> {
   const config = requireCloudinary();
-  const folder = tenantUploadFolder(tenant.tenantId.toString());
-  if (!input.publicId.startsWith(`${folder}/`)) {
-    throw AppError.forbidden('This image was not uploaded for your business.');
-  }
+  const tenantId = tenant.tenantId.toString();
   // Checked before Cloudinary is asked anything, so a refusal leaves no half-registered image.
   await assertWebsiteUniqueIndexes();
 
   const website = await ensureWebsite(tenant, actorId, context);
+  // The public id must sit in this website's images folder in this environment (or in the business's legacy folder).
+  const websiteFolder = getWebsiteMediaFolder({ environment: currentMediaEnvironment(), websiteSlug: website.slug, mediaType: 'images' });
+  const inWebsiteFolder = input.publicId.startsWith(`${websiteFolder}/`);
+  if (!inWebsiteFolder && !input.publicId.startsWith(`${tenantUploadFolder(tenantId)}/`)) {
+    throw AppError.forbidden('This image was not uploaded for your business.');
+  }
   const count = await WebsiteMedia.countDocuments({ tenantId: tenant.tenantId, businessWebsiteId: website._id, archivedAt: null });
   if (count >= MAX_WEBSITE_MEDIA) {
     throw AppError.conflict(`A website can hold up to ${MAX_WEBSITE_MEDIA} images. Delete one first.`);
   }
 
-  const asset = await fetchCloudinaryAsset(config, input.publicId);
+  const asset = await fetchCloudinaryAsset(config, input.publicId, 'image');
   if (!asset) throw AppError.validation([{ path: 'publicId', message: 'The image was not found. Upload it again.' }]);
 
   const secureHost = (() => {
@@ -103,13 +137,13 @@ export async function registerMedia(
   if (!secureHost || secureHost.protocol !== 'https:' || secureHost.hostname !== 'res.cloudinary.com') {
     throw reject('This is not a valid image.');
   }
-  if (!ALLOWED_FORMATS.includes(asset.format)) {
-    await destroyCloudinaryAsset(config, asset.publicId);
-    throw reject(`Use a ${WEBSITE_IMAGE_FORMATS.join(', ').toUpperCase()} image.`);
-  }
-  if (asset.bytes > MAX_WEBSITE_IMAGE_BYTES) {
-    await destroyCloudinaryAsset(config, asset.publicId);
-    throw reject(`Images can be up to ${MAX_WEBSITE_IMAGE_BYTES / (1024 * 1024)} MB.`);
+  // A website-folder asset must carry the tag that was signed into its upload for this business: a slug that was freed
+  // and taken by another business would otherwise let that business claim the previous owner's unregistered uploads.
+  if (inWebsiteFolder && !asset.tags.includes(tenantMediaTag(tenantId))) throw AppError.forbidden('This image was not uploaded for your business.');
+  const violation = verifyImageAsset(asset);
+  if (violation) {
+    if (violation.destroy) await destroyCloudinaryAsset(config, asset.publicId);
+    throw reject(violation.message);
   }
 
   let displayOrder = 0;
@@ -135,6 +169,8 @@ export async function registerMedia(
       height: asset.height,
       altText: input.altText,
       caption: input.caption,
+      sourceSha256: input.sourceSha256 ?? null,
+      sourceBytes: input.sourceBytes ?? null,
       displayOrder,
       uploadedBy: new Types.ObjectId(actorId),
     });

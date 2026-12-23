@@ -96,7 +96,7 @@ export function AppearanceSection({ draft, onChange, errors, media, mediaError, 
           />
         </div>
       </Card>
-      <Card title="Images" description="JPG, PNG or WebP, up to 5 MB. New uploads are saved to your image library straight away; choosing one is part of the draft.">
+      <Card title="Images" description="JPG, PNG, WebP or AVIF, up to 10 MB. New uploads are saved to your image library straight away; choosing one is part of the draft.">
         {mediaError && <Alert tone="error" className="mb-4">{mediaError}</Alert>}
         <div className="grid gap-6 lg:grid-cols-2">
           <ImagePicker

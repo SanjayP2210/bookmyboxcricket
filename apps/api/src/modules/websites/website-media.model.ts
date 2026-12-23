@@ -18,6 +18,13 @@ export interface WebsiteMediaRecord {
   height: number | null;
   altText: string | null;
   caption: string | null;
+  /**
+   * SHA-256 and byte size of the file the browser uploaded (before Cloudinary's incoming transformation), only to stop the
+   * same file being uploaded twice into one website. Reported by the browser, so a hint, never proof. Null on images
+   * registered before this existed.
+   */
+  sourceSha256: string | null;
+  sourceBytes: number | null;
   /** Position in the gallery (0-based). Other types keep 0. */
   displayOrder: number;
   /**
@@ -48,6 +55,8 @@ const websiteMediaSchema = new Schema<WebsiteMediaRecord>(
     height: { type: Number, default: null, min: 1 },
     altText: { type: String, default: null, trim: true, maxlength: 150 },
     caption: { type: String, default: null, trim: true, maxlength: 200 },
+    sourceSha256: { type: String, default: null, match: [/^[a-f0-9]{64}$/, 'Invalid file fingerprint'] },
+    sourceBytes: { type: Number, default: null, min: 1 },
     displayOrder: { type: Number, required: true, default: 0, min: 0 },
     archivedAt: { type: Date, default: null },
     uploadedBy: { type: Schema.Types.ObjectId, ref: 'User', default: null },

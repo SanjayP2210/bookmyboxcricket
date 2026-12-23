@@ -87,3 +87,37 @@ describe('parseEnv', () => {
     expect(() => parseEnv({ VERCEL: '1' })).toThrow(/MONGODB_URI is required/);
   });
 });
+
+describe('parseEnv asset environment', () => {
+  const db = { MONGODB_URI: 'mongodb+srv://cluster.example.net/bookmyboxcricket' };
+
+  it('maps development and test to their own asset trees', () => {
+    expect(parseEnv({}).ASSET_ENVIRONMENT).toBe('local');
+    expect(parseEnv({ NODE_ENV: 'test' }).ASSET_ENVIRONMENT).toBe('test');
+  });
+
+  it('follows the Vercel environment, so a preview never writes into production', () => {
+    expect(parseEnv({ VERCEL: '1', VERCEL_ENV: 'production', ...db }).ASSET_ENVIRONMENT).toBe('production');
+    expect(parseEnv({ VERCEL: '1', VERCEL_ENV: 'preview', ...db }).ASSET_ENVIRONMENT).toBe('preview');
+    expect(parseEnv({ VERCEL: '1', VERCEL_ENV: 'development', ...db }).ASSET_ENVIRONMENT).toBe('local');
+  });
+
+  it('never assumes production: a production server outside Vercel must say so', () => {
+    expect(parseEnv({ NODE_ENV: 'production', ...db }).ASSET_ENVIRONMENT).toBeUndefined();
+    expect(parseEnv({ VERCEL: '1', ...db }).ASSET_ENVIRONMENT).toBeUndefined();
+    expect(parseEnv({ NODE_ENV: 'production', ASSET_ENVIRONMENT: 'production', ...db }).ASSET_ENVIRONMENT).toBe('production');
+  });
+
+  it('lets an explicit value win, treats empty as unset and rejects anything unknown', () => {
+    expect(parseEnv({ VERCEL: '1', VERCEL_ENV: 'production', ASSET_ENVIRONMENT: 'preview', ...db }).ASSET_ENVIRONMENT).toBe('preview');
+    expect(parseEnv({ ASSET_ENVIRONMENT: '' }).ASSET_ENVIRONMENT).toBe('local');
+    expect(() => parseEnv({ ASSET_ENVIRONMENT: 'staging' })).toThrow(/ASSET_ENVIRONMENT/);
+    expect(() => parseEnv({ ASSET_ENVIRONMENT: '../production' })).toThrow(/ASSET_ENVIRONMENT/);
+  });
+
+  it('defaults the folder mode to dynamic and accepts only the two Cloudinary modes', () => {
+    expect(parseEnv({}).CLOUDINARY_FOLDER_MODE).toBe('dynamic');
+    expect(parseEnv({ CLOUDINARY_FOLDER_MODE: 'fixed' }).CLOUDINARY_FOLDER_MODE).toBe('fixed');
+    expect(() => parseEnv({ CLOUDINARY_FOLDER_MODE: 'other' })).toThrow(/CLOUDINARY_FOLDER_MODE/);
+  });
+});

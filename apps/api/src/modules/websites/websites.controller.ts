@@ -1,5 +1,6 @@
 import {
   applyWebsiteTemplateSchema,
+  checkWebsiteMediaDuplicateSchema,
   registerWebsiteMediaSchema,
   reorderWebsiteMediaSchema,
   signWebsiteUploadSchema,
@@ -8,6 +9,7 @@ import {
   type BusinessWebsiteDto,
   type PublicWebsiteDto,
   type WebsiteMediaDto,
+  type WebsiteMediaDuplicateDto,
   type WebsiteUploadSignatureDto,
 } from '@bookmyboxcricket/shared';
 import type { RequestHandler } from 'express';
@@ -76,6 +78,14 @@ export const signUpload: RequestHandler = async (req, res) => {
   sendSuccess<WebsiteUploadSignatureDto>(
     res,
     await mediaService.signUpload(getTenant(req), getAuth(req).user.id, input, getRequestContext(req)),
+  );
+};
+
+export const checkMediaDuplicate: RequestHandler = async (req, res) => {
+  const input = checkWebsiteMediaDuplicateSchema.parse(req.body);
+  sendSuccess<WebsiteMediaDuplicateDto>(
+    res,
+    await mediaService.checkDuplicate(getTenant(req), getAuth(req).user.id, input, getRequestContext(req)),
   );
 };
 
