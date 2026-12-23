@@ -10,7 +10,7 @@ import { env } from '../../config/env.js';
 import { AppError } from '../../utils/app-error.js';
 
 /**
- * Where uploads go in Cloudinary: `assets/<environment>/<website slug>/<images|videos>`.
+ * Where uploads go in Cloudinary: `bookmybox/<environment>/<website slug>/<images|videos>`.
  *
  * Every part is decided on the server. The environment comes from trusted configuration (`config/env.ts`), the slug
  * from the website of the signed-in business, and the kind from the endpoint. Nothing here reads a request, so a

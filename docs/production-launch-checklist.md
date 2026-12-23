@@ -262,13 +262,13 @@ Do this with a **test business**, never a real customer's.
 
 - [ ] Variables set in Vercel (all three), redeployed.
 - [ ] Website page, Gallery tab: the "uploads are not set up" warning is gone.
-- [ ] Upload a small JPG: progress shows, the image appears, alt text can be edited. In the Cloudinary console it sits under `assets/production/<website slug>/images/` (check `ASSET_ENVIRONMENT`/`VERCEL_ENV` first: a wrong environment would show here) and carries the tag `bmb-tenant-<business id>`.
+- [ ] Upload a small JPG: progress shows, the image appears, alt text can be edited. In the Cloudinary console it sits under `bookmybox/production/<website slug>/images/` (check `ASSET_ENVIRONMENT`/`VERCEL_ENV` first: a wrong environment would show here) and carries the tag `bmb-tenant-<business id>`.
 - [ ] Upload a file over 10 MB: refused with a clear message (browser check first; the server also refuses and deletes it).
 - [ ] Upload a `.gif` or `.svg` (renamed to `.jpg` too): refused.
 - [ ] Reorder two images; delete one: it disappears and is removed from Cloudinary (unless the live site still uses it, in which case it is kept until the next publish).
 - [ ] Publish; open the public page; images load (check the Network tab shows `res.cloudinary.com/.../f_auto,q_auto,c_limit,w_...`). If those requests fail but the original loads, the account restricts transformations: see Known limits in [production-readiness.md](./production-readiness.md#3-cloudinary-readiness).
 - [ ] The upload limits (60 signatures and 60 registrations per person per ten minutes) are covered by automated tests: do not try to reach them in production.
-- [ ] After the test, list the `assets/production/` and `bookmybox/websites/` folders in Cloudinary and delete any leftover test assets.
+- [ ] After the test, list the `bookmybox/production/` and `bookmybox/websites/` folders in Cloudinary and delete any leftover test assets.
 - [ ] Orphan check (do monthly at first): compare the public ids in the Cloudinary folder with `db.website_media.distinct("cloudinaryPublicId")`; delete assets that no record references and are more than a day old.
 
 ## 6. Vercel configuration: manual checks

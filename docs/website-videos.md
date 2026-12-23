@@ -60,7 +60,7 @@ All under `/api/v1/business/website/media`, `website.manage` (`website.view` to 
 | Endpoint | Video behaviour |
 |---|---|
 | `GET /media` | Lists images and videos of the session's business and website. |
-| `POST /media/upload-signature` `{ type: 'VIDEO', contentType?, sizeBytes? }` | Signed fields for `assets/<env>/<slug>/videos`, resource type `video`, the business tag, `mp4,webm`, no incoming transformation. The hints only select the policy and are validated (video types, at most 100 MB). 409 when the library holds 12 videos. |
+| `POST /media/upload-signature` `{ type: 'VIDEO', contentType?, sizeBytes? }` | Signed fields for `bookmybox/<env>/<slug>/videos`, resource type `video`, the business tag, `mp4,webm`, no incoming transformation. The hints only select the policy and are validated (video types, at most 100 MB). 409 when the library holds 12 videos. |
 | `POST /media/check-duplicate` | Same file (SHA-256 and size) already in this business's videos: reuse it. Videos over 64 MB are not fingerprinted in the browser and skip this check. |
 | `POST /media` `{ type: 'VIDEO', publicId, altText, caption, sourceSha256?, sourceBytes? }` | Registers after verification (below). |
 | `PATCH /media/:id`, `DELETE /media/:id` | Title and description; delete (refused while the draft chooses the video; archived while the live site uses it). |

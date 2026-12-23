@@ -124,7 +124,7 @@ async function seedMix() {
   await seed({ slug: 'live-only', draft: notUsingVideos(), live: usingVideos() });
   await seed({ slug: 'plain', draft: notUsingVideos(), live: notUsingVideos() });
   await WebsiteMedia.collection.insertMany([
-    { tenantId: new Types.ObjectId(), businessWebsiteId: new Types.ObjectId(), type: 'VIDEO', cloudinaryPublicId: 'assets/test/a/videos/one', secureUrl: 'https://res.cloudinary.com/demo/video/upload/v1/one.mp4', format: 'mp4', bytes: 5, createdAt: T0, updatedAt: T0 },
+    { tenantId: new Types.ObjectId(), businessWebsiteId: new Types.ObjectId(), type: 'VIDEO', cloudinaryPublicId: 'bookmybox/test/a/videos/one', secureUrl: 'https://res.cloudinary.com/demo/video/upload/v1/one.mp4', format: 'mp4', bytes: 5, createdAt: T0, updatedAt: T0 },
     { tenantId: new Types.ObjectId(), businessWebsiteId: new Types.ObjectId(), type: 'GALLERY', cloudinaryPublicId: 'x/img', secureUrl: 'https://res.cloudinary.com/demo/image/upload/v1/img.jpg', format: 'jpg', bytes: 5, createdAt: T0, updatedAt: T0 },
   ]);
 }

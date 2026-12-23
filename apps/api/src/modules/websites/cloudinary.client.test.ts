@@ -13,20 +13,20 @@ afterEach(() => vi.unstubAllGlobals());
 
 describe('fetchCloudinaryAsset', () => {
   it('reads an image from the image resource endpoint, with tags when present and none when Cloudinary omits them', async () => {
-    const fetchMock = stubFetch({ public_id: 'assets/test/x/images/a', resource_type: 'image', format: 'JPG', bytes: 10, width: 4, height: 3, secure_url: 'https://res.cloudinary.com/demo-cloud/image/upload/v1/a.jpg', tags: ['bmb-tenant-1', 7] });
-    const asset = await fetchCloudinaryAsset(CONFIG, 'assets/test/x/images/a');
+    const fetchMock = stubFetch({ public_id: 'bookmybox/test/x/images/a', resource_type: 'image', format: 'JPG', bytes: 10, width: 4, height: 3, secure_url: 'https://res.cloudinary.com/demo-cloud/image/upload/v1/a.jpg', tags: ['bmb-tenant-1', 7] });
+    const asset = await fetchCloudinaryAsset(CONFIG, 'bookmybox/test/x/images/a');
     expect(asset).toMatchObject({ format: 'jpg', tags: ['bmb-tenant-1'], duration: null, bytes: 10 });
-    expect(fetchMock.mock.calls[0]?.[0]).toBe('https://api.cloudinary.com/v1_1/demo-cloud/resources/image/upload/assets/test/x/images/a');
+    expect(fetchMock.mock.calls[0]?.[0]).toBe('https://api.cloudinary.com/v1_1/demo-cloud/resources/image/upload/bookmybox/test/x/images/a');
 
     stubFetch({ public_id: 'a', resource_type: 'image', format: 'png', bytes: 1, secure_url: 'https://res.cloudinary.com/x/image/upload/a.png' });
     expect((await fetchCloudinaryAsset(CONFIG, 'a'))?.tags).toEqual([]);
   });
 
   it('asks for media metadata for a video, which is where its duration comes from', async () => {
-    const fetchMock = stubFetch({ public_id: 'assets/test/x/videos/v', resource_type: 'video', format: 'mp4', bytes: 99, width: 1920, height: 1080, duration: 48.5, secure_url: 'https://res.cloudinary.com/demo-cloud/video/upload/v1/v.mp4' });
-    const asset = await fetchCloudinaryAsset(CONFIG, 'assets/test/x/videos/v', 'video');
+    const fetchMock = stubFetch({ public_id: 'bookmybox/test/x/videos/v', resource_type: 'video', format: 'mp4', bytes: 99, width: 1920, height: 1080, duration: 48.5, secure_url: 'https://res.cloudinary.com/demo-cloud/video/upload/v1/v.mp4' });
+    const asset = await fetchCloudinaryAsset(CONFIG, 'bookmybox/test/x/videos/v', 'video');
     expect(asset?.duration).toBe(48.5);
-    expect(fetchMock.mock.calls[0]?.[0]).toBe('https://api.cloudinary.com/v1_1/demo-cloud/resources/video/upload/assets/test/x/videos/v?media_metadata=true');
+    expect(fetchMock.mock.calls[0]?.[0]).toBe('https://api.cloudinary.com/v1_1/demo-cloud/resources/video/upload/bookmybox/test/x/videos/v?media_metadata=true');
   });
 
   it('returns null for an unknown asset and a 503 when Cloudinary fails', async () => {
