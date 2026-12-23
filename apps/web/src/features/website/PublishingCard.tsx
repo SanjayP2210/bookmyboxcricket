@@ -4,7 +4,7 @@ import {
   type BusinessWebsiteDto,
   type WebsiteStatus,
 } from '@bookmyboxcricket/shared';
-import { Eye, Globe, GlobeLock } from 'lucide-react';
+import { ExternalLink, Eye, Globe, GlobeLock } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { Alert } from '@/components/ui/Alert';
@@ -84,7 +84,23 @@ export function PublishingCard({ website, dirty, canPublish }: PublishingCardPro
             <Badge>Not published yet</Badge>
           )}
         </DetailRow>
-        <DetailRow label="Public address">/sites/{website.slug}</DetailRow>
+        <DetailRow label="Public website">
+          {live ? (
+            <a
+              href={`/sites/${website.slug}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              title={`Open /sites/${website.slug} in a new tab`}
+              className="inline-flex items-center gap-1.5 text-emerald-700 hover:text-emerald-800 hover:underline"
+            >
+              <ExternalLink className="size-4" aria-hidden="true" />
+              Open site
+              <span className="sr-only"> (opens in a new tab)</span>
+            </a>
+          ) : (
+            <span className="font-normal text-slate-500">Available once published</span>
+          )}
+        </DetailRow>
       </dl>
 
       {suspended && (
