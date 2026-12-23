@@ -1,4 +1,6 @@
 import {
+  toStoredPublishedContent,
+  toStoredWebsiteConfig,
   websiteConfigSchema,
   websiteSlugSchema,
   type ApiErrorDetail,
@@ -112,8 +114,8 @@ export async function publishTenantWebsite(tenantId: Types.ObjectId, by: Website
 
     const snapshot: PublishedWebsite = {
       version: 1,
-      content: built.content,
-      sourceConfig: config,
+      content: toStoredPublishedContent(built.content),
+      sourceConfig: toStoredWebsiteConfig(config),
       mediaIds: built.mediaIds,
       galleryMediaIds: built.galleryMediaIds,
     };

@@ -122,6 +122,7 @@ const WebsitePreviewPage = lazy(() =>
 const TemplatePreviewPage = lazy(() =>
   import('@/features/website/templates/TemplatePreviewPage').then((m) => ({ default: m.TemplatePreviewPage })),
 );
+const ReviewsPage = lazy(() => import('@/features/reviews/ReviewsPage').then((m) => ({ default: m.ReviewsPage })));
 const WebsitePage = lazy(() => import('@/features/website/WebsitePage').then((m) => ({ default: m.WebsitePage })));
 const PublicSitePage = lazy(() => import('@/features/public-site/PublicSitePage').then((m) => ({ default: m.PublicSitePage })));
 const SettingsPage = lazy(() => import('@/features/settings/SettingsPage').then((m) => ({ default: m.SettingsPage })));
@@ -284,6 +285,17 @@ export const router = createBrowserRouter([
           </RequireWebsiteAccess>
         ),
         handle: title('Template preview'),
+      },
+      {
+        path: 'business/reviews',
+        element: (
+          <RequireWebsiteAccess>
+            <RequireAuth permission="website.reviews.manage" redirectTo="/">
+              <ReviewsPage />
+            </RequireAuth>
+          </RequireWebsiteAccess>
+        ),
+        handle: title('Reviews'),
       },
       { path: 'settings', element: <SettingsPage />, handle: title('Settings') },
       { path: BUSINESS_PROFILE_PATH, element: <BusinessProfilePage />, handle: title('Profile') },

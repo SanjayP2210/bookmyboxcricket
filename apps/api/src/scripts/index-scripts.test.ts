@@ -387,17 +387,17 @@ describe('npm run db:indexes: progress reporting', () => {
       const r = recorder();
       expect(await runIndexSync(OK, environment, { connect: r.connect, log: r.log })).toBe(0);
 
-      expect(r.lines.filter((line) => line.startsWith('[db] PRESENT'))).toHaveLength(45);
+      expect(r.lines.filter((line) => line.startsWith('[db] PRESENT'))).toHaveLength(46);
       const missing = ['business_websites.slug_1', 'business_websites.hostname_1', 'website_media.cloudinaryPublicId_1'];
       expect(labelsOf(r.text(), 'Creating').sort()).toEqual([...missing].sort());
       expect(labelsOf(r.text(), 'Created').sort()).toEqual([...missing].sort());
       for (const label of missing) {
         const started = r.lines.findIndex((line) => line.startsWith(`[db] Creating ${label} ...`));
         const finished = r.lines.findIndex((line) => line === `[db] Created ${label}`);
-        expect(started, label).toBeGreaterThan(r.lines.findIndex((line) => line.includes('45 present, 3 missing')));
+        expect(started, label).toBeGreaterThan(r.lines.findIndex((line) => line.includes('46 present, 3 missing')));
         expect(finished, label).toBeGreaterThan(started);
       }
-      expect(r.lines).toContain('[db] Summary: 45 already present, 3 created now, 0 missing.');
+      expect(r.lines).toContain('[db] Summary: 46 already present, 3 created now, 0 missing.');
       expect(r.lines.at(-1)).toBe('[db] Indexes are in place.');
     });
   });
@@ -405,7 +405,7 @@ describe('npm run db:indexes: progress reporting', () => {
   it('reports when there is nothing to create', async () => {
     const r = recorder();
     expect(await runIndexSync(OK, environment, { connect: r.connect, log: r.log })).toBe(0);
-    expect(r.lines).toContain('[db] Summary: 48 already present, 0 created now, 0 missing.');
+    expect(r.lines).toContain('[db] Summary: 49 already present, 0 created now, 0 missing.');
     expect(r.text()).toMatch(/Every index is already in place/);
     expect(labelsOf(r.text(), 'Creating')).toEqual([]);
   });
@@ -455,7 +455,7 @@ describe('npm run db:indexes: progress reporting', () => {
       const createdAgain = labelsOf(again.text(), 'Created');
       expect(createdAgain).toHaveLength(4);
       expect(createdAgain.filter((label) => createdFirst.includes(label))).toEqual([]);
-      expect(again.lines).toContain('[db] Summary: 44 already present, 4 created now, 0 missing.');
+      expect(again.lines).toContain('[db] Summary: 45 already present, 4 created now, 0 missing.');
       expect(again.lines.at(-1)).toBe('[db] Indexes are in place.');
 
       const third = recorder();

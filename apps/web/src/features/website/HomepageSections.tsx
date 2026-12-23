@@ -1,4 +1,4 @@
-import { MAX_WHY_CHOOSE_US_ITEMS, WEBSITE_SECTION_LABELS, type WebsiteSection } from '@bookmyboxcricket/shared';
+import { DEFAULT_REVIEWS_HEADING, MAX_WHY_CHOOSE_US_ITEMS, WEBSITE_SECTION_LABELS, type WebsiteSection } from '@bookmyboxcricket/shared';
 import { ArrowDown, ArrowUp, Plus, X } from 'lucide-react';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
@@ -64,6 +64,33 @@ export function HomepageSections({ draft, onChange, errors, canManage }: Section
               );
             })}
           </ol>
+        </fieldset>
+      </Card>
+
+      <Card
+        title="Customer reviews"
+        description="Visitors can rate and review your business. Reviews appear only after you approve them under Reviews, and never need a republish. Switch the section on above."
+      >
+        <fieldset disabled={!canManage} className="grid max-w-2xl gap-4">
+          <legend className="sr-only">Customer reviews section</legend>
+          <TextField
+            id="website-reviews-heading"
+            label="Section heading"
+            maxLength={80}
+            value={draft.reviews.heading}
+            error={errors['reviews.heading']}
+            hint={`Leave empty to show “${DEFAULT_REVIEWS_HEADING}”.`}
+            onChange={(value) => onChange({ reviews: { ...draft.reviews, heading: textOrNull(value) } })}
+          />
+          <TextField
+            id="website-reviews-description"
+            label="Section description (optional)"
+            maxLength={200}
+            multiline
+            value={draft.reviews.description}
+            error={errors['reviews.description']}
+            onChange={(value) => onChange({ reviews: { ...draft.reviews, description: textOrNull(value) } })}
+          />
         </fieldset>
       </Card>
 

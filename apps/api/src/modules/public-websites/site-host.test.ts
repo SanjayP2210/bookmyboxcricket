@@ -6,6 +6,7 @@ import { createTestUser, expectData, expectError, TestAgent, useTestApp } from '
 import { Business } from '../businesses/businesses.model.js';
 import { nextEmail, setupPublishable } from '../websites/website-test-helpers.js';
 import { BusinessWebsite, hostnameIs } from '../websites/websites.model.js';
+import { getPublicWebsiteByHost, siteHostFilter } from './public-websites.service.js';
 
 const { baseUrl } = useTestApp();
 
@@ -206,7 +207,7 @@ describe('host header manipulation', { timeout: 30_000 }, () => {
     await publishedWithHostname(admin, 'Sixers Arena', 'sixers.bookmybox.in');
     const response = await site('sixers.bookmybox.in', { Cookie: 'bmb_session=forged' });
     expect(Object.keys(hostData(response)).sort()).toEqual(
-      ['about', 'bookingUrl', 'businessName', 'contact', 'facilities', 'favicon', 'gallery', 'hero', 'logo', 'primaryColor', 'publishedAt', 'secondaryColor', 'sections', 'seo', 'slug', 'tagline', 'theme', 'whyChooseUs'],
+      ['about', 'bookingUrl', 'businessName', 'contact', 'facilities', 'favicon', 'gallery', 'hero', 'logo', 'primaryColor', 'publishedAt', 'reviews', 'secondaryColor', 'sections', 'seo', 'slug', 'tagline', 'theme', 'whyChooseUs'],
     );
   });
 });
@@ -250,5 +251,33 @@ describe('the current Vercel domain (bookmyboxcricket.vercel.app)', { timeout: 3
     const admin = await platformAdmin();
     await publishedWithHostname(admin, 'Sixers Arena', 'sixers.bookmybox.in');
     await expectAdminDomainBehaviour();
+  });
+});
+
+describe('getPublicWebsiteByHost', () => {
+  const UNUSABLE_HOSTS = [null, '', 'bookmybox.in', 'deep.sixers.bookmybox.in', 'sixers.example.com'];
+
+  it('returns a rejected promise for a host it cannot serve, and never throws before returning one', async () => {
+    env.PUBLIC_SITE_ROOT_DOMAIN = 'bookmybox.in';
+    for (const host of UNUSABLE_HOSTS) {
+      let result: Promise<unknown> | undefined;
+      expect(() => {
+        result = getPublicWebsiteByHost(host);
+      }, String(host)).not.toThrow();
+      await expect(result, String(host)).rejects.toMatchObject({ statusCode: 404 });
+    }
+    // Without a root domain no host is usable at all.
+    env.PUBLIC_SITE_ROOT_DOMAIN = undefined;
+    let result: Promise<unknown> | undefined;
+    expect(() => {
+      result = getPublicWebsiteByHost('sixers.bookmybox.in');
+    }).not.toThrow();
+    await expect(result).rejects.toMatchObject({ statusCode: 404 });
+  });
+
+  it('builds a lookup filter only for exactly one label under the root domain', () => {
+    env.PUBLIC_SITE_ROOT_DOMAIN = 'bookmybox.in';
+    for (const host of UNUSABLE_HOSTS) expect(siteHostFilter(host), String(host)).toBeNull();
+    expect(siteHostFilter('Sixers.BookMyBox.in')).toEqual(hostnameIs('sixers.bookmybox.in'));
   });
 });

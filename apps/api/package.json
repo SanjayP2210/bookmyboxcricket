@@ -17,6 +17,7 @@
     "db:indexes": "tsx src/scripts/sync-indexes.ts",
     "db:check-indexes": "tsx src/scripts/check-indexes.ts",
     "db:seed:demo-websites": "tsx src/scripts/seed-demo-websites.ts",
+    "db:website-reviews-compat": "tsx src/scripts/website-reviews-compat.ts",
     "db:index:payments": "tsx src/scripts/payments-index.ts",
     "db:reconcile:bookings": "tsx src/scripts/reconcile-bookings.ts",
     "db:backfill:balance": "tsx src/scripts/backfill-balances.ts",

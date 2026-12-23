@@ -4,6 +4,7 @@ import { noStore } from '../../middleware/no-store.js';
 import { requireDatabase } from '../../middleware/require-database.js';
 import { requireTenant, requireWebsiteAccess } from '../../middleware/tenant.js';
 import { websiteMediaRateLimit } from './website-media.rate-limit.js';
+import { deleteReview, getReviewsSummary, listReviews, updateReviewStatus } from '../website-reviews/website-reviews.controller.js';
 import {
   applyTemplate,
   deleteMedia,
@@ -30,6 +31,7 @@ websitesRouter.use(requireDatabase, noStore, requireAuth, requireTenant, require
 const canView = requirePermission('website.view');
 const canManage = requirePermission('website.manage');
 const canPublish = requirePermission('website.publish');
+const canManageReviews = requirePermission('website.reviews.manage');
 
 websitesRouter.get('/', canView, getWebsite);
 websitesRouter.put('/', canManage, updateWebsite);
@@ -38,6 +40,11 @@ websitesRouter.put('/template', canManage, applyTemplate);
 websitesRouter.get('/preview', canView, previewWebsite);
 websitesRouter.post('/publish', canPublish, publishWebsite);
 websitesRouter.post('/unpublish', canPublish, unpublishWebsite);
+// Customer review moderation: its own permission, scoped to the session's business like everything here.
+websitesRouter.get('/reviews', canManageReviews, listReviews);
+websitesRouter.get('/reviews/summary', canManageReviews, getReviewsSummary);
+websitesRouter.patch('/reviews/:id/status', canManageReviews, updateReviewStatus);
+websitesRouter.delete('/reviews/:id', canManageReviews, deleteReview);
 websitesRouter.get('/media', canView, listMedia);
 // The two endpoints that call Cloudinary are rate limited, after the permission check.
 websitesRouter.post('/media/upload-signature', canManage, websiteMediaRateLimit('sign'), signUpload);

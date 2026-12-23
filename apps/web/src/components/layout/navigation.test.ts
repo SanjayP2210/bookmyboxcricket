@@ -57,7 +57,7 @@ describe('mobile tabs', () => {
   it('puts every other page the role may open under More', () => {
     const more = (role: Parameters<typeof getBusinessPermissions>[0]) =>
       getSectionsWithoutTab(forRole(role)).flatMap((section) => section.items.map((item) => item.label));
-    expect(more('BUSINESS_OWNER')).toEqual(['Import Bookings', 'Daily Schedule', 'Facilities', 'Reports', 'Website']);
+    expect(more('BUSINESS_OWNER')).toEqual(['Import Bookings', 'Daily Schedule', 'Facilities', 'Reports', 'Website', 'Reviews']);
     expect(more('FACILITY_MANAGER')).toEqual(['Daily Schedule', 'Facilities', 'Reports']);
     expect(more('STAFF')).toEqual(['Daily Schedule', 'Facilities']);
   });

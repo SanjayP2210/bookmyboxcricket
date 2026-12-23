@@ -11,6 +11,8 @@ interface DialogProps {
   description?: ReactNode;
   children?: ReactNode;
   footer: ReactNode;
+  /** While true, Escape does not close the dialog (for example while something is being sent). Off by default. */
+  locked?: boolean;
 }
 
 /**
@@ -19,7 +21,7 @@ interface DialogProps {
  * Every dialog of the app uses it, so it fits any screen: never wider or taller than what can be seen, with the title
  * and the buttons always in reach while the content between them scrolls.
  */
-export function Dialog({ open, onClose, title, description, children, footer }: DialogProps) {
+export function Dialog({ open, onClose, title, description, children, footer, locked = false }: DialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const descriptionId = useId();
@@ -43,7 +45,13 @@ export function Dialog({ open, onClose, title, description, children, footer }: 
       aria-describedby={description ? descriptionId : undefined}
       onCancel={(event) => {
         event.preventDefault();
-        onClose();
+        if (!locked) onClose();
+      }}
+      onClose={() => {
+        // Some browsers close a dialog even though its cancel was refused (Chrome does after a second Escape with no
+        // interaction in between). A locked dialog is shown again, so what is in progress is never hidden.
+        const dialog = ref.current;
+        if (open && locked && dialog && !dialog.open) dialog.showModal();
       }}
       onSubmit={(event) => event.stopPropagation()}
       className={cn(

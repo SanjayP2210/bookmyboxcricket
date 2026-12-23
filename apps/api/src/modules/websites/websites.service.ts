@@ -2,6 +2,7 @@ import {
   isReservedWebsiteSlug,
   isSelectableWebsiteTemplate,
   type ApplyWebsiteTemplateInput,
+  toStoredWebsiteConfig,
   websiteConfigSchema,
   type ApiErrorDetail,
   type BusinessWebsiteDto,
@@ -81,7 +82,7 @@ async function getOrCreateWebsite(tenant: TenantContext, actorId: string, contex
         tenantId: tenant.tenantId,
         slug: candidateSlug(base, attempt),
         status: 'DRAFT',
-        draft: defaultConfig(tenant.business.name),
+        draft: toStoredWebsiteConfig(defaultConfig(tenant.business.name)),
         createdBy: actor,
         updatedBy: actor,
       });
@@ -113,7 +114,11 @@ export function ensureWebsite(tenant: TenantContext, actorId: string, context: R
 /** True when the saved draft (or the gallery) differs from what is live. Always false before the first publish. */
 export async function hasUnpublishedWebsiteChanges(website: WebsiteDoc): Promise<boolean> {
   if (!website.published) return false;
-  if (JSON.stringify(websiteConfigSchema.parse(website.draft)) !== JSON.stringify(website.published.sourceConfig)) return true;
+  // Both sides are read through the schema and compared in stored form, so a snapshot published before a setting existed
+  // (no `reviews` yet) is not reported as changed merely because the draft now carries that setting's default.
+  const published = websiteConfigSchema.safeParse(website.published.sourceConfig);
+  const live = published.success ? toStoredWebsiteConfig(published.data) : website.published.sourceConfig;
+  if (JSON.stringify(toStoredWebsiteConfig(websiteConfigSchema.parse(website.draft))) !== JSON.stringify(live)) return true;
   const gallery = await WebsiteMedia.find({
     tenantId: website.tenantId,
     businessWebsiteId: website._id,
@@ -196,8 +201,10 @@ async function validateReferences(tenantId: Types.ObjectId, websiteId: Types.Obj
 
 const CONFIG_KEYS = Object.keys(websiteConfigSchema.shape) as (keyof WebsiteConfig)[];
 
+/** What differs, compared as stored: a review setting at its default (and absent) is not a change. */
 function changedKeys(before: WebsiteConfig, after: WebsiteConfig): string[] {
-  return CONFIG_KEYS.filter((key) => JSON.stringify(before[key]) !== JSON.stringify(after[key]));
+  const stored = { before: toStoredWebsiteConfig(before), after: toStoredWebsiteConfig(after) };
+  return CONFIG_KEYS.filter((key) => JSON.stringify(stored.before[key]) !== JSON.stringify(stored.after[key]));
 }
 
 export async function updateWebsite(
@@ -235,7 +242,7 @@ export async function updateWebsite(
     // Only the draft, the address and who changed it: `published`, `status` and `hostname` are never written here.
     await BusinessWebsite.updateOne(
       { _id: website._id, tenantId: tenant.tenantId },
-      { $set: { draft: input.config, slug, updatedBy: new Types.ObjectId(actorId) } },
+      { $set: { draft: toStoredWebsiteConfig(input.config), slug, updatedBy: new Types.ObjectId(actorId) } },
       { runValidators: true },
     );
   } catch (error) {

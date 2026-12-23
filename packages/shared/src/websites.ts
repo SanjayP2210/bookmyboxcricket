@@ -25,7 +25,7 @@ export const WEBSITE_STATUS_LABELS: Record<WebsiteStatus, string> = {
 
 // ── Permissions ────────────────────────────────────────────────
 
-export const WEBSITE_BUSINESS_PERMISSIONS = ['website.view', 'website.manage', 'website.publish'] as const satisfies readonly BusinessPermission[];
+export const WEBSITE_BUSINESS_PERMISSIONS = ['website.view', 'website.manage', 'website.publish', 'website.reviews.manage'] as const satisfies readonly BusinessPermission[];
 
 export const WEBSITE_PLATFORM_PERMISSIONS = [
   'platform.websites.view',
@@ -101,6 +101,7 @@ export const WEBSITE_SECTIONS = [
   'GALLERY',
   'WHY_CHOOSE_US',
   'TESTIMONIALS',
+  'REVIEWS',
   'CONTACT',
   'BOOK_NOW',
 ] as const;
@@ -114,6 +115,7 @@ export const WEBSITE_SECTION_LABELS: Record<WebsiteSection, string> = {
   GALLERY: 'Gallery',
   WHY_CHOOSE_US: 'Why choose us',
   TESTIMONIALS: 'Testimonials',
+  REVIEWS: 'Customer reviews',
   CONTACT: 'Contact information',
   BOOK_NOW: 'Book your slot',
 };
@@ -282,6 +284,12 @@ export const websiteSeoSchema = z.strictObject({
   description: optionalText(160),
 });
 
+/** The customer reviews section's own text. Empty falls back to the default heading and no description. */
+export const websiteReviewsSettingsSchema = z.strictObject({
+  heading: optionalText(80),
+  description: optionalText(200),
+});
+
 export const MAX_WEBSITE_FACILITIES = 50;
 export const MAX_WHY_CHOOSE_US_ITEMS = 8;
 
@@ -311,6 +319,7 @@ export const websiteConfigSchema = z
     whyChooseUs: z.array(websiteWhyChooseUsItemSchema).max(MAX_WHY_CHOOSE_US_ITEMS).default([]),
     sections: z.array(websiteSectionConfigSchema).max(WEBSITE_SECTIONS.length).default(() => defaultWebsiteSections()),
     seo: websiteSeoSchema.default(() => websiteSeoSchema.parse({})),
+    reviews: websiteReviewsSettingsSchema.default(() => websiteReviewsSettingsSchema.parse({})),
     /** Where "Book Your Slot" leads. The button shows only when this is set. */
     bookingUrl: optionalUrl,
   })
@@ -328,10 +337,11 @@ export type WebsiteConfig = z.infer<typeof websiteConfigSchema>;
 
 /**
  * Starting order and visibility for a new website. Testimonials start off: they need real testimonial data, which the
- * platform does not hold yet.
+ * platform does not hold yet. Customer reviews start off too: a business opts in, so no existing website gains a
+ * section it did not choose.
  */
 export function defaultWebsiteSections(): WebsiteSectionConfig[] {
-  return WEBSITE_SECTIONS.map((section) => ({ section, enabled: section !== 'TESTIMONIALS' }));
+  return WEBSITE_SECTIONS.map((section) => ({ section, enabled: section !== 'TESTIMONIALS' && section !== 'REVIEWS' }));
 }
 
 // ── Public DTO ─────────────────────────────────────────────────
@@ -381,6 +391,8 @@ export interface PublicWebsiteDto {
   /** Enabled sections only, in display order. */
   sections: WebsiteSection[];
   seo: { title: string | null; description: string | null };
+  /** Text of the customer reviews section; the reviews themselves are fetched live (see website-reviews.ts). */
+  reviews: { heading: string | null; description: string | null };
   /** Null hides the "Book Your Slot" button. */
   bookingUrl: string | null;
   publishedAt: string;
@@ -546,6 +558,8 @@ export const publicWebsiteSchema = z.strictObject({
   whyChooseUs: z.array(z.strictObject({ title: z.string(), description: nullableText })),
   sections: z.array(z.enum(WEBSITE_SECTIONS)),
   seo: z.strictObject({ title: nullableText, description: nullableText }),
+  // Snapshots published before reviews existed have no such field.
+  reviews: z.strictObject({ heading: nullableText, description: nullableText }).default({ heading: null, description: null }),
   bookingUrl: nullableText,
   publishedAt: z.string(),
 }) satisfies z.ZodType<PublicWebsiteDto>;
@@ -560,6 +574,44 @@ export const publicWebsiteSchema = z.strictObject({
 export const publishedWebsiteContentSchema = publicWebsiteSchema.omit({ slug: true, publishedAt: true });
 
 export type PublishedWebsiteContent = z.infer<typeof publishedWebsiteContentSchema>;
+
+// ── Stored form ────────────────────────────────────────────────
+//
+// What is written to the database is not always what is parsed from it. Customer review settings are stored only once a
+// business has used them (the section is on, or it has its own heading or description). A website that never did is
+// stored exactly as before reviews existed, so the previous release still reads it. That is what keeps a rollback of the
+// application from breaking every website that was merely saved in the meantime. Reading is unchanged: the schemas fill
+// in the defaults. See docs/website-reviews.md ("Rolling back").
+
+/** A configuration as stored: `reviews` and the Customer reviews section are left out while a business does not use them. */
+export type StoredWebsiteConfig = Omit<WebsiteConfig, 'reviews'> & { reviews?: WebsiteConfig['reviews'] };
+
+/** A published snapshot's content as stored: `reviews` is left out while the section is off and has no text of its own. */
+export type StoredPublishedWebsiteContent = Omit<PublishedWebsiteContent, 'reviews'> & { reviews?: PublishedWebsiteContent['reviews'] };
+
+/** True when a business has switched Customer reviews on, or given it a heading or description of its own. */
+export function websiteUsesReviews(config: Pick<WebsiteConfig, 'sections' | 'reviews'>): boolean {
+  return (
+    config.reviews.heading !== null ||
+    config.reviews.description !== null ||
+    config.sections.some((entry) => entry.section === 'REVIEWS' && entry.enabled)
+  );
+}
+
+/** The draft (or the snapshot's source configuration) as it is written to the database. */
+export function toStoredWebsiteConfig(config: WebsiteConfig): StoredWebsiteConfig {
+  if (websiteUsesReviews(config)) return config;
+  const { reviews: _unused, ...rest } = config;
+  return { ...rest, sections: config.sections.filter((entry) => entry.section !== 'REVIEWS') };
+}
+
+/** The published snapshot's content as it is written to the database. */
+export function toStoredPublishedContent(content: PublishedWebsiteContent): StoredPublishedWebsiteContent {
+  const used = content.reviews.heading !== null || content.reviews.description !== null || content.sections.includes('REVIEWS');
+  if (used) return content;
+  const { reviews: _unused, ...rest } = content;
+  return rest;
+}
 
 /**
  * What every business must have before its website can be published. The API enforces it and answers with field-level

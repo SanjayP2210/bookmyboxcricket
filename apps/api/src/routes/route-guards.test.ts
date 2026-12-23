@@ -56,6 +56,10 @@ const PUBLIC_HANDLERS = new Set([
   'receiveCspReport', // browsers report policy violations (rate limited, logged only)
   'getPublicWebsite', // published websites only (rate limited)
   'getPublicSiteByHost',
+  'getPublicReviews', // approved reviews only (rate limited)
+  'submitPublicReview', // a visitor's review, stored as PENDING (rate limited)
+  'getPublicSiteReviews',
+  'submitPublicSiteReview',
 ]);
 
 /**
@@ -111,7 +115,8 @@ describe('API route guards', () => {
     const changing = routes.filter((route) => route.methods.some((method) => method !== 'GET' && method !== 'HEAD'));
     const withoutSession = changing.filter((route) => !route.chain.includes('requireAuth')).map((route) => route.handler);
     // Only sign-in, sign-out and the password-reset flow change data without a session (they have no CSRF token yet), and
-    // the CSP report receiver, which only writes a log line.
-    expect(new Set(withoutSession)).toEqual(new Set(['login', 'logout', 'forgotPassword', 'resetPassword', 'receiveCspReport']));
+    // the CSP report receiver, which only writes a log line, and visitors' website reviews (no account at all: stored as
+    // PENDING, rate limited, never public until a business member approves them).
+    expect(new Set(withoutSession)).toEqual(new Set(['login', 'logout', 'forgotPassword', 'resetPassword', 'receiveCspReport', 'submitPublicReview', 'submitPublicSiteReview']));
   });
 });

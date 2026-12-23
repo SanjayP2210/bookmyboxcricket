@@ -92,3 +92,34 @@ describe('Dialog behaviour', () => {
     expect(document.body.style.overflow).toBe('');
   });
 });
+
+describe('Dialog locked', () => {
+  const lockedDialog = (locked: boolean) => {
+    const onClose = vi.fn();
+    render(<Dialog open locked={locked} onClose={onClose} title="Busy" footer={null} />);
+    return { onClose, dialog: screen.getByRole('dialog', { name: 'Busy' }) as HTMLDialogElement };
+  };
+
+  it('refuses Escape without asking its owner to close while locked', () => {
+    const { dialog, onClose } = lockedDialog(true);
+    const notPrevented = fireEvent(dialog, new Event('cancel', { cancelable: true }));
+    expect(notPrevented).toBe(false);
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('is shown again if the browser closes it anyway while locked, and left closed when not locked', () => {
+    const locked = lockedDialog(true);
+    locked.dialog.open = false;
+    fireEvent(locked.dialog, new Event('close'));
+    expect(locked.dialog.open).toBe(true);
+  });
+
+  it('does nothing different when not locked (the default)', () => {
+    const { dialog, onClose } = lockedDialog(false);
+    fireEvent(dialog, new Event('cancel', { cancelable: true }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    dialog.open = false;
+    fireEvent(dialog, new Event('close'));
+    expect(dialog.open).toBe(false);
+  });
+});

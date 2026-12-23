@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { ApiClientError } from '@/lib/api-client';
 import { PublicMessage } from './PublicMessage';
+import { ReviewsSourceProvider, type ReviewsSource } from './reviews/reviews-source';
 import { SiteShell } from './SiteShell';
 import { canonicalUrlFor, seoFor, useSiteSeo } from './use-site-seo';
 import { usePublicSiteByHost, usePublicWebsite } from './use-public-website';
@@ -31,7 +32,7 @@ type PublicSiteQuery = ReturnType<typeof usePublicSiteByHost>;
  * A business's public website, from a query for its published data. Free of the admin app's router and session code, so
  * every way into a public page (`/sites/<slug>`, a business hostname) can load it without them.
  */
-function PublicSiteView({ query }: { query: PublicSiteQuery }) {
+function PublicSiteView({ query, reviewsSource }: { query: PublicSiteQuery; reviewsSource: NonNullable<ReviewsSource> }) {
   const site = query.data ?? null;
   useSiteSeo(site ? seoFor(site, canonicalUrlFor(site.slug)) : null);
   // Without a site there is no SEO title: show the visitor's message in the tab, never the admin app's default title.
@@ -50,15 +51,19 @@ function PublicSiteView({ query }: { query: PublicSiteQuery }) {
     const { title, text, retry } = failureMessage(query.error);
     return <PublicMessage title={title} text={text} onRetry={retry ? () => void query.refetch() : undefined} />;
   }
-  return <SiteShell site={site} />;
+  return (
+    <ReviewsSourceProvider source={reviewsSource}>
+      <SiteShell site={site} />
+    </ReviewsSourceProvider>
+  );
 }
 
 /** The website at `/sites/<slug>`. No sign-in: it reads only the public API, by address. */
 export function PublicSlugPage({ slug }: { slug: string }) {
-  return <PublicSiteView query={usePublicWebsite(slug)} />;
+  return <PublicSiteView query={usePublicWebsite(slug)} reviewsSource={{ kind: 'slug', slug: slug.trim().toLowerCase() }} />;
 }
 
 /** The same page on a business's own hostname (boundarybox.bookmybox.in), where the host picks the website. */
 export function HostSitePage() {
-  return <PublicSiteView query={usePublicSiteByHost()} />;
+  return <PublicSiteView query={usePublicSiteByHost()} reviewsSource={{ kind: 'host' }} />;
 }
