@@ -83,8 +83,13 @@ describe('video delivery', () => {
   const url = `${video}/v1700000000/assets/production/boundarybox/videos/match.mp4`;
 
   it('derives a delivery URL per profile without touching the stored original', () => {
-    expect(videoDeliveryUrl(url)).toBe(`${video}/f_auto:video,q_auto,c_limit,w_1280/v1700000000/assets/production/boundarybox/videos/match.mp4`);
-    expect(videoDeliveryUrl(url, 'high-quality')).toBe(`${video}/f_auto:video,q_auto:best,c_limit,w_1920/v1700000000/assets/production/boundarybox/videos/match.mp4`);
+    expect(videoDeliveryUrl(url)).toBe(`${video}/f_auto:video,q_auto,c_limit,w_1280/v1700000000/assets/production/boundarybox/videos/match`);
+    expect(videoDeliveryUrl(url, 'high-quality')).toBe(`${video}/f_auto:video,q_auto:best,c_limit,w_1920/v1700000000/assets/production/boundarybox/videos/match`);
+  });
+
+  it('drops the extension so Cloudinary can choose the format and codec per browser, and keeps dots inside the name', () => {
+    expect(videoDeliveryUrl(`${video}/v1/a/b.v2.webm`)).toBe(`${video}/f_auto:video,q_auto,c_limit,w_1280/v1/a/b.v2`);
+    expect(videoDeliveryUrl(`${video}/v1/a/noextension`)).toBe(`${video}/f_auto:video,q_auto,c_limit,w_1280/v1/a/noextension`);
   });
 
   it('derives a poster from the video itself: one frame, fixed 16:9, a JPEG, no separate stored asset', () => {

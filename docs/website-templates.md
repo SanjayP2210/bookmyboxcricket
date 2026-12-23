@@ -17,6 +17,10 @@ and never changes when the template does.
 | Gallery, preview page, confirmation | `apps/web/src/features/website/templates/` |
 | API: switch the draft's template | `PUT /api/v1/business/website/template` (`website.manage`) |
 
+## Video sections
+
+`VIDEO_SHOWCASE` and `VIDEO_GALLERY` are shared sections like Customer reviews: one component each (`VideoSections.tsx`), dressed per template from `video-styles.ts`, listed in every template's supported sections and drawn by `TemplateSite` (and by the original themes' renderer). Template files do not draw them. See [website-videos.md](./website-videos.md).
+
 ## How a template is stored
 
 The draft's existing `theme` field holds the template id, and the published snapshot freezes it. No migration was

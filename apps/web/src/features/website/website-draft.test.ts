@@ -38,7 +38,21 @@ describe('normalizeConfig: missing sections', () => {
     const sections = order(normalizeConfig(moved));
     expect(sections.indexOf('REVIEWS')).toBe(sections.indexOf('TESTIMONIALS') + 1);
     // Everything the business ordered keeps its relative order.
-    expect(sections.filter((section) => section !== 'REVIEWS')).toEqual(order(moved));
+    expect(sections.filter((section) => section !== 'REVIEWS' && !section.startsWith('VIDEO_'))).toEqual(order(moved));
+  });
+
+  it('adds the two video sections, off, right after the gallery, to a draft stored without them', () => {
+    const base = websiteConfigSchema.parse({});
+    const stored = { ...base, sections: base.sections.filter((entry) => !entry.section.startsWith('VIDEO_')) };
+    const normalized = normalizeConfig(stored);
+    const sections = order(normalized);
+    expect(sections.indexOf('VIDEO_SHOWCASE')).toBe(sections.indexOf('GALLERY') + 1);
+    expect(sections.indexOf('VIDEO_GALLERY')).toBe(sections.indexOf('GALLERY') + 2);
+    expect(enabledOf(normalized, 'VIDEO_SHOWCASE')).toBe(false);
+    expect(enabledOf(normalized, 'VIDEO_GALLERY')).toBe(false);
+    // A business that moved the gallery first keeps the video sections with it.
+    const galleryFirst = normalizeConfig({ ...stored, sections: [{ section: 'GALLERY', enabled: true }, ...stored.sections.filter((entry) => entry.section !== 'GALLERY')] });
+    expect(order(galleryFirst).slice(0, 3)).toEqual(['GALLERY', 'VIDEO_SHOWCASE', 'VIDEO_GALLERY']);
   });
 
   it('starts an empty list in the default order and leaves a complete one alone', () => {

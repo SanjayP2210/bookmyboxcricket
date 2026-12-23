@@ -207,7 +207,7 @@ describe('host header manipulation', { timeout: 30_000 }, () => {
     await publishedWithHostname(admin, 'Sixers Arena', 'sixers.bookmybox.in');
     const response = await site('sixers.bookmybox.in', { Cookie: 'bmb_session=forged' });
     expect(Object.keys(hostData(response)).sort()).toEqual(
-      ['about', 'bookingUrl', 'businessName', 'contact', 'facilities', 'favicon', 'gallery', 'hero', 'logo', 'primaryColor', 'publishedAt', 'reviews', 'secondaryColor', 'sections', 'seo', 'slug', 'tagline', 'theme', 'whyChooseUs'],
+      ['about', 'bookingUrl', 'businessName', 'contact', 'facilities', 'favicon', 'gallery', 'hero', 'logo', 'primaryColor', 'publishedAt', 'reviews', 'secondaryColor', 'sections', 'seo', 'slug', 'tagline', 'theme', 'videos', 'whyChooseUs'],
     );
   });
 });

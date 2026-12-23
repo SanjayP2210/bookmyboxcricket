@@ -9,6 +9,8 @@ interface LazyVideoProps {
   /** Names the video for screen readers and the play button. */
   title: string;
   profile?: VideoProfileName;
+  /** Width of the poster still, one of the image widths (a card needs less than a featured video). */
+  posterWidth?: number;
   /** The box every video of a gallery shares, so cards are the same shape and nothing shifts. Defaults to 16:9. */
   className?: string;
 }
@@ -23,13 +25,25 @@ let stopActive: (() => void) | null = null;
  * loaded) with a play button; the video file is not requested at all until the visitor presses play. It never autoplays,
  * only the one the visitor started streams, and the box keeps its shape through loading, playing and failing.
  */
-export function LazyVideo({ src, title, profile = 'standard', className }: LazyVideoProps) {
+export function LazyVideo({ src, title, profile = 'standard', posterWidth, className }: LazyVideoProps) {
   const [phase, setPhase] = useState<Phase>('idle');
   const [posterFailed, setPosterFailed] = useState(false);
+  // The derived video (format and codec chosen for the browser) is tried first; if it cannot be played, the stored file is.
+  const [original, setOriginal] = useState(false);
   const video = useRef<HTMLVideoElement>(null);
-  const poster = posterFailed ? null : videoPosterUrl(src);
+  const poster = posterFailed ? null : videoPosterUrl(src, posterWidth ? { width: posterWidth } : {});
 
-  const reset = () => setPhase('idle');
+  const reset = () => {
+    setPhase('idle');
+    setOriginal(false);
+  };
+  const delivery = videoDeliveryUrl(src, profile);
+  const source = original ? src : delivery;
+  const fail = () => {
+    // First failure of a derived video: the stored file, once. A second failure is an error the visitor can retry.
+    if (!original && delivery !== src) setOriginal(true);
+    else setPhase('error');
+  };
 
   // Take over as the one playing video, and give the place up when this one unmounts or is stopped.
   useEffect(() => {
@@ -44,8 +58,8 @@ export function LazyVideo({ src, title, profile = 'standard', className }: LazyV
   useEffect(() => {
     if (phase !== 'loading') return;
     // Started by the visitor's press, so the browser allows playback with sound.
-    video.current?.play().catch(() => setPhase('error'));
-  }, [phase]);
+    video.current?.play().catch(fail);
+  }, [phase, original]);
 
   return (
     <div className={cn('relative aspect-video w-full overflow-hidden bg-(color:--site-surface)', className)}>
@@ -66,7 +80,14 @@ export function LazyVideo({ src, title, profile = 'standard', className }: LazyV
             <div role="alert" className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/60 p-4 text-center text-sm text-white">
               <AlertCircle className="size-6" aria-hidden="true" />
               <span>This video could not be played.</span>
-              <button type="button" onClick={() => setPhase('loading')} className="rounded-full bg-white px-3 py-1 font-medium text-slate-900">
+              <button
+                type="button"
+                onClick={() => {
+                  setOriginal(false);
+                  setPhase('loading');
+                }}
+                className="rounded-full bg-white px-3 py-1 font-medium text-slate-900"
+              >
                 Try again
               </button>
             </div>
@@ -87,13 +108,13 @@ export function LazyVideo({ src, title, profile = 'standard', className }: LazyV
         <>
           <video
             ref={video}
-            src={videoDeliveryUrl(src, profile)}
+            src={source}
             title={title}
             controls
             playsInline
             preload="auto"
             onPlaying={() => setPhase('playing')}
-            onError={() => setPhase('error')}
+            onError={fail}
             className="absolute inset-0 size-full bg-black object-contain"
           />
           {phase === 'loading' && (

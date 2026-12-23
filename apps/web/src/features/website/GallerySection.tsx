@@ -18,7 +18,7 @@ import {
   useDeleteMedia,
   useReorderMedia,
   useUpdateMedia,
-  useUploadWebsiteImage,
+  useUploadWebsiteMedia,
   useWebsiteMedia,
 } from './use-website';
 
@@ -38,7 +38,7 @@ interface UploadRow {
  */
 export function GallerySection({ uploadsEnabled, canManage }: { uploadsEnabled: boolean; canManage: boolean }) {
   const media = useWebsiteMedia();
-  const upload = useUploadWebsiteImage();
+  const upload = useUploadWebsiteMedia();
   const reorder = useReorderMedia();
   const remove = useDeleteMedia();
   const input = useRef<HTMLInputElement>(null);
@@ -57,7 +57,8 @@ export function GallerySection({ uploadsEnabled, canManage }: { uploadsEnabled: 
     );
   }
 
-  const all = media.data;
+  // Videos have their own tab and their own limit: the gallery counts images only.
+  const all = media.data.filter((item) => item.type !== 'VIDEO');
   const gallery = all.filter((item) => item.type === 'GALLERY');
   const canAdd = canManage && uploadsEnabled && all.length < MAX_WEBSITE_MEDIA;
 

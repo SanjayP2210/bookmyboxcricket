@@ -4,6 +4,8 @@ import { bookingLink, contactDetails, contactItems, SECTION_REGISTRY, socialLink
 import { buildSiteStyle } from '../themes';
 import { ReviewsSection } from '../reviews/ReviewsSection';
 import { TEMPLATE_REVIEW_STYLES } from '../reviews/review-styles';
+import { TEMPLATE_VIDEO_STYLES } from '../video-styles';
+import { VideoGallerySection, VideoShowcaseSection } from '../VideoSections';
 import { SITE_TEMPLATES } from './registry';
 import type { SampleKey, SampleRegion, SiteAction, TemplateContext, TemplatePartProps } from './types';
 
@@ -23,8 +25,8 @@ const REGION_SAMPLES: Partial<Record<SampleRegion, SampleKey[]>> = {
 /** Works out, once, what every part of a template needs from the public data. */
 export function buildTemplateContext(site: PublicWebsiteDto, templateId: WebsiteTemplateId): TemplateContext {
   const supported = new Set(getWebsiteTemplate(templateId).supportedSections);
-  // Reviews are drawn by the shared section in every template that supports them.
-  const drawn = new Set<string>([...Object.keys(SITE_TEMPLATES[templateId].sections), 'REVIEWS']);
+  // Reviews and the two video sections are drawn by shared sections in every template that supports them.
+  const drawn = new Set<string>([...Object.keys(SITE_TEMPLATES[templateId].sections), 'REVIEWS', 'VIDEO_SHOWCASE', 'VIDEO_GALLERY']);
   const sections = visibleSections(site).filter((section) => supported.has(section) && (section === 'HERO' || drawn.has(section)));
   // A section the business switched off (or the template does not show) shows nowhere else either: no facility names
   // in a hero, no gallery photos behind a card.
@@ -34,6 +36,10 @@ export function buildTemplateContext(site: PublicWebsiteDto, templateId: Website
     facilities: shown.has('FACILITIES') ? site.facilities : [],
     gallery: shown.has('GALLERY') ? site.gallery : [],
     whyChooseUs: shown.has('WHY_CHOOSE_US') ? site.whyChooseUs : [],
+    videos: {
+      showcase: shown.has('VIDEO_SHOWCASE') ? site.videos.showcase : { ...site.videos.showcase, video: null },
+      gallery: shown.has('VIDEO_GALLERY') ? site.videos.gallery : { ...site.videos.gallery, items: [] },
+    },
   };
   const nav = sections.flatMap((section) => {
     const entry = SECTION_REGISTRY[section].nav;
@@ -91,13 +97,14 @@ export function TemplateSite({ site, templateId, sample = NO_SAMPLES, showSample
       <Header ctx={ctx} />
       <main id="content">
         {ctx.sections.map((section) => {
-          const Part = section === 'HERO' ? Hero : section === 'TESTIMONIALS' || section === 'REVIEWS' ? null : template.sections[section];
-          if (!Part && section !== 'REVIEWS') return null;
+          const shared = section === 'REVIEWS' || section === 'VIDEO_SHOWCASE' || section === 'VIDEO_GALLERY';
+          const Part = section === 'HERO' ? Hero : section === 'TESTIMONIALS' || shared ? null : template.sections[section];
+          if (!Part && !shared) return null;
           const marked = isSample(section);
           return (
             <div key={section} data-section={section} data-sample={marked || undefined} className={cn(marked && 'relative outline-2 -outline-offset-4 outline-amber-400 outline-dashed')}>
               {marked && <SampleBadge />}
-              {Part ? <Part ctx={ctx} /> : <TemplateReviews ctx={ctx} templateId={templateId} />}
+              {Part ? <Part ctx={ctx} /> : <SharedSection section={section} ctx={ctx} templateId={templateId} />}
             </div>
           );
         })}
@@ -113,6 +120,13 @@ export function TemplateSite({ site, templateId, sample = NO_SAMPLES, showSample
       {Overlay && <Overlay ctx={ctx} />}
     </div>
   );
+}
+
+/** The sections every design shares (reviews, the two video sections), each in this template's dress. */
+function SharedSection({ section, ctx, templateId }: TemplatePartProps & { section: WebsiteSection; templateId: WebsiteTemplateId }) {
+  if (section === 'VIDEO_SHOWCASE') return <VideoShowcaseSection site={ctx.site} style={TEMPLATE_VIDEO_STYLES[templateId]} />;
+  if (section === 'VIDEO_GALLERY') return <VideoGallerySection site={ctx.site} style={TEMPLATE_VIDEO_STYLES[templateId]} />;
+  return <TemplateReviews ctx={ctx} templateId={templateId} />;
 }
 
 /** The shared Reviews section in this template's dress. */

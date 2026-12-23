@@ -13,7 +13,7 @@ import type {
 } from '@bookmyboxcricket/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiRequest } from '@/lib/api-client';
-import { fileFingerprint, imageContentType, uploadToCloudinary } from './cloudinary-upload';
+import { fileFingerprint, mediaContentType, titleFromFileName, uploadToCloudinary } from './cloudinary-upload';
 
 /**
  * The session business's website. Switching business clears the whole query cache, so these keys need no business
@@ -96,9 +96,17 @@ export function useWebsiteMedia() {
   });
 }
 
+/**
+ * After any change to the library. The website itself is refreshed too: whether it has changes that are not live yet depends
+ * on the library (a gallery image added, a video's title edited), and only the website says so. Unsaved edits on the page
+ * are kept: the draft is page state, not a copy of the server's.
+ */
 function useMediaChanged() {
   const queryClient = useQueryClient();
-  return () => void queryClient.invalidateQueries({ queryKey: websiteKeys.media });
+  return () => {
+    void queryClient.invalidateQueries({ queryKey: websiteKeys.media });
+    void queryClient.invalidateQueries({ queryKey: websiteKeys.detail });
+  };
 }
 
 export function useUpdateMedia() {
@@ -135,19 +143,19 @@ interface UploadInput {
   onProgress?: (percent: number) => void;
 }
 
-/** The image, and whether it was already in the library (so nothing was uploaded). */
+/** The image or video, and whether it was already in the library (so nothing was uploaded). */
 export interface UploadResult {
   media: WebsiteMediaDto;
   reused: boolean;
 }
 
 /**
- * One image, end to end: fingerprint the file and reuse the business's own copy if it already has one, otherwise ask the
+ * One image or video, end to end: fingerprint the file and reuse the business's own copy if it already has one, otherwise ask the
  * API to sign an upload for this website's folder, send the file straight to Cloudinary, then have the API verify and
  * register it. The API secret never reaches the browser. Nothing is retried automatically: a failed upload is only
  * retried by the person choosing the file again.
  */
-export function useUploadWebsiteImage() {
+export function useUploadWebsiteMedia() {
   const onChanged = useMediaChanged();
   return useMutation({
     mutationFn: async ({ file, type, onProgress }: UploadInput): Promise<UploadResult> => {
@@ -162,7 +170,7 @@ export function useUploadWebsiteImage() {
           return { media: existing.duplicate, reused: true };
         }
       }
-      const contentType = imageContentType(file);
+      const contentType = mediaContentType(file);
       const signature = await apiRequest<WebsiteUploadSignatureDto>(`${BASE}/media/upload-signature`, {
         method: 'POST',
         body: { type, ...(contentType ? { contentType } : {}), sizeBytes: file.size },
@@ -171,7 +179,8 @@ export function useUploadWebsiteImage() {
       const input: RegisterWebsiteMediaInput = {
         type,
         publicId,
-        altText: null,
+        // A video starts with its file name as the title, so the library and the page never show an unnamed video.
+        altText: type === 'VIDEO' ? titleFromFileName(file.name) : null,
         caption: null,
         ...(sourceSha256 ? { sourceSha256, sourceBytes: file.size } : {}),
       };

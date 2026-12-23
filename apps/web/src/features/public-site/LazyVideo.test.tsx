@@ -21,11 +21,16 @@ describe('LazyVideo', () => {
     expect(play).not.toHaveBeenCalled();
   });
 
+  it('asks for a smaller poster for a card than for a featured video', () => {
+    const { container } = render(<LazyVideo src={video} title="Card" posterWidth={480} />);
+    expect(container.querySelector('img')?.getAttribute('src')).toContain('/so_1,q_auto,c_fill,ar_16:9,w_480/');
+  });
+
   it('loads the optimised video and plays it only after the press, never autoplaying', () => {
     const { container } = render(<LazyVideo src={video} title="Match highlights" />);
     fireEvent.click(screen.getByRole('button', { name: /Play video/ }));
     const element = container.querySelector('video');
-    expect(element?.getAttribute('src')).toBe('https://res.cloudinary.com/demo-cloud/video/upload/f_auto:video,q_auto,c_limit,w_1280/v1/assets/production/boundarybox/videos/match.mp4');
+    expect(element?.getAttribute('src')).toBe('https://res.cloudinary.com/demo-cloud/video/upload/f_auto:video,q_auto,c_limit,w_1280/v1/assets/production/boundarybox/videos/match');
     expect(element?.hasAttribute('autoplay')).toBe(false);
     expect(element?.hasAttribute('controls')).toBe(true);
     expect(play).toHaveBeenCalledTimes(1);
@@ -34,19 +39,32 @@ describe('LazyVideo', () => {
     expect(screen.queryByRole('status')).toBeNull();
   });
 
+  it('falls back to the stored file when the derived video cannot be played, and only then reports a failure', () => {
+    const { container } = render(<LazyVideo src={video} title="Match highlights" />);
+    fireEvent.click(screen.getByRole('button', { name: /Play video/ }));
+    fireEvent.error(container.querySelector('video') as HTMLVideoElement);
+    // First failure: the stored file is tried, no error yet.
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(container.querySelector('video')?.getAttribute('src')).toBe(video);
+    fireEvent.error(container.querySelector('video') as HTMLVideoElement);
+    expect(screen.getByRole('alert').textContent).toContain('could not be played');
+  });
+
   it('reports a playback failure and lets the visitor try again, keeping the poster', () => {
     const { container } = render(<LazyVideo src={video} title="Match highlights" />);
     fireEvent.click(screen.getByRole('button', { name: /Play video/ }));
+    fireEvent.error(container.querySelector('video') as HTMLVideoElement);
     fireEvent.error(container.querySelector('video') as HTMLVideoElement);
     expect(screen.getByRole('alert').textContent).toContain('could not be played');
     expect(container.querySelector('video')).toBeNull();
     expect(container.querySelector('img')).not.toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
-    expect(container.querySelector('video')).not.toBeNull();
+    // The retry starts again from the derived video.
+    expect(container.querySelector('video')?.getAttribute('src')).toContain('f_auto:video');
   });
 
   it('treats a refused play() as a playback failure', async () => {
-    play.mockRejectedValueOnce(new Error('NotAllowedError'));
+    play.mockRejectedValue(new Error('NotAllowedError'));
     render(<LazyVideo src={video} title="Match highlights" />);
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: /Play video/ }));
@@ -66,7 +84,7 @@ describe('LazyVideo', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Play video: Two' }));
     const videos = container.querySelectorAll('video');
     expect(videos).toHaveLength(1);
-    expect(videos[0]?.getAttribute('src')).toContain('other.mp4');
+    expect(videos[0]?.getAttribute('src')).toContain('/other');
     expect(screen.getByRole('button', { name: 'Play video: One' })).toBeTruthy();
   });
 

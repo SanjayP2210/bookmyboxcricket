@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/Button';
 import { cn } from '@/lib/cn';
 import { imageAttributes } from '@/lib/cloudinary-url';
 import { IMAGE_ACCEPT, uploadErrorMessage, validateImageFile } from './cloudinary-upload';
-import { useUploadWebsiteImage } from './use-website';
+import { useUploadWebsiteMedia } from './use-website';
 
 interface ImagePickerProps {
   label: string;
@@ -26,7 +26,7 @@ interface ImagePickerProps {
 export function ImagePicker({ label, hint, type, value, onChange, media, uploadsEnabled, disabled, error }: ImagePickerProps) {
   const inputId = useId();
   const input = useRef<HTMLInputElement>(null);
-  const upload = useUploadWebsiteImage();
+  const upload = useUploadWebsiteMedia();
   const [progress, setProgress] = useState<number | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const options = media.filter((item) => item.type === type);
